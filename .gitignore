@@ -1,3 +1,16 @@
+
+# API credentials
 .env
+**/.env
+
+# Python generated files
+__pycache__/
+*.pyc
+
+# Virtual environments
+.venv/
+venv/
+
+# Backend dependencies and database
 backend/node_modules/
 backend/rootshift.db
