@@ -35,14 +35,41 @@ export function cleanReference(reference) {
     .toUpperCase();
 }
 
-export function normaliseReference(reference) {
-  let value = cleanReference(reference);
+/*
+  The approved prefix rule (PREFIX-B-V2) is scoped:
+  only Settlement B export version 2 adds the prefix,
+  so only those records have it removed. Stripping it
+  from every source or version is the unsafe broad rule
+  that the counterexample engine rejects (wrong_version).
+*/
+export const PREFIX_RULE = {
+  id: "PREFIX-B-V2",
+  source_system: "SETTLEMENT_B",
+  format_version: "2",
+  prefix: "OCBC-"
+};
 
-  if (value.startsWith("OCBC-")) {
-    value = value.substring(5);
-  }
+export function prefixRuleApplies(settlement) {
+  return (
+    settlement.source_system ===
+      PREFIX_RULE.source_system &&
+    String(settlement.format_version) ===
+      PREFIX_RULE.format_version &&
+    cleanReference(settlement.reference)
+      .startsWith(PREFIX_RULE.prefix)
+  );
+}
 
-  return value.trim();
+/*
+  Reference used only for comparison.
+  The stored settlement reference is never changed.
+*/
+export function settlementComparisonReference(settlement) {
+  const value = cleanReference(settlement.reference);
+
+  return prefixRuleApplies(settlement)
+    ? value.substring(PREFIX_RULE.prefix.length)
+    : value;
 }
 
 
@@ -83,15 +110,16 @@ export function nonAmountFieldsMatch(ledger, settlement) {
 
   The same checks getEligibleSettlements() applies to each
   visible settlement: correct source system, matching
-  normalised reference and all required fields equal.
+  comparison reference (scoped prefix rule) and all
+  required fields equal.
 */
 
 export function isEligibleSettlement(ledger, settlement) {
   return (
     settlement.source_system ===
       ledger.expected_settlement_system &&
-    normaliseReference(settlement.reference) ===
-      normaliseReference(ledger.reference) &&
+    settlementComparisonReference(settlement) ===
+      cleanReference(ledger.reference) &&
     requiredFieldsMatch(ledger, settlement)
   );
 }

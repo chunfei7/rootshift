@@ -2,13 +2,13 @@ import db from "../database.js";
 
 import {
   cleanReference,
-  normaliseReference,
+  settlementComparisonReference,
   requiredFieldsMatch,
   nonAmountFieldsMatch,
   isEligibleSettlement
 } from "./matchingRules.js";
 
-export { normaliseReference };
+export { settlementComparisonReference };
 
 /*
   =========================================================
@@ -255,10 +255,10 @@ function getRelatedSettlements(ledger) {
   return getCorrectSystemSettlements(ledger)
     .filter(
       (settlement) =>
-        normaliseReference(
-          settlement.reference
+        settlementComparisonReference(
+          settlement
         ) ===
-        normaliseReference(
+        cleanReference(
           ledger.reference
         )
     );
@@ -480,10 +480,10 @@ export function runReconciliation() {
             cleanReference(
               ledger.reference
             ) &&
-          normaliseReference(
-            settlement.reference
+          settlementComparisonReference(
+            settlement
           ) ===
-            normaliseReference(
+            cleanReference(
               ledger.reference
             ) &&
           requiredFieldsMatch(
@@ -772,10 +772,10 @@ export function getCaseById(caseId) {
       reference_can_be_normalised:
         settlements.some(
           (settlement) =>
-            normaliseReference(
-              settlement.reference
+            settlementComparisonReference(
+              settlement
             ) ===
-            normaliseReference(
+            cleanReference(
               ledger.reference
             )
         ),

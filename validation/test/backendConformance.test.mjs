@@ -11,11 +11,6 @@ import { answersToMap } from '../counterexamples.mjs';
 const { challenges } = loadSimulation();
 const expected = answersToMap(loadEvaluation().challengeAnswers);
 
-// Known backend gaps. These still run and report as TODO until the backend is fixed.
-const KNOWN_GAPS = {
-  wrong_version: 'backend has no format_version, so it strips OCBC- from every export version',
-};
-
 // Dataset fields -> backend column names.
 const toBackend = r => ({
   ...r,
@@ -43,7 +38,7 @@ test('there are 9 challenges to check', () => {
 
 for (const fixture of challenges) {
   const id = fixture.challenge_id;
-  test(`backend: ${id} -> ${expected[id]}`, { todo: KNOWN_GAPS[id] }, () => {
+  test(`backend: ${id} -> ${expected[id]}`, () => {
     assert.equal(backendDecision(fixture), expected[id]);
   });
 }

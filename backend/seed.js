@@ -75,9 +75,10 @@ const insertSettlement = db.prepare(`
     transaction_date,
     direction,
     source_system,
-    available_at
+    available_at,
+    format_version
   )
-  VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 `);
 
 const insertLog = db.prepare(`
@@ -169,7 +170,8 @@ const seedData =
         "2026-10-19",
         "OUT",
         "SETTLEMENT_A",
-        "09:00"
+        "09:00",
+        "1"
       );
     }
 
@@ -213,9 +215,13 @@ const seedData =
         account,
         "2026-10-19",
         "OUT",
-        "SETTLEMENT_A"
+        "SETTLEMENT_B"
       );
 
+      /*
+        Settlement B export version 2 adds
+        the OCBC- prefix (the shared root cause).
+      */
       insertSettlement.run(
         `OCBC-${reference}`,
         amount,
@@ -223,8 +229,9 @@ const seedData =
         account,
         "2026-10-19",
         "OUT",
-        "SETTLEMENT_A",
-        "09:00"
+        "SETTLEMENT_B",
+        "09:00",
+        "2"
       );
     }
 
@@ -280,7 +287,8 @@ const seedData =
         "2026-10-19",
         "OUT",
         "SETTLEMENT_A",
-        "09:00"
+        "09:00",
+        "1"
       );
     }
 
@@ -337,7 +345,8 @@ const seedData =
         /*
           Delayed until 09:15.
         */
-        "09:15"
+        "09:15",
+        "1"
       );
 
       insertLog.run(
@@ -449,7 +458,8 @@ const seedData =
         "2026-10-19",
         "OUT",
         "SETTLEMENT_A",
-        "09:00"
+        "09:00",
+        "1"
       );
 
       /*
@@ -463,7 +473,8 @@ const seedData =
         "2026-10-19",
         "OUT",
         "SETTLEMENT_A",
-        "09:00"
+        "09:00",
+        "1"
       );
     }
   });
