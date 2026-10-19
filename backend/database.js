@@ -1,0 +1,215 @@
+import Database from "better-sqlite3";
+import path from "path";
+import { fileURLToPath } from "url";
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const dbPath = path.join(__dirname, "rootshift.db");
+
+const db = new Database(dbPath);
+
+/*
+  Enable foreign key enforcement.
+*/
+db.pragma("foreign_keys = ON");
+
+export function initialiseDatabase() {
+  db.exec(`
+    /*
+      ==========================================
+      INTERNAL BANK LEDGER
+      ==========================================
+    */
+    CREATE TABLE IF NOT EXISTS ledger_transactions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+
+      reference TEXT NOT NULL UNIQUE,
+
+      amount_minor INTEGER NOT NULL,
+
+      currency TEXT NOT NULL,
+
+      account_id TEXT NOT NULL,
+
+      transaction_date TEXT NOT NULL,
+
+      direction TEXT NOT NULL,
+
+      expected_settlement_system TEXT NOT NULL
+    );
+
+    /*
+      ==========================================
+      SETTLEMENT TRANSACTIONS
+      ==========================================
+
+      available_at controls when a settlement
+      becomes visible in the demonstration.
+
+      Example:
+      09:00 = available immediately
+      09:15 = delayed settlement
+    */
+    CREATE TABLE IF NOT EXISTS settlement_transactions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+
+      reference TEXT NOT NULL,
+
+      amount_minor INTEGER NOT NULL,
+
+      currency TEXT NOT NULL,
+
+      account_id TEXT NOT NULL,
+
+      transaction_date TEXT NOT NULL,
+
+      direction TEXT NOT NULL,
+
+      source_system TEXT NOT NULL,
+
+      available_at TEXT NOT NULL DEFAULT '09:00'
+    );
+
+    /*
+      ==========================================
+      PROCESSING LOGS
+      ==========================================
+
+      Supporting evidence for delayed
+      settlement cases.
+    */
+    CREATE TABLE IF NOT EXISTS processing_logs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+
+      ledger_reference TEXT NOT NULL,
+
+      status TEXT NOT NULL,
+
+      message TEXT,
+
+      event_time TEXT NOT NULL,
+
+      deadline TEXT
+    );
+
+    /*
+      ==========================================
+      RECONCILIATION CASES
+      ==========================================
+    */
+    CREATE TABLE IF NOT EXISTS reconciliation_cases (
+      id TEXT PRIMARY KEY,
+
+      ledger_id INTEGER NOT NULL UNIQUE,
+
+      type TEXT NOT NULL,
+
+      status TEXT NOT NULL,
+
+      proposed_action TEXT,
+
+      next_action TEXT,
+
+      resolution TEXT,
+
+      reviewer_decision TEXT,
+
+      reviewer_reason TEXT,
+
+      reviewer_actor TEXT,
+
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+
+      updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
+
+      FOREIGN KEY (ledger_id)
+        REFERENCES ledger_transactions(id)
+    );
+
+    /*
+      ==========================================
+      RECONCILIATION LINKS
+      ==========================================
+
+      These link a ledger transaction to a
+      settlement transaction.
+
+      Original transaction values are never
+      overwritten.
+    */
+    CREATE TABLE IF NOT EXISTS reconciliation_links (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+
+      ledger_id INTEGER NOT NULL UNIQUE,
+
+      settlement_id INTEGER NOT NULL UNIQUE,
+
+      case_id TEXT,
+
+      linked_at TEXT DEFAULT CURRENT_TIMESTAMP,
+
+      FOREIGN KEY (ledger_id)
+        REFERENCES ledger_transactions(id),
+
+      FOREIGN KEY (settlement_id)
+        REFERENCES settlement_transactions(id),
+
+      FOREIGN KEY (case_id)
+        REFERENCES reconciliation_cases(id)
+    );
+
+    /*
+      ==========================================
+      AUDIT EVENTS
+      ==========================================
+    */
+    CREATE TABLE IF NOT EXISTS audit_events (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+
+      case_id TEXT NOT NULL,
+
+      event_time TEXT NOT NULL,
+
+      actor TEXT NOT NULL,
+
+      event_type TEXT NOT NULL,
+
+      details TEXT NOT NULL,
+
+      FOREIGN KEY (case_id)
+        REFERENCES reconciliation_cases(id)
+    );
+
+    /*
+      ==========================================
+      SIMULATION CLOCK
+      ==========================================
+
+      IMPORTANT:
+      This is NOT the computer's actual time.
+
+      ROOTSHIFT's demo always starts at 09:00.
+    */
+    CREATE TABLE IF NOT EXISTS simulation_state (
+      id INTEGER PRIMARY KEY CHECK (id = 1),
+
+      current_time TEXT NOT NULL
+    );
+
+    /*
+      Create the starting simulation time only
+      if the row does not already exist.
+    */
+    INSERT OR IGNORE INTO simulation_state (
+      id,
+      current_time
+    )
+    VALUES (
+      1,
+      '09:00'
+    );
+  `);
+}
+
+export default db;
