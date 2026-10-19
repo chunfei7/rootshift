@@ -1,3 +1,4 @@
+import {renderTestReport} from './report-view.mjs';
 import {createApi,loadWorkspace} from './api.mjs';
 import {fields,normalise,candidates,classify,canLink} from './engine.mjs';
 const app=document.querySelector('#app');
@@ -26,6 +27,7 @@ async function act(operation,message){
 function readyToResolve(c){return c.status!=='Resolved'&&c.raw.controls?.automatic_resolution_allowed&&(c.type!=='Prefix mismatch'||approved);}
 
 let returnCase=null;
+let latestTestReport=null;
 const RULE='PREFIX-B-V2',PREFIX='OCBC-';
 
 // One stroke icon set, drawn inline.
@@ -219,11 +221,11 @@ function rules(){
  const entry=ruleEntries.filter(r=>r.rule_id===RULE).at(-1);
  app.innerHTML=heading('Proposed fixes','Test and approve the shared prefix fix through the validation service.')+`
  <section class="panel"><h2>Ignore one leading OCBC- prefix</h2><p>Applies only to SETTLEMENT_B format version 2. Original references are preserved. Amount, currency, account, date and uniqueness checks remain required.</p>
- <p>Status: <strong>${escape(entry?.status||'Not proposed')}</strong>${entry?' Â· Version '+entry.version:''}</p>
+ <p>Status: <strong>${escape(entry?.status||'Not proposed')}</strong>${entry?' · Version '+entry.version:''}</p>
  ${ruleLoadError?`<p role="alert">Validation unavailable: ${escape(ruleLoadError)}</p>`:''}
  <div class="notice"><p>Validation tests use a separate synthetic snapshot. Approvals survive page refresh but currently reset when the backend process restarts.</p></div>
  <div class="actions"><button id="propose" ${ruleLoadError||entry?'disabled':''}>Register proposal</button><button id="test-rule" ${!entry||!['PROPOSED','TESTED_PASS','TESTED_FAIL'].includes(entry.status)?'disabled':''}>Run counterexamples & replay</button></div>
- <div id="test-result" aria-live="polite"></div>
+ <div id="test-result" aria-live="polite">${latestTestReport?renderTestReport(latestTestReport,entry?.status==='APPROVED'):''}</div>
  <label for="rule-reason">Approval reason</label><textarea id="rule-reason" placeholder="Explain your approval after reviewing the tests"></textarea>
  <button class="primary" id="approve-rule" ${entry?.status!=='TESTED_PASS'?'disabled':''}>Approve tested fix</button>
  <p>Test result: ${entry?.tests_passed===true?'Passed':entry?.tests_passed===false?'Failed':'Not yet tested'}</p>
@@ -231,7 +233,7 @@ function rules(){
  document.querySelector('#propose').onclick=()=>act(()=>api('/validation/rules/propose',{actor:'ROOTSHIFT-PROPOSAL',evidence:'Review scoped prefix comparison on shared synthetic dataset.'}),'Proposal registered. Run tests before approving.');
  document.querySelector('#test-rule').onclick=async()=>{
   if(busy)return;busy=true;document.querySelector('#test-rule').disabled=true;
-  try{const result=await api('/validation/rules/'+RULE+'/test');await refreshData();render();const box=document.querySelector('#test-result');box.innerHTML=`<h3>Validation results</h3><p>${escape(result.challenges.passed)} / ${escape(result.challenges.total)} counterexamples passed. Replay: ${result.replay.safe?'safe':'blocked'}.</p><details open><summary>Full test report</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">${escape(JSON.stringify(result,null,2))}</pre></details>`;}catch(e){toast(e.message);}finally{busy=false;const button=document.querySelector('#test-rule');if(button)button.disabled=false;}
+  try{const result=await api('/validation/rules/'+RULE+'/test',{});latestTestReport=result;await refreshData();render();}catch(e){toast(e.message);}finally{busy=false;const button=document.querySelector('#test-rule');if(button)button.disabled=false;}
  };
  document.querySelector('#approve-rule').onclick=()=>{const reason=document.querySelector('#rule-reason').value.trim();if(!reason)return toast('Enter an approval reason.');act(()=>api('/validation/rules/'+RULE+'/approve',{approver:'DEMO-ANALYST',reason}),'Tested fix approved by the validation service.');};
  document.querySelector('#return-case').onclick=()=>{selected=returnCase?cases.find(c=>c.id===returnCase.id):null;returnCase=null;view='queue';render();};
