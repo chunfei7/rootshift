@@ -1,4 +1,6 @@
-# ROOTSHIFT frontend
+# ROOTSHIFT frontend (backend connected)
+
+**Current setup:** the default frontend now requires the Express backend on port 3000. See [BACKEND-INTEGRATION.md](BACKEND-INTEGRATION.md) for current startup, API contracts, persistence and limitations. The notes below describe the earlier standalone prototype and are retained as implementation history.
 
 Local, dependency-free frontend milestone for Person 1. Serve the **repository root**, not this folder:
 
@@ -46,3 +48,4 @@ Replace local state and action handlers with the backend adapter when available.
 Person 2 owns authoritative controls/persistence; Person 3 supplies investigation output; Person 4 supplies challenge/replay evaluation. Keep frontend labels honest until these are integrated. Production rule activation should be gated on completed tests and appropriate permission; the present local approval is only a UI simulation.
 
 Run meaningful engine checks from the repository root: `node frontend/engine.test.mjs`.
+
