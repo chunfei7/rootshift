@@ -3,17 +3,21 @@ import express from "express";
 import {
   getCases,
   getCaseById,
-  resolveCase
+  getAuditEvents,
+  resolveCase,
+  reviewCase,
+  recheckCase
 } from "../services/reconciliationService.js";
 
 const router = express.Router();
 
+
 /*
-  ==========================================
-  GET /cases
-  Return all reconciliation exception cases
-  ==========================================
+  =========================================================
+  GET ALL RECONCILIATION CASES
+  =========================================================
 */
+
 router.get("/", (req, res) => {
   try {
     const cases = getCases();
@@ -22,80 +26,194 @@ router.get("/", (req, res) => {
       cases
     });
   } catch (error) {
+    console.error(error);
+
     res.status(500).json({
-      error: error.message
+      error: "Failed to retrieve reconciliation cases."
     });
   }
 });
 
-/*
-  ==========================================
-  GET /cases/:id
-  Return one case with:
-  - ledger record
-  - related settlement record
-  - control results
-  - proposed action
-  ==========================================
-*/
-router.get("/:id", (req, res) => {
-  try {
-    const caseData = getCaseById(
-      req.params.id
-    );
 
-    if (!caseData) {
+/*
+  =========================================================
+  GET AUDIT TRAIL FOR ONE CASE
+
+  Example:
+  GET /cases/CASE-0001/audit
+  =========================================================
+*/
+
+router.get("/:id/audit", (req, res) => {
+  try {
+    const caseRecord =
+      getCaseById(req.params.id);
+
+    if (!caseRecord) {
       return res.status(404).json({
         error: "Case not found"
       });
     }
 
-    res.json(caseData);
+    const auditEvents =
+      getAuditEvents(req.params.id);
+
+    res.json({
+      case_id: req.params.id,
+      audit_events: auditEvents
+    });
   } catch (error) {
+    console.error(error);
+
     res.status(500).json({
-      error: error.message
+      error: "Failed to retrieve audit trail."
     });
   }
 });
 
+
 /*
-  ==========================================
-  POST /cases/:id/resolve
+  =========================================================
+  GET ONE CASE
 
-  Round 1:
-  Resolve an approved prefix mismatch.
-
-  Example request body:
-
-  {
-    "actor": "ROOTSHIFT",
-    "rule_approved": true
-  }
-  ==========================================
+  Example:
+  GET /cases/CASE-0001
+  =========================================================
 */
-router.post(
-  "/:id/resolve",
-  (req, res) => {
-    try {
-      const result = resolveCase(
+
+router.get("/:id", (req, res) => {
+  try {
+    const caseRecord =
+      getCaseById(req.params.id);
+
+    if (!caseRecord) {
+      return res.status(404).json({
+        error: "Case not found"
+      });
+    }
+
+    res.json(caseRecord);
+  } catch (error) {
+    console.error(error);
+
+    res.status(500).json({
+      error: "Failed to retrieve reconciliation case."
+    });
+  }
+});
+
+
+/*
+  =========================================================
+  RESOLVE CASE
+
+  Example:
+  POST /cases/CASE-0001/resolve
+  =========================================================
+*/
+
+router.post("/:id/resolve", (req, res) => {
+  try {
+    const result =
+      resolveCase(
         req.params.id,
         req.body
       );
 
-      res.json({
-        message:
-          "Case resolved and verified successfully.",
+    res.json({
+      message:
+        "Case resolved and verified successfully.",
 
-        case: result
+      case:
+        result
+    });
+  } catch (error) {
+    console.error(error);
+
+    res
+      .status(error.status || 500)
+      .json({
+        error:
+          error.message ||
+          "Failed to resolve case."
       });
-    } catch (error) {
-      res
-        .status(error.status || 500)
-        .json({
-          error: error.message
-        });
-    }
   }
-);
+});
+
+
+/*
+  =========================================================
+  HUMAN REVIEW
+
+  Example:
+  POST /cases/CASE-0041/review
+  =========================================================
+*/
+
+router.post("/:id/review", (req, res) => {
+  try {
+    const result =
+      reviewCase(
+        req.params.id,
+        req.body
+      );
+
+    res.json({
+      message:
+        "Review decision recorded successfully.",
+
+      case:
+        result
+    });
+  } catch (error) {
+    console.error(error);
+
+    res
+      .status(error.status || 500)
+      .json({
+        error:
+          error.message ||
+          "Failed to record review decision."
+      });
+  }
+});
+
+
+/*
+  =========================================================
+  RECHECK DELAYED SETTLEMENT
+
+  Example:
+  POST /cases/CASE-0051/recheck
+  =========================================================
+*/
+
+router.post("/:id/recheck", (req, res) => {
+  try {
+    const result =
+      recheckCase(
+        req.params.id
+      );
+
+    res.json({
+      message:
+        "Case recheck completed.",
+
+      case:
+        result
+    });
+  } catch (error) {
+    console.error(error);
+
+    res
+      .status(error.status || 500)
+      .json({
+        error:
+          error.message ||
+          "Failed to recheck case."
+      });
+  }
+});
+
 
 export default router;

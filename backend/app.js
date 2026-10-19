@@ -5,107 +5,218 @@ import {
   initialiseDatabase
 } from "./database.js";
 
-import caseRoutes from "./routes/caseRoutes.js";
+import caseRoutes
+  from "./routes/caseRoutes.js";
+
+import simulationRoutes
+  from "./routes/simulationRoutes.js";
 
 import {
-  runReconciliation
+  runReconciliation,
+  getMetrics
 } from "./services/reconciliationService.js";
 
-const app = express();
+const app =
+  express();
 
-const PORT = process.env.PORT || 3000;
+const PORT =
+  process.env.PORT ||
+  3000;
 
 /*
-  Initialise the SQLite database
+  ========================================
+  DATABASE
+  ========================================
 */
+
 initialiseDatabase();
 
 /*
-  Middleware
+  ========================================
+  MIDDLEWARE
+  ========================================
 */
-app.use(cors());
-app.use(express.json());
+
+app.use(
+  cors()
+);
+
+app.use(
+  express.json()
+);
 
 /*
-  Simple health check
+  ========================================
+  HEALTH CHECK
+  ========================================
 */
-app.get("/", (req, res) => {
-  res.json({
-    name: "ROOTSHIFT Backend",
-    status: "running"
-  });
-});
+
+app.get(
+  "/",
+  (req, res) => {
+    res.json({
+      name:
+        "ROOTSHIFT Backend",
+
+      status:
+        "running",
+
+      rounds_supported: [
+        1,
+        2,
+        3
+      ]
+    });
+  }
+);
 
 /*
-  Case routes
+  ========================================
+  CASE ROUTES
 
-  These give:
-  GET  /cases
-  GET  /cases/:id
-  POST /cases/:id/resolve
-*/
-app.use("/cases", caseRoutes);
+  Both forms are available:
 
-/*
-  Optional API-prefixed version
-
-  This lets Person 1 use:
+  /cases
   /api/cases
-
-  without us needing to rewrite the backend later.
+  ========================================
 */
-app.use("/api/cases", caseRoutes);
+
+app.use(
+  "/cases",
+  caseRoutes
+);
+
+app.use(
+  "/api/cases",
+  caseRoutes
+);
 
 /*
-  Manually run reconciliation
-
-  Useful during testing.
+  ========================================
+  SIMULATION ROUTES
+  ========================================
 */
-app.post("/reconciliation/run", (req, res) => {
+
+app.use(
+  "/simulation",
+  simulationRoutes
+);
+
+app.use(
+  "/api/simulation",
+  simulationRoutes
+);
+
+/*
+  ========================================
+  MANUAL RECONCILIATION SCAN
+  ========================================
+*/
+
+function reconciliationHandler(
+  req,
+  res
+) {
   try {
     runReconciliation();
 
     res.json({
-      message: "Reconciliation completed successfully."
+      message:
+        "Reconciliation completed successfully."
     });
+
   } catch (error) {
-    res.status(500).json({
-      error: error.message
-    });
+    res
+      .status(500)
+      .json({
+        error:
+          error.message
+      });
   }
-});
+}
+
+app.post(
+  "/reconciliation/run",
+  reconciliationHandler
+);
+
+app.post(
+  "/api/reconciliation/run",
+  reconciliationHandler
+);
 
 /*
-  API-prefixed version
+  ========================================
+  METRICS
+  ========================================
 */
-app.post("/api/reconciliation/run", (req, res) => {
-  try {
-    runReconciliation();
 
-    res.json({
-      message: "Reconciliation completed successfully."
-    });
-  } catch (error) {
-    res.status(500).json({
-      error: error.message
-    });
+app.get(
+  "/metrics",
+  (req, res) => {
+    try {
+      res.json(
+        getMetrics()
+      );
+
+    } catch (error) {
+      res
+        .status(500)
+        .json({
+          error:
+            error.message
+        });
+    }
   }
-});
+);
+
+app.get(
+  "/api/metrics",
+  (req, res) => {
+    try {
+      res.json(
+        getMetrics()
+      );
+
+    } catch (error) {
+      res
+        .status(500)
+        .json({
+          error:
+            error.message
+        });
+    }
+  }
+);
 
 /*
-  Handle unknown endpoints
+  ========================================
+  404
+  ========================================
 */
-app.use((req, res) => {
-  res.status(404).json({
-    error: "Endpoint not found"
-  });
-});
+
+app.use(
+  (req, res) => {
+    res
+      .status(404)
+      .json({
+        error:
+          "Endpoint not found"
+      });
+  }
+);
 
 /*
-  Start server
+  ========================================
+  START SERVER
+  ========================================
 */
-app.listen(PORT, () => {
-  console.log(
-    `ROOTSHIFT backend running on http://localhost:${PORT}`
-  );
-});
+
+app.listen(
+  PORT,
+  () => {
+    console.log(
+      `ROOTSHIFT backend running on http://localhost:${PORT}`
+    );
+  }
+);
