@@ -168,3 +168,55 @@ def explain_with_llm(investigation: dict) -> str:
         return response.choices[0].message.content or investigation['explanation']
     except Exception:
         return investigation['explanation']
+
+
+def investigate_case_verified(case: dict, all_cases: list[dict] | None = None) -> dict:
+    """Validate evidence before returning an advisory investigation report.
+
+    Requires evidence_tools.py in the same folder. Does not approve or execute fixes.
+    """
+    try:
+        from .evidence_tools import collect_evidence
+    except ImportError:
+        from evidence_tools import collect_evidence
+
+    if not isinstance(case, dict):
+        raise TypeError('case must be a dictionary')
+
+    report = collect_evidence(case)
+    ledger_invalid = not report['ledger_validation']['valid']
+    settlement_present = report['settlement_present']
+    settlement_invalid = settlement_present and not report['settlement_validation']['valid']
+
+    # Do not classify malformed amounts/references as ordinary transaction differences.
+    if ledger_invalid or settlement_invalid:
+        problems = []
+        for label, validation in (
+            ('ledger', report['ledger_validation']),
+            ('settlement', report['settlement_validation']),
+        ):
+            if label == 'settlement' and not settlement_present:
+                continue
+            problems += [f'{label}: missing {name}' for name in validation['missing_fields']]
+            problems += [f'{label}: invalid {name}' for name in validation['invalid_fields']]
+        return {
+            'case_id': str(case.get('case_id', 'UNKNOWN')),
+            'root_cause': 'INSUFFICIENT_EVIDENCE',
+            'explanation': 'Required transaction evidence is incomplete or invalid; manual investigation is needed.',
+            'evidence': [],
+            'missing_evidence': problems,
+            'proposed_action': 'ESCALATE_ANALYST',
+            'requires_human_review': True,
+            'related_case_ids': [],
+            'execution_authorized': False,
+            'notice': 'Advisory only. Backend must independently enforce matching, uniqueness, policy and approval gates.',
+            'evidence_validation': report,
+        }
+
+    result = investigate_case(case, all_cases)
+    result['evidence_validation'] = report
+    result['execution_authorized'] = False
+    if not settlement_present and result['root_cause'] != 'DELAYED_SETTLEMENT':
+        result['proposed_action'] = 'ESCALATE_ANALYST'
+        result['requires_human_review'] = True
+    return result
