@@ -43,9 +43,14 @@ export class ValidationService {
     return this.registry.approvedRules().filter(r => r.id !== BASELINE_RULE.id).at(-1) ?? BASELINE_RULE;
   }
 
+  // The latest registered version of a rule (so edited versions are what gets tested),
+  // falling back to the dataset's candidate before anything is registered.
   candidateRule(ruleId) {
-    if (!ruleId || ruleId === this.data.rules.candidate_rule.id) return this.data.rules.candidate_rule;
-    return this.registry.find(ruleId).rule;
+    const id = ruleId || this.data.rules.candidate_rule.id;
+    const registered = this.registry.versions.filter(v => v.rule.id === id).at(-1);
+    if (registered) return registered.rule;
+    if (id === this.data.rules.candidate_rule.id) return this.data.rules.candidate_rule;
+    return this.registry.find(id).rule;
   }
 
   phase() {
@@ -108,6 +113,8 @@ export class ValidationService {
 
   approve(ruleId, body) { return this.registry.approve(ruleId, body); }
   reject(ruleId, body) { return this.registry.reject(ruleId, body); }
+  withdraw(ruleId, body) { return this.registry.withdraw(ruleId, body); }
+  revoke(ruleId, body) { return this.registry.revoke(ruleId, body); }
 
   currentReplay() {
     const run = replay(this.activeRule(), this.snapshot());
