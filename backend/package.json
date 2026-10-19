@@ -1,0 +1,16 @@
+{
+  "name": "rootshift-backend",
+  "version": "1.0.0",
+  "description": "ROOTSHIFT reconciliation backend",
+  "type": "module",
+  "main": "app.js",
+  "scripts": {
+    "start": "node app.js",
+    "seed": "node seed.js"
+  },
+  "dependencies": {
+    "better-sqlite3": "^12.4.1",
+    "cors": "^2.8.5",
+    "express": "^5.1.0"
+  }
+}
