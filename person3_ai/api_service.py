@@ -5,6 +5,7 @@ from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 from typing import Any
 from .backend_adapter import investigate_backend_case
+from .group_investigation import investigate_groups
 
 app = FastAPI(title='ROOTSHIFT Person 3 Investigation API')
 
@@ -24,3 +25,12 @@ def investigate(payload: InvestigationRequest, use_qwen: bool = True):
         return investigate_backend_case(payload.model_dump(), use_qwen=use_qwen)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
+
+class GroupInvestigationRequest(BaseModel):
+    cases: list[dict[str, Any]] = Field(default_factory=list)
+    system_logs: list[dict[str, Any]] = Field(default_factory=list)
+
+@app.post('/investigate-group')
+def investigate_group(payload: GroupInvestigationRequest, use_qwen: bool = True):
+    """Shared root cause across many cases (workflow step 5). Advisory only."""
+    return investigate_groups(payload.cases, payload.system_logs, use_qwen=use_qwen)
