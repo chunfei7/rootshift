@@ -4,6 +4,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { isEligibleSettlement } from '../../backend/services/matchingRules.js';
 import { loadSimulation, loadEvaluation } from '../data.mjs';
 import { answersToMap } from '../counterexamples.mjs';
@@ -42,3 +43,42 @@ for (const fixture of challenges) {
     assert.equal(backendDecision(fixture), expected[id]);
   });
 }
+
+// Case-sensitive matching, from the generated counterexamples.
+const valid = challenges.find(c => c.challenge_id === 'valid_scoped_prefix');
+const withSettlementRef = reference => ({ ...valid, settlements: [{ ...valid.settlements[0], reference }] });
+const withLedgerRef = reference => ({ ...valid, ledger: [{ ...valid.ledger[0], reference }] });
+
+test('backend: lowercase ocbc- prefix is not stripped', () => {
+  assert.equal(backendDecision(withSettlementRef('ocbc-' + valid.ledger[0].reference)), 'BLOCK');
+});
+
+test('backend: references differing only by case do not match', () => {
+  assert.equal(backendDecision(withLedgerRef(valid.ledger[0].reference.toLowerCase())), 'BLOCK');
+});
+
+test('backend: surrounding whitespace is ignored', () => {
+  assert.equal(backendDecision(withSettlementRef(` ${valid.settlements[0].reference} `)), 'MATCH');
+});
+
+// Guard: the tests above only prove anything if the backend really runs matchingRules.js.
+// reconciliationService.js opens the database on import, so check its source instead.
+const servicePath = new URL('../../backend/services/reconciliationService.js', import.meta.url);
+const service = readFileSync(servicePath, 'utf8');
+
+test('guard: backend imports the shared matching rules', () => {
+  assert.match(service, /from\s+["']\.\/matchingRules\.js["']/);
+});
+
+test('guard: backend does not define its own reference or eligibility rules', () => {
+  for (const name of ['cleanReference', 'normaliseReference', 'settlementComparisonReference', 'isEligibleSettlement', 'fieldsMatch', 'requiredFieldsMatch']) {
+    assert.doesNotMatch(service, new RegExp(String.raw`function\s+${name}\s*\(`), `reconciliationService.js redefines ${name}(); move it back into matchingRules.js`);
+  }
+  assert.doesNotMatch(service, /startsWith\(\s*["']OCBC-["']\s*\)/, 'reconciliationService.js strips OCBC- itself; use settlementComparisonReference()');
+});
+
+test('guard: getEligibleSettlements uses isEligibleSettlement', () => {
+  const body = service.match(/function\s+getEligibleSettlements\s*\([^)]*\)\s*\{([\s\S]*?)\n\}/);
+  assert.ok(body, 'getEligibleSettlements() not found in reconciliationService.js');
+  assert.match(body[1], /isEligibleSettlement\s*\(/);
+});
