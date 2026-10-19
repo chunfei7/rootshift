@@ -149,7 +149,7 @@ function rootCause(){
  const supported=f?.evidence_status==='SUPPORTED_BY_LOG',slog=f?.supporting_logs?.[0];
  const text=groupInv?.state==='done'&&f?(live?ai.summary:g.summary):`Settlement B's export (format version 2) adds an <code>${PREFIX}</code> prefix to references.`;
  const status=!groupInv||groupInv.state==='loading'?`<span class="badge plain ai-note"><span class="spinner sm" aria-hidden="true"></span>ROOTSHIFT AI is analysing the shared cause…</span>`
-  :groupInv.state==='error'?`<span class="badge plain ai-note">Rule-based summary · AI unavailable</span><button class="ghost" id="cause-ai-rerun">Retry</button>`
+  :groupInv.state==='error'?`<span class="badge plain ai-note">Rule-based summary · AI unavailable</span><button class="ghost" id="cause-ai-rerun">Retry</button><span class="ai-error">${escape(groupInv.error)}</span>`
   :`<span class="evidence-status ${supported?'ok':'hyp'}">${icon(supported?'check':'alert')}${supported?'Supported by export log':'Hypothesis · not confirmed by logs'}</span><span class="badge plain ai-note ${live?'live':''}">${live?'AI root-cause analysis · Qwen':'Rule-based analysis · Qwen not used'}</span><button class="ghost" id="cause-ai-rerun">Re-run</button>`;
  return `<section class="cause" aria-label="Shared root cause">
   <div class="cause-main">
