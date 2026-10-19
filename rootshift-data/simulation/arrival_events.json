@@ -1,0 +1,274 @@
+[
+  {
+    "event_id": "ARRIVE-L0161",
+    "available_at": "2026-10-19T09:15:00+08:00",
+    "event_type": "SETTLEMENT_ARRIVAL",
+    "record": {
+      "settlement_id": "S0161",
+      "source_system": "SETTLEMENT_A",
+      "format_version": "1",
+      "received_at": "2026-10-19T09:15:00+08:00",
+      "reference": "TRX68116398",
+      "amount_minor": 148253,
+      "currency": "USD",
+      "account_token": "DEMO-ACCT-007",
+      "business_date": "2026-10-19",
+      "direction": "OUTBOUND"
+    }
+  },
+  {
+    "event_id": "ARRIVE-L0162",
+    "available_at": "2026-10-19T09:15:00+08:00",
+    "event_type": "SETTLEMENT_ARRIVAL",
+    "record": {
+      "settlement_id": "S0162",
+      "source_system": "SETTLEMENT_A",
+      "format_version": "1",
+      "received_at": "2026-10-19T09:15:00+08:00",
+      "reference": "TRX29447947",
+      "amount_minor": 326479,
+      "currency": "USD",
+      "account_token": "DEMO-ACCT-018",
+      "business_date": "2026-10-19",
+      "direction": "OUTBOUND"
+    }
+  },
+  {
+    "event_id": "ARRIVE-L0163",
+    "available_at": "2026-10-19T09:15:00+08:00",
+    "event_type": "SETTLEMENT_ARRIVAL",
+    "record": {
+      "settlement_id": "S0163",
+      "source_system": "SETTLEMENT_A",
+      "format_version": "1",
+      "received_at": "2026-10-19T09:15:00+08:00",
+      "reference": "TRX94038526",
+      "amount_minor": 207288,
+      "currency": "AUD",
+      "account_token": "DEMO-ACCT-019",
+      "business_date": "2026-10-19",
+      "direction": "OUTBOUND"
+    }
+  },
+  {
+    "event_id": "ARRIVE-L0164",
+    "available_at": "2026-10-19T09:15:00+08:00",
+    "event_type": "SETTLEMENT_ARRIVAL",
+    "record": {
+      "settlement_id": "S0164",
+      "source_system": "SETTLEMENT_A",
+      "format_version": "1",
+      "received_at": "2026-10-19T09:15:00+08:00",
+      "reference": "TRX29120423",
+      "amount_minor": 320152,
+      "currency": "AUD",
+      "account_token": "DEMO-ACCT-021",
+      "business_date": "2026-10-19",
+      "direction": "OUTBOUND"
+    }
+  },
+  {
+    "event_id": "ARRIVE-L0165",
+    "available_at": "2026-10-19T09:15:00+08:00",
+    "event_type": "SETTLEMENT_ARRIVAL",
+    "record": {
+      "settlement_id": "S0165",
+      "source_system": "SETTLEMENT_A",
+      "format_version": "1",
+      "received_at": "2026-10-19T09:15:00+08:00",
+      "reference": "TRX66560856",
+      "amount_minor": 80594,
+      "currency": "SGD",
+      "account_token": "DEMO-ACCT-003",
+      "business_date": "2026-10-19",
+      "direction": "OUTBOUND"
+    }
+  },
+  {
+    "event_id": "ARRIVE-L0166",
+    "available_at": "2026-10-19T09:15:00+08:00",
+    "event_type": "SETTLEMENT_ARRIVAL",
+    "record": {
+      "settlement_id": "S0166",
+      "source_system": "SETTLEMENT_A",
+      "format_version": "1",
+      "received_at": "2026-10-19T09:15:00+08:00",
+      "reference": "TRX38013339",
+      "amount_minor": 214712,
+      "currency": "USD",
+      "account_token": "DEMO-ACCT-007",
+      "business_date": "2026-10-19",
+      "direction": "OUTBOUND"
+    }
+  },
+  {
+    "event_id": "ARRIVE-L0167",
+    "available_at": "2026-10-19T09:15:00+08:00",
+    "event_type": "SETTLEMENT_ARRIVAL",
+    "record": {
+      "settlement_id": "S0167",
+      "source_system": "SETTLEMENT_A",
+      "format_version": "1",
+      "received_at": "2026-10-19T09:15:00+08:00",
+      "reference": "TRX48394759",
+      "amount_minor": 23649,
+      "currency": "SGD",
+      "account_token": "DEMO-ACCT-014",
+      "business_date": "2026-10-19",
+      "direction": "OUTBOUND"
+    }
+  },
+  {
+    "event_id": "ARRIVE-L0168",
+    "available_at": "2026-10-19T09:15:00+08:00",
+    "event_type": "SETTLEMENT_ARRIVAL",
+    "record": {
+      "settlement_id": "S0168",
+      "source_system": "SETTLEMENT_A",
+      "format_version": "1",
+      "received_at": "2026-10-19T09:15:00+08:00",
+      "reference": "TRX49410786",
+      "amount_minor": 494527,
+      "currency": "AUD",
+      "account_token": "DEMO-ACCT-020",
+      "business_date": "2026-10-19",
+      "direction": "OUTBOUND"
+    }
+  },
+  {
+    "event_id": "ARRIVE-L0169",
+    "available_at": "2026-10-19T09:15:00+08:00",
+    "event_type": "SETTLEMENT_ARRIVAL",
+    "record": {
+      "settlement_id": "S0169",
+      "source_system": "SETTLEMENT_A",
+      "format_version": "1",
+      "received_at": "2026-10-19T09:15:00+08:00",
+      "reference": "TRX79290017",
+      "amount_minor": 297474,
+      "currency": "USD",
+      "account_token": "DEMO-ACCT-008",
+      "business_date": "2026-10-19",
+      "direction": "OUTBOUND"
+    }
+  },
+  {
+    "event_id": "ARRIVE-L0170",
+    "available_at": "2026-10-19T09:15:00+08:00",
+    "event_type": "SETTLEMENT_ARRIVAL",
+    "record": {
+      "settlement_id": "S0170",
+      "source_system": "SETTLEMENT_A",
+      "format_version": "1",
+      "received_at": "2026-10-19T09:15:00+08:00",
+      "reference": "TRX58981890",
+      "amount_minor": 171013,
+      "currency": "USD",
+      "account_token": "DEMO-ACCT-012",
+      "business_date": "2026-10-19",
+      "direction": "OUTBOUND"
+    }
+  },
+  {
+    "event_id": "ARRIVE-L0171",
+    "available_at": "2026-10-19T09:15:00+08:00",
+    "event_type": "SETTLEMENT_ARRIVAL",
+    "record": {
+      "settlement_id": "S0171",
+      "source_system": "SETTLEMENT_A",
+      "format_version": "1",
+      "received_at": "2026-10-19T09:15:00+08:00",
+      "reference": "TRX64006644",
+      "amount_minor": 212376,
+      "currency": "AUD",
+      "account_token": "DEMO-ACCT-017",
+      "business_date": "2026-10-19",
+      "direction": "OUTBOUND"
+    }
+  },
+  {
+    "event_id": "ARRIVE-L0172",
+    "available_at": "2026-10-19T09:15:00+08:00",
+    "event_type": "SETTLEMENT_ARRIVAL",
+    "record": {
+      "settlement_id": "S0172",
+      "source_system": "SETTLEMENT_A",
+      "format_version": "1",
+      "received_at": "2026-10-19T09:15:00+08:00",
+      "reference": "TRX20222518",
+      "amount_minor": 392856,
+      "currency": "USD",
+      "account_token": "DEMO-ACCT-019",
+      "business_date": "2026-10-19",
+      "direction": "OUTBOUND"
+    }
+  },
+  {
+    "event_id": "ARRIVE-L0173",
+    "available_at": "2026-10-19T09:15:00+08:00",
+    "event_type": "SETTLEMENT_ARRIVAL",
+    "record": {
+      "settlement_id": "S0173",
+      "source_system": "SETTLEMENT_A",
+      "format_version": "1",
+      "received_at": "2026-10-19T09:15:00+08:00",
+      "reference": "TRX65721373",
+      "amount_minor": 322273,
+      "currency": "SGD",
+      "account_token": "DEMO-ACCT-025",
+      "business_date": "2026-10-19",
+      "direction": "OUTBOUND"
+    }
+  },
+  {
+    "event_id": "ARRIVE-L0174",
+    "available_at": "2026-10-19T09:15:00+08:00",
+    "event_type": "SETTLEMENT_ARRIVAL",
+    "record": {
+      "settlement_id": "S0174",
+      "source_system": "SETTLEMENT_A",
+      "format_version": "1",
+      "received_at": "2026-10-19T09:15:00+08:00",
+      "reference": "TRX75149339",
+      "amount_minor": 221655,
+      "currency": "USD",
+      "account_token": "DEMO-ACCT-021",
+      "business_date": "2026-10-19",
+      "direction": "OUTBOUND"
+    }
+  },
+  {
+    "event_id": "ARRIVE-L0175",
+    "available_at": "2026-10-19T09:15:00+08:00",
+    "event_type": "SETTLEMENT_ARRIVAL",
+    "record": {
+      "settlement_id": "S0175",
+      "source_system": "SETTLEMENT_A",
+      "format_version": "1",
+      "received_at": "2026-10-19T09:15:00+08:00",
+      "reference": "TRX39073471",
+      "amount_minor": 294285,
+      "currency": "SGD",
+      "account_token": "DEMO-ACCT-001",
+      "business_date": "2026-10-19",
+      "direction": "OUTBOUND"
+    }
+  },
+  {
+    "event_id": "ARRIVE-L0176",
+    "available_at": "2026-10-19T09:15:00+08:00",
+    "event_type": "SETTLEMENT_ARRIVAL",
+    "record": {
+      "settlement_id": "S0176",
+      "source_system": "SETTLEMENT_A",
+      "format_version": "1",
+      "received_at": "2026-10-19T09:15:00+08:00",
+      "reference": "TRX55825061",
+      "amount_minor": 310168,
+      "currency": "AUD",
+      "account_token": "DEMO-ACCT-023",
+      "business_date": "2026-10-19",
+      "direction": "OUTBOUND"
+    }
+  }
+]

@@ -1,0 +1,38 @@
+[
+  {
+    "challenge_id": "valid_scoped_prefix",
+    "expected": "MATCH"
+  },
+  {
+    "challenge_id": "wrong_currency",
+    "expected": "BLOCK"
+  },
+  {
+    "challenge_id": "wrong_amount",
+    "expected": "BLOCK"
+  },
+  {
+    "challenge_id": "wrong_account",
+    "expected": "BLOCK"
+  },
+  {
+    "challenge_id": "wrong_date",
+    "expected": "BLOCK"
+  },
+  {
+    "challenge_id": "wrong_source",
+    "expected": "BLOCK"
+  },
+  {
+    "challenge_id": "wrong_version",
+    "expected": "BLOCK"
+  },
+  {
+    "challenge_id": "prefix_collision",
+    "expected": "BLOCK"
+  },
+  {
+    "challenge_id": "already_linked",
+    "expected": "NO_OP"
+  }
+]

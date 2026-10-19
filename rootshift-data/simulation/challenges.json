@@ -1,0 +1,279 @@
+[
+  {
+    "challenge_id": "valid_scoped_prefix",
+    "ledger": [
+      {
+        "ledger_id": "CL1",
+        "reference": "TRX900",
+        "amount_minor": 10000,
+        "currency": "SGD",
+        "account_token": "DEMO-ACCT-900",
+        "business_date": "2026-10-19",
+        "direction": "OUTBOUND",
+        "expected_settlement_system": "SETTLEMENT_B"
+      }
+    ],
+    "settlements": [
+      {
+        "reference": "OCBC-TRX900",
+        "amount_minor": 10000,
+        "currency": "SGD",
+        "account_token": "DEMO-ACCT-900",
+        "business_date": "2026-10-19",
+        "direction": "OUTBOUND",
+        "settlement_id": "CS1",
+        "source_system": "SETTLEMENT_B",
+        "format_version": "2"
+      }
+    ],
+    "existing_links": []
+  },
+  {
+    "challenge_id": "wrong_currency",
+    "ledger": [
+      {
+        "ledger_id": "CL1",
+        "reference": "TRX900",
+        "amount_minor": 10000,
+        "currency": "SGD",
+        "account_token": "DEMO-ACCT-900",
+        "business_date": "2026-10-19",
+        "direction": "OUTBOUND",
+        "expected_settlement_system": "SETTLEMENT_B"
+      }
+    ],
+    "settlements": [
+      {
+        "reference": "OCBC-TRX900",
+        "amount_minor": 10000,
+        "currency": "USD",
+        "account_token": "DEMO-ACCT-900",
+        "business_date": "2026-10-19",
+        "direction": "OUTBOUND",
+        "settlement_id": "CS1",
+        "source_system": "SETTLEMENT_B",
+        "format_version": "2"
+      }
+    ],
+    "existing_links": []
+  },
+  {
+    "challenge_id": "wrong_amount",
+    "ledger": [
+      {
+        "ledger_id": "CL1",
+        "reference": "TRX900",
+        "amount_minor": 10000,
+        "currency": "SGD",
+        "account_token": "DEMO-ACCT-900",
+        "business_date": "2026-10-19",
+        "direction": "OUTBOUND",
+        "expected_settlement_system": "SETTLEMENT_B"
+      }
+    ],
+    "settlements": [
+      {
+        "reference": "OCBC-TRX900",
+        "amount_minor": 10001,
+        "currency": "SGD",
+        "account_token": "DEMO-ACCT-900",
+        "business_date": "2026-10-19",
+        "direction": "OUTBOUND",
+        "settlement_id": "CS1",
+        "source_system": "SETTLEMENT_B",
+        "format_version": "2"
+      }
+    ],
+    "existing_links": []
+  },
+  {
+    "challenge_id": "wrong_account",
+    "ledger": [
+      {
+        "ledger_id": "CL1",
+        "reference": "TRX900",
+        "amount_minor": 10000,
+        "currency": "SGD",
+        "account_token": "DEMO-ACCT-900",
+        "business_date": "2026-10-19",
+        "direction": "OUTBOUND",
+        "expected_settlement_system": "SETTLEMENT_B"
+      }
+    ],
+    "settlements": [
+      {
+        "reference": "OCBC-TRX900",
+        "amount_minor": 10000,
+        "currency": "SGD",
+        "account_token": "DEMO-ACCT-901",
+        "business_date": "2026-10-19",
+        "direction": "OUTBOUND",
+        "settlement_id": "CS1",
+        "source_system": "SETTLEMENT_B",
+        "format_version": "2"
+      }
+    ],
+    "existing_links": []
+  },
+  {
+    "challenge_id": "wrong_date",
+    "ledger": [
+      {
+        "ledger_id": "CL1",
+        "reference": "TRX900",
+        "amount_minor": 10000,
+        "currency": "SGD",
+        "account_token": "DEMO-ACCT-900",
+        "business_date": "2026-10-19",
+        "direction": "OUTBOUND",
+        "expected_settlement_system": "SETTLEMENT_B"
+      }
+    ],
+    "settlements": [
+      {
+        "reference": "OCBC-TRX900",
+        "amount_minor": 10000,
+        "currency": "SGD",
+        "account_token": "DEMO-ACCT-900",
+        "business_date": "2026-10-18",
+        "direction": "OUTBOUND",
+        "settlement_id": "CS1",
+        "source_system": "SETTLEMENT_B",
+        "format_version": "2"
+      }
+    ],
+    "existing_links": []
+  },
+  {
+    "challenge_id": "wrong_source",
+    "ledger": [
+      {
+        "ledger_id": "CL1",
+        "reference": "TRX900",
+        "amount_minor": 10000,
+        "currency": "SGD",
+        "account_token": "DEMO-ACCT-900",
+        "business_date": "2026-10-19",
+        "direction": "OUTBOUND",
+        "expected_settlement_system": "SETTLEMENT_B"
+      }
+    ],
+    "settlements": [
+      {
+        "reference": "OCBC-TRX900",
+        "amount_minor": 10000,
+        "currency": "SGD",
+        "account_token": "DEMO-ACCT-900",
+        "business_date": "2026-10-19",
+        "direction": "OUTBOUND",
+        "settlement_id": "CS1",
+        "source_system": "SETTLEMENT_C",
+        "format_version": "2"
+      }
+    ],
+    "existing_links": []
+  },
+  {
+    "challenge_id": "wrong_version",
+    "ledger": [
+      {
+        "ledger_id": "CL1",
+        "reference": "TRX900",
+        "amount_minor": 10000,
+        "currency": "SGD",
+        "account_token": "DEMO-ACCT-900",
+        "business_date": "2026-10-19",
+        "direction": "OUTBOUND",
+        "expected_settlement_system": "SETTLEMENT_B"
+      }
+    ],
+    "settlements": [
+      {
+        "reference": "OCBC-TRX900",
+        "amount_minor": 10000,
+        "currency": "SGD",
+        "account_token": "DEMO-ACCT-900",
+        "business_date": "2026-10-19",
+        "direction": "OUTBOUND",
+        "settlement_id": "CS1",
+        "source_system": "SETTLEMENT_B",
+        "format_version": "1"
+      }
+    ],
+    "existing_links": []
+  },
+  {
+    "challenge_id": "prefix_collision",
+    "ledger": [
+      {
+        "ledger_id": "CL1",
+        "reference": "TRX900",
+        "amount_minor": 10000,
+        "currency": "SGD",
+        "account_token": "DEMO-ACCT-900",
+        "business_date": "2026-10-19",
+        "direction": "OUTBOUND",
+        "expected_settlement_system": "SETTLEMENT_B"
+      }
+    ],
+    "settlements": [
+      {
+        "reference": "OCBC-TRX900",
+        "amount_minor": 10000,
+        "currency": "SGD",
+        "account_token": "DEMO-ACCT-900",
+        "business_date": "2026-10-19",
+        "direction": "OUTBOUND",
+        "settlement_id": "CS1",
+        "source_system": "SETTLEMENT_B",
+        "format_version": "2"
+      },
+      {
+        "reference": "TRX900",
+        "amount_minor": 10000,
+        "currency": "SGD",
+        "account_token": "DEMO-ACCT-900",
+        "business_date": "2026-10-19",
+        "direction": "OUTBOUND",
+        "settlement_id": "CS2",
+        "source_system": "SETTLEMENT_B",
+        "format_version": "2"
+      }
+    ],
+    "existing_links": []
+  },
+  {
+    "challenge_id": "already_linked",
+    "ledger": [
+      {
+        "ledger_id": "CL1",
+        "reference": "TRX900",
+        "amount_minor": 10000,
+        "currency": "SGD",
+        "account_token": "DEMO-ACCT-900",
+        "business_date": "2026-10-19",
+        "direction": "OUTBOUND",
+        "expected_settlement_system": "SETTLEMENT_B"
+      }
+    ],
+    "settlements": [
+      {
+        "reference": "OCBC-TRX900",
+        "amount_minor": 10000,
+        "currency": "SGD",
+        "account_token": "DEMO-ACCT-900",
+        "business_date": "2026-10-19",
+        "direction": "OUTBOUND",
+        "settlement_id": "CS1",
+        "source_system": "SETTLEMENT_B",
+        "format_version": "2"
+      }
+    ],
+    "existing_links": [
+      {
+        "ledger_id": "CL1",
+        "settlement_id": "CS1"
+      }
+    ]
+  }
+]

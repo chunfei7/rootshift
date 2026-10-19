@@ -1,0 +1,20 @@
+{
+  "synthetic": true,
+  "seed": 20261019,
+  "ledger_records": 200,
+  "initial_settlement_records": 185,
+  "delayed_arrivals": 16,
+  "scenarios": {
+    "exact_match": 120,
+    "prefix_mismatch": 40,
+    "delayed_settlement": 20,
+    "amount_mismatch": 15,
+    "ambiguous_match": 5
+  },
+  "initial_exact_matches": 120,
+  "matches_after_approved_prefix_rule": 160,
+  "matches_after_all_arrivals": 176,
+  "final_unresolved": 24,
+  "challenge_cases": 9,
+  "validation": "PASS"
+}

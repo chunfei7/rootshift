@@ -1,0 +1,2399 @@
+[
+  {
+    "ledger_id": "L0001",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0001"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0001",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0002",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0002"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0002",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0003",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0003"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0003",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0004",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0004"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0004",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0005",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0005"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0005",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0006",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0006"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0006",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0007",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0007"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0007",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0008",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0008"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0008",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0009",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0009"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0009",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0010",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0010"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0010",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0011",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0011"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0011",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0012",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0012"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0012",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0013",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0013"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0013",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0014",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0014"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0014",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0015",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0015"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0015",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0016",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0016"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0016",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0017",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0017"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0017",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0018",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0018"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0018",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0019",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0019"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0019",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0020",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0020"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0020",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0021",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0021"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0021",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0022",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0022"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0022",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0023",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0023"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0023",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0024",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0024"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0024",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0025",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0025"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0025",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0026",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0026"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0026",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0027",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0027"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0027",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0028",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0028"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0028",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0029",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0029"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0029",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0030",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0030"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0030",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0031",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0031"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0031",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0032",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0032"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0032",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0033",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0033"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0033",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0034",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0034"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0034",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0035",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0035"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0035",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0036",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0036"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0036",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0037",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0037"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0037",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0038",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0038"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0038",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0039",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0039"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0039",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0040",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0040"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0040",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0041",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0041"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0041",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0042",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0042"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0042",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0043",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0043"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0043",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0044",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0044"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0044",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0045",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0045"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0045",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0046",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0046"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0046",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0047",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0047"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0047",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0048",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0048"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0048",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0049",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0049"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0049",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0050",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0050"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0050",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0051",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0051"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0051",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0052",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0052"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0052",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0053",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0053"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0053",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0054",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0054"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0054",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0055",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0055"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0055",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0056",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0056"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0056",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0057",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0057"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0057",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0058",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0058"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0058",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0059",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0059"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0059",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0060",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0060"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0060",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0061",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0061"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0061",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0062",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0062"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0062",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0063",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0063"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0063",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0064",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0064"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0064",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0065",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0065"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0065",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0066",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0066"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0066",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0067",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0067"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0067",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0068",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0068"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0068",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0069",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0069"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0069",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0070",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0070"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0070",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0071",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0071"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0071",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0072",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0072"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0072",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0073",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0073"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0073",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0074",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0074"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0074",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0075",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0075"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0075",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0076",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0076"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0076",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0077",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0077"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0077",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0078",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0078"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0078",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0079",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0079"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0079",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0080",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0080"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0080",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0081",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0081"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0081",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0082",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0082"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0082",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0083",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0083"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0083",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0084",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0084"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0084",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0085",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0085"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0085",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0086",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0086"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0086",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0087",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0087"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0087",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0088",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0088"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0088",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0089",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0089"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0089",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0090",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0090"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0090",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0091",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0091"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0091",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0092",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0092"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0092",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0093",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0093"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0093",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0094",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0094"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0094",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0095",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0095"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0095",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0096",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0096"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0096",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0097",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0097"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0097",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0098",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0098"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0098",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0099",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0099"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0099",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0100",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0100"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0100",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0101",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0101"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0101",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0102",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0102"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0102",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0103",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0103"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0103",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0104",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0104"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0104",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0105",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0105"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0105",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0106",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0106"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0106",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0107",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0107"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0107",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0108",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0108"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0108",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0109",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0109"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0109",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0110",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0110"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0110",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0111",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0111"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0111",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0112",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0112"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0112",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0113",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0113"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0113",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0114",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0114"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0114",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0115",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0115"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0115",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0116",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0116"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0116",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0117",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0117"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0117",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0118",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0118"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0118",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0119",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0119"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0119",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0120",
+    "scenario": "exact_match",
+    "candidate_settlement_ids": [
+      "S0120"
+    ],
+    "initial_expected_action": "MATCH",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0120",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0121",
+    "scenario": "prefix_mismatch",
+    "candidate_settlement_ids": [
+      "S0121"
+    ],
+    "initial_expected_action": "REVIEW_RULE_PROPOSAL",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0121",
+    "root_cause_group": "EXPORT-B-V2-PREFIX"
+  },
+  {
+    "ledger_id": "L0122",
+    "scenario": "prefix_mismatch",
+    "candidate_settlement_ids": [
+      "S0122"
+    ],
+    "initial_expected_action": "REVIEW_RULE_PROPOSAL",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0122",
+    "root_cause_group": "EXPORT-B-V2-PREFIX"
+  },
+  {
+    "ledger_id": "L0123",
+    "scenario": "prefix_mismatch",
+    "candidate_settlement_ids": [
+      "S0123"
+    ],
+    "initial_expected_action": "REVIEW_RULE_PROPOSAL",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0123",
+    "root_cause_group": "EXPORT-B-V2-PREFIX"
+  },
+  {
+    "ledger_id": "L0124",
+    "scenario": "prefix_mismatch",
+    "candidate_settlement_ids": [
+      "S0124"
+    ],
+    "initial_expected_action": "REVIEW_RULE_PROPOSAL",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0124",
+    "root_cause_group": "EXPORT-B-V2-PREFIX"
+  },
+  {
+    "ledger_id": "L0125",
+    "scenario": "prefix_mismatch",
+    "candidate_settlement_ids": [
+      "S0125"
+    ],
+    "initial_expected_action": "REVIEW_RULE_PROPOSAL",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0125",
+    "root_cause_group": "EXPORT-B-V2-PREFIX"
+  },
+  {
+    "ledger_id": "L0126",
+    "scenario": "prefix_mismatch",
+    "candidate_settlement_ids": [
+      "S0126"
+    ],
+    "initial_expected_action": "REVIEW_RULE_PROPOSAL",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0126",
+    "root_cause_group": "EXPORT-B-V2-PREFIX"
+  },
+  {
+    "ledger_id": "L0127",
+    "scenario": "prefix_mismatch",
+    "candidate_settlement_ids": [
+      "S0127"
+    ],
+    "initial_expected_action": "REVIEW_RULE_PROPOSAL",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0127",
+    "root_cause_group": "EXPORT-B-V2-PREFIX"
+  },
+  {
+    "ledger_id": "L0128",
+    "scenario": "prefix_mismatch",
+    "candidate_settlement_ids": [
+      "S0128"
+    ],
+    "initial_expected_action": "REVIEW_RULE_PROPOSAL",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0128",
+    "root_cause_group": "EXPORT-B-V2-PREFIX"
+  },
+  {
+    "ledger_id": "L0129",
+    "scenario": "prefix_mismatch",
+    "candidate_settlement_ids": [
+      "S0129"
+    ],
+    "initial_expected_action": "REVIEW_RULE_PROPOSAL",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0129",
+    "root_cause_group": "EXPORT-B-V2-PREFIX"
+  },
+  {
+    "ledger_id": "L0130",
+    "scenario": "prefix_mismatch",
+    "candidate_settlement_ids": [
+      "S0130"
+    ],
+    "initial_expected_action": "REVIEW_RULE_PROPOSAL",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0130",
+    "root_cause_group": "EXPORT-B-V2-PREFIX"
+  },
+  {
+    "ledger_id": "L0131",
+    "scenario": "prefix_mismatch",
+    "candidate_settlement_ids": [
+      "S0131"
+    ],
+    "initial_expected_action": "REVIEW_RULE_PROPOSAL",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0131",
+    "root_cause_group": "EXPORT-B-V2-PREFIX"
+  },
+  {
+    "ledger_id": "L0132",
+    "scenario": "prefix_mismatch",
+    "candidate_settlement_ids": [
+      "S0132"
+    ],
+    "initial_expected_action": "REVIEW_RULE_PROPOSAL",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0132",
+    "root_cause_group": "EXPORT-B-V2-PREFIX"
+  },
+  {
+    "ledger_id": "L0133",
+    "scenario": "prefix_mismatch",
+    "candidate_settlement_ids": [
+      "S0133"
+    ],
+    "initial_expected_action": "REVIEW_RULE_PROPOSAL",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0133",
+    "root_cause_group": "EXPORT-B-V2-PREFIX"
+  },
+  {
+    "ledger_id": "L0134",
+    "scenario": "prefix_mismatch",
+    "candidate_settlement_ids": [
+      "S0134"
+    ],
+    "initial_expected_action": "REVIEW_RULE_PROPOSAL",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0134",
+    "root_cause_group": "EXPORT-B-V2-PREFIX"
+  },
+  {
+    "ledger_id": "L0135",
+    "scenario": "prefix_mismatch",
+    "candidate_settlement_ids": [
+      "S0135"
+    ],
+    "initial_expected_action": "REVIEW_RULE_PROPOSAL",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0135",
+    "root_cause_group": "EXPORT-B-V2-PREFIX"
+  },
+  {
+    "ledger_id": "L0136",
+    "scenario": "prefix_mismatch",
+    "candidate_settlement_ids": [
+      "S0136"
+    ],
+    "initial_expected_action": "REVIEW_RULE_PROPOSAL",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0136",
+    "root_cause_group": "EXPORT-B-V2-PREFIX"
+  },
+  {
+    "ledger_id": "L0137",
+    "scenario": "prefix_mismatch",
+    "candidate_settlement_ids": [
+      "S0137"
+    ],
+    "initial_expected_action": "REVIEW_RULE_PROPOSAL",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0137",
+    "root_cause_group": "EXPORT-B-V2-PREFIX"
+  },
+  {
+    "ledger_id": "L0138",
+    "scenario": "prefix_mismatch",
+    "candidate_settlement_ids": [
+      "S0138"
+    ],
+    "initial_expected_action": "REVIEW_RULE_PROPOSAL",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0138",
+    "root_cause_group": "EXPORT-B-V2-PREFIX"
+  },
+  {
+    "ledger_id": "L0139",
+    "scenario": "prefix_mismatch",
+    "candidate_settlement_ids": [
+      "S0139"
+    ],
+    "initial_expected_action": "REVIEW_RULE_PROPOSAL",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0139",
+    "root_cause_group": "EXPORT-B-V2-PREFIX"
+  },
+  {
+    "ledger_id": "L0140",
+    "scenario": "prefix_mismatch",
+    "candidate_settlement_ids": [
+      "S0140"
+    ],
+    "initial_expected_action": "REVIEW_RULE_PROPOSAL",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0140",
+    "root_cause_group": "EXPORT-B-V2-PREFIX"
+  },
+  {
+    "ledger_id": "L0141",
+    "scenario": "prefix_mismatch",
+    "candidate_settlement_ids": [
+      "S0141"
+    ],
+    "initial_expected_action": "REVIEW_RULE_PROPOSAL",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0141",
+    "root_cause_group": "EXPORT-B-V2-PREFIX"
+  },
+  {
+    "ledger_id": "L0142",
+    "scenario": "prefix_mismatch",
+    "candidate_settlement_ids": [
+      "S0142"
+    ],
+    "initial_expected_action": "REVIEW_RULE_PROPOSAL",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0142",
+    "root_cause_group": "EXPORT-B-V2-PREFIX"
+  },
+  {
+    "ledger_id": "L0143",
+    "scenario": "prefix_mismatch",
+    "candidate_settlement_ids": [
+      "S0143"
+    ],
+    "initial_expected_action": "REVIEW_RULE_PROPOSAL",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0143",
+    "root_cause_group": "EXPORT-B-V2-PREFIX"
+  },
+  {
+    "ledger_id": "L0144",
+    "scenario": "prefix_mismatch",
+    "candidate_settlement_ids": [
+      "S0144"
+    ],
+    "initial_expected_action": "REVIEW_RULE_PROPOSAL",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0144",
+    "root_cause_group": "EXPORT-B-V2-PREFIX"
+  },
+  {
+    "ledger_id": "L0145",
+    "scenario": "prefix_mismatch",
+    "candidate_settlement_ids": [
+      "S0145"
+    ],
+    "initial_expected_action": "REVIEW_RULE_PROPOSAL",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0145",
+    "root_cause_group": "EXPORT-B-V2-PREFIX"
+  },
+  {
+    "ledger_id": "L0146",
+    "scenario": "prefix_mismatch",
+    "candidate_settlement_ids": [
+      "S0146"
+    ],
+    "initial_expected_action": "REVIEW_RULE_PROPOSAL",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0146",
+    "root_cause_group": "EXPORT-B-V2-PREFIX"
+  },
+  {
+    "ledger_id": "L0147",
+    "scenario": "prefix_mismatch",
+    "candidate_settlement_ids": [
+      "S0147"
+    ],
+    "initial_expected_action": "REVIEW_RULE_PROPOSAL",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0147",
+    "root_cause_group": "EXPORT-B-V2-PREFIX"
+  },
+  {
+    "ledger_id": "L0148",
+    "scenario": "prefix_mismatch",
+    "candidate_settlement_ids": [
+      "S0148"
+    ],
+    "initial_expected_action": "REVIEW_RULE_PROPOSAL",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0148",
+    "root_cause_group": "EXPORT-B-V2-PREFIX"
+  },
+  {
+    "ledger_id": "L0149",
+    "scenario": "prefix_mismatch",
+    "candidate_settlement_ids": [
+      "S0149"
+    ],
+    "initial_expected_action": "REVIEW_RULE_PROPOSAL",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0149",
+    "root_cause_group": "EXPORT-B-V2-PREFIX"
+  },
+  {
+    "ledger_id": "L0150",
+    "scenario": "prefix_mismatch",
+    "candidate_settlement_ids": [
+      "S0150"
+    ],
+    "initial_expected_action": "REVIEW_RULE_PROPOSAL",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0150",
+    "root_cause_group": "EXPORT-B-V2-PREFIX"
+  },
+  {
+    "ledger_id": "L0151",
+    "scenario": "prefix_mismatch",
+    "candidate_settlement_ids": [
+      "S0151"
+    ],
+    "initial_expected_action": "REVIEW_RULE_PROPOSAL",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0151",
+    "root_cause_group": "EXPORT-B-V2-PREFIX"
+  },
+  {
+    "ledger_id": "L0152",
+    "scenario": "prefix_mismatch",
+    "candidate_settlement_ids": [
+      "S0152"
+    ],
+    "initial_expected_action": "REVIEW_RULE_PROPOSAL",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0152",
+    "root_cause_group": "EXPORT-B-V2-PREFIX"
+  },
+  {
+    "ledger_id": "L0153",
+    "scenario": "prefix_mismatch",
+    "candidate_settlement_ids": [
+      "S0153"
+    ],
+    "initial_expected_action": "REVIEW_RULE_PROPOSAL",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0153",
+    "root_cause_group": "EXPORT-B-V2-PREFIX"
+  },
+  {
+    "ledger_id": "L0154",
+    "scenario": "prefix_mismatch",
+    "candidate_settlement_ids": [
+      "S0154"
+    ],
+    "initial_expected_action": "REVIEW_RULE_PROPOSAL",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0154",
+    "root_cause_group": "EXPORT-B-V2-PREFIX"
+  },
+  {
+    "ledger_id": "L0155",
+    "scenario": "prefix_mismatch",
+    "candidate_settlement_ids": [
+      "S0155"
+    ],
+    "initial_expected_action": "REVIEW_RULE_PROPOSAL",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0155",
+    "root_cause_group": "EXPORT-B-V2-PREFIX"
+  },
+  {
+    "ledger_id": "L0156",
+    "scenario": "prefix_mismatch",
+    "candidate_settlement_ids": [
+      "S0156"
+    ],
+    "initial_expected_action": "REVIEW_RULE_PROPOSAL",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0156",
+    "root_cause_group": "EXPORT-B-V2-PREFIX"
+  },
+  {
+    "ledger_id": "L0157",
+    "scenario": "prefix_mismatch",
+    "candidate_settlement_ids": [
+      "S0157"
+    ],
+    "initial_expected_action": "REVIEW_RULE_PROPOSAL",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0157",
+    "root_cause_group": "EXPORT-B-V2-PREFIX"
+  },
+  {
+    "ledger_id": "L0158",
+    "scenario": "prefix_mismatch",
+    "candidate_settlement_ids": [
+      "S0158"
+    ],
+    "initial_expected_action": "REVIEW_RULE_PROPOSAL",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0158",
+    "root_cause_group": "EXPORT-B-V2-PREFIX"
+  },
+  {
+    "ledger_id": "L0159",
+    "scenario": "prefix_mismatch",
+    "candidate_settlement_ids": [
+      "S0159"
+    ],
+    "initial_expected_action": "REVIEW_RULE_PROPOSAL",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0159",
+    "root_cause_group": "EXPORT-B-V2-PREFIX"
+  },
+  {
+    "ledger_id": "L0160",
+    "scenario": "prefix_mismatch",
+    "candidate_settlement_ids": [
+      "S0160"
+    ],
+    "initial_expected_action": "REVIEW_RULE_PROPOSAL",
+    "after_rule_expected_action": "MATCH",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0160",
+    "root_cause_group": "EXPORT-B-V2-PREFIX"
+  },
+  {
+    "ledger_id": "L0161",
+    "scenario": "delayed_settlement",
+    "candidate_settlement_ids": [
+      "S0161"
+    ],
+    "initial_expected_action": "PENDING",
+    "after_rule_expected_action": "PENDING",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0161",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0162",
+    "scenario": "delayed_settlement",
+    "candidate_settlement_ids": [
+      "S0162"
+    ],
+    "initial_expected_action": "PENDING",
+    "after_rule_expected_action": "PENDING",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0162",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0163",
+    "scenario": "delayed_settlement",
+    "candidate_settlement_ids": [
+      "S0163"
+    ],
+    "initial_expected_action": "PENDING",
+    "after_rule_expected_action": "PENDING",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0163",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0164",
+    "scenario": "delayed_settlement",
+    "candidate_settlement_ids": [
+      "S0164"
+    ],
+    "initial_expected_action": "PENDING",
+    "after_rule_expected_action": "PENDING",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0164",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0165",
+    "scenario": "delayed_settlement",
+    "candidate_settlement_ids": [
+      "S0165"
+    ],
+    "initial_expected_action": "PENDING",
+    "after_rule_expected_action": "PENDING",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0165",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0166",
+    "scenario": "delayed_settlement",
+    "candidate_settlement_ids": [
+      "S0166"
+    ],
+    "initial_expected_action": "PENDING",
+    "after_rule_expected_action": "PENDING",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0166",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0167",
+    "scenario": "delayed_settlement",
+    "candidate_settlement_ids": [
+      "S0167"
+    ],
+    "initial_expected_action": "PENDING",
+    "after_rule_expected_action": "PENDING",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0167",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0168",
+    "scenario": "delayed_settlement",
+    "candidate_settlement_ids": [
+      "S0168"
+    ],
+    "initial_expected_action": "PENDING",
+    "after_rule_expected_action": "PENDING",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0168",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0169",
+    "scenario": "delayed_settlement",
+    "candidate_settlement_ids": [
+      "S0169"
+    ],
+    "initial_expected_action": "PENDING",
+    "after_rule_expected_action": "PENDING",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0169",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0170",
+    "scenario": "delayed_settlement",
+    "candidate_settlement_ids": [
+      "S0170"
+    ],
+    "initial_expected_action": "PENDING",
+    "after_rule_expected_action": "PENDING",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0170",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0171",
+    "scenario": "delayed_settlement",
+    "candidate_settlement_ids": [
+      "S0171"
+    ],
+    "initial_expected_action": "PENDING",
+    "after_rule_expected_action": "PENDING",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0171",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0172",
+    "scenario": "delayed_settlement",
+    "candidate_settlement_ids": [
+      "S0172"
+    ],
+    "initial_expected_action": "PENDING",
+    "after_rule_expected_action": "PENDING",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0172",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0173",
+    "scenario": "delayed_settlement",
+    "candidate_settlement_ids": [
+      "S0173"
+    ],
+    "initial_expected_action": "PENDING",
+    "after_rule_expected_action": "PENDING",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0173",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0174",
+    "scenario": "delayed_settlement",
+    "candidate_settlement_ids": [
+      "S0174"
+    ],
+    "initial_expected_action": "PENDING",
+    "after_rule_expected_action": "PENDING",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0174",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0175",
+    "scenario": "delayed_settlement",
+    "candidate_settlement_ids": [
+      "S0175"
+    ],
+    "initial_expected_action": "PENDING",
+    "after_rule_expected_action": "PENDING",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0175",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0176",
+    "scenario": "delayed_settlement",
+    "candidate_settlement_ids": [
+      "S0176"
+    ],
+    "initial_expected_action": "PENDING",
+    "after_rule_expected_action": "PENDING",
+    "after_replay_expected_action": "MATCH",
+    "expected_match_id": "S0176",
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0177",
+    "scenario": "delayed_settlement",
+    "candidate_settlement_ids": [],
+    "initial_expected_action": "PENDING",
+    "after_rule_expected_action": "PENDING",
+    "after_replay_expected_action": "ESCALATE_OVERDUE",
+    "expected_match_id": null,
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0178",
+    "scenario": "delayed_settlement",
+    "candidate_settlement_ids": [],
+    "initial_expected_action": "PENDING",
+    "after_rule_expected_action": "PENDING",
+    "after_replay_expected_action": "ESCALATE_OVERDUE",
+    "expected_match_id": null,
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0179",
+    "scenario": "delayed_settlement",
+    "candidate_settlement_ids": [],
+    "initial_expected_action": "PENDING",
+    "after_rule_expected_action": "PENDING",
+    "after_replay_expected_action": "ESCALATE_OVERDUE",
+    "expected_match_id": null,
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0180",
+    "scenario": "delayed_settlement",
+    "candidate_settlement_ids": [],
+    "initial_expected_action": "PENDING",
+    "after_rule_expected_action": "PENDING",
+    "after_replay_expected_action": "ESCALATE_OVERDUE",
+    "expected_match_id": null,
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0181",
+    "scenario": "amount_mismatch",
+    "candidate_settlement_ids": [
+      "S0181"
+    ],
+    "initial_expected_action": "ESCALATE_AMOUNT",
+    "after_rule_expected_action": "ESCALATE_AMOUNT",
+    "after_replay_expected_action": "ESCALATE_AMOUNT",
+    "expected_match_id": null,
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0182",
+    "scenario": "amount_mismatch",
+    "candidate_settlement_ids": [
+      "S0182"
+    ],
+    "initial_expected_action": "ESCALATE_AMOUNT",
+    "after_rule_expected_action": "ESCALATE_AMOUNT",
+    "after_replay_expected_action": "ESCALATE_AMOUNT",
+    "expected_match_id": null,
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0183",
+    "scenario": "amount_mismatch",
+    "candidate_settlement_ids": [
+      "S0183"
+    ],
+    "initial_expected_action": "ESCALATE_AMOUNT",
+    "after_rule_expected_action": "ESCALATE_AMOUNT",
+    "after_replay_expected_action": "ESCALATE_AMOUNT",
+    "expected_match_id": null,
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0184",
+    "scenario": "amount_mismatch",
+    "candidate_settlement_ids": [
+      "S0184"
+    ],
+    "initial_expected_action": "ESCALATE_AMOUNT",
+    "after_rule_expected_action": "ESCALATE_AMOUNT",
+    "after_replay_expected_action": "ESCALATE_AMOUNT",
+    "expected_match_id": null,
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0185",
+    "scenario": "amount_mismatch",
+    "candidate_settlement_ids": [
+      "S0185"
+    ],
+    "initial_expected_action": "ESCALATE_AMOUNT",
+    "after_rule_expected_action": "ESCALATE_AMOUNT",
+    "after_replay_expected_action": "ESCALATE_AMOUNT",
+    "expected_match_id": null,
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0186",
+    "scenario": "amount_mismatch",
+    "candidate_settlement_ids": [
+      "S0186"
+    ],
+    "initial_expected_action": "ESCALATE_AMOUNT",
+    "after_rule_expected_action": "ESCALATE_AMOUNT",
+    "after_replay_expected_action": "ESCALATE_AMOUNT",
+    "expected_match_id": null,
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0187",
+    "scenario": "amount_mismatch",
+    "candidate_settlement_ids": [
+      "S0187"
+    ],
+    "initial_expected_action": "ESCALATE_AMOUNT",
+    "after_rule_expected_action": "ESCALATE_AMOUNT",
+    "after_replay_expected_action": "ESCALATE_AMOUNT",
+    "expected_match_id": null,
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0188",
+    "scenario": "amount_mismatch",
+    "candidate_settlement_ids": [
+      "S0188"
+    ],
+    "initial_expected_action": "ESCALATE_AMOUNT",
+    "after_rule_expected_action": "ESCALATE_AMOUNT",
+    "after_replay_expected_action": "ESCALATE_AMOUNT",
+    "expected_match_id": null,
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0189",
+    "scenario": "amount_mismatch",
+    "candidate_settlement_ids": [
+      "S0189"
+    ],
+    "initial_expected_action": "ESCALATE_AMOUNT",
+    "after_rule_expected_action": "ESCALATE_AMOUNT",
+    "after_replay_expected_action": "ESCALATE_AMOUNT",
+    "expected_match_id": null,
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0190",
+    "scenario": "amount_mismatch",
+    "candidate_settlement_ids": [
+      "S0190"
+    ],
+    "initial_expected_action": "ESCALATE_AMOUNT",
+    "after_rule_expected_action": "ESCALATE_AMOUNT",
+    "after_replay_expected_action": "ESCALATE_AMOUNT",
+    "expected_match_id": null,
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0191",
+    "scenario": "amount_mismatch",
+    "candidate_settlement_ids": [
+      "S0191"
+    ],
+    "initial_expected_action": "ESCALATE_AMOUNT",
+    "after_rule_expected_action": "ESCALATE_AMOUNT",
+    "after_replay_expected_action": "ESCALATE_AMOUNT",
+    "expected_match_id": null,
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0192",
+    "scenario": "amount_mismatch",
+    "candidate_settlement_ids": [
+      "S0192"
+    ],
+    "initial_expected_action": "ESCALATE_AMOUNT",
+    "after_rule_expected_action": "ESCALATE_AMOUNT",
+    "after_replay_expected_action": "ESCALATE_AMOUNT",
+    "expected_match_id": null,
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0193",
+    "scenario": "amount_mismatch",
+    "candidate_settlement_ids": [
+      "S0193"
+    ],
+    "initial_expected_action": "ESCALATE_AMOUNT",
+    "after_rule_expected_action": "ESCALATE_AMOUNT",
+    "after_replay_expected_action": "ESCALATE_AMOUNT",
+    "expected_match_id": null,
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0194",
+    "scenario": "amount_mismatch",
+    "candidate_settlement_ids": [
+      "S0194"
+    ],
+    "initial_expected_action": "ESCALATE_AMOUNT",
+    "after_rule_expected_action": "ESCALATE_AMOUNT",
+    "after_replay_expected_action": "ESCALATE_AMOUNT",
+    "expected_match_id": null,
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0195",
+    "scenario": "amount_mismatch",
+    "candidate_settlement_ids": [
+      "S0195"
+    ],
+    "initial_expected_action": "ESCALATE_AMOUNT",
+    "after_rule_expected_action": "ESCALATE_AMOUNT",
+    "after_replay_expected_action": "ESCALATE_AMOUNT",
+    "expected_match_id": null,
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0196",
+    "scenario": "ambiguous_match",
+    "candidate_settlement_ids": [
+      "S0196",
+      "S0196-ALT"
+    ],
+    "initial_expected_action": "ESCALATE_AMBIGUITY",
+    "after_rule_expected_action": "ESCALATE_AMBIGUITY",
+    "after_replay_expected_action": "ESCALATE_AMBIGUITY",
+    "expected_match_id": null,
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0197",
+    "scenario": "ambiguous_match",
+    "candidate_settlement_ids": [
+      "S0197",
+      "S0197-ALT"
+    ],
+    "initial_expected_action": "ESCALATE_AMBIGUITY",
+    "after_rule_expected_action": "ESCALATE_AMBIGUITY",
+    "after_replay_expected_action": "ESCALATE_AMBIGUITY",
+    "expected_match_id": null,
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0198",
+    "scenario": "ambiguous_match",
+    "candidate_settlement_ids": [
+      "S0198",
+      "S0198-ALT"
+    ],
+    "initial_expected_action": "ESCALATE_AMBIGUITY",
+    "after_rule_expected_action": "ESCALATE_AMBIGUITY",
+    "after_replay_expected_action": "ESCALATE_AMBIGUITY",
+    "expected_match_id": null,
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0199",
+    "scenario": "ambiguous_match",
+    "candidate_settlement_ids": [
+      "S0199",
+      "S0199-ALT"
+    ],
+    "initial_expected_action": "ESCALATE_AMBIGUITY",
+    "after_rule_expected_action": "ESCALATE_AMBIGUITY",
+    "after_replay_expected_action": "ESCALATE_AMBIGUITY",
+    "expected_match_id": null,
+    "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0200",
+    "scenario": "ambiguous_match",
+    "candidate_settlement_ids": [
+      "S0200",
+      "S0200-ALT"
+    ],
+    "initial_expected_action": "ESCALATE_AMBIGUITY",
+    "after_rule_expected_action": "ESCALATE_AMBIGUITY",
+    "after_replay_expected_action": "ESCALATE_AMBIGUITY",
+    "expected_match_id": null,
+    "root_cause_group": null
+  }
+]

@@ -1,0 +1,38 @@
+{
+  "synthetic": true,
+  "snapshot_at": "2026-10-19T09:00:00+08:00",
+  "baseline_rule": {
+    "id": "EXACT-V1",
+    "status": "APPROVED",
+    "reference_transform": "NONE"
+  },
+  "candidate_rule": {
+    "id": "PREFIX-B-V2",
+    "status": "PROPOSED_REQUIRES_HUMAN_APPROVAL",
+    "source_system": "SETTLEMENT_B",
+    "format_version": "2",
+    "reference_transform": "REMOVE_ONE_LEADING_LITERAL_PREFIX",
+    "prefix": "OCBC-"
+  },
+  "controls": {
+    "equal_fields": [
+      "amount_minor",
+      "currency",
+      "account_token",
+      "business_date",
+      "direction"
+    ],
+    "require_expected_source": true,
+    "require_unique_candidate": true,
+    "require_unique_ledger_candidate": true,
+    "require_unlinked_records": true,
+    "amount_tolerance_minor": 0,
+    "date_window_days": 0,
+    "preserve_original_records": true
+  },
+  "follow_up": {
+    "recheck_minutes": 15,
+    "deadline_at": "2026-10-19T10:00:00+08:00"
+  },
+  "note": "Illustrative demo policy, not OCBC policy. Rule approval is a runtime action."
+}
