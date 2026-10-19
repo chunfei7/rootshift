@@ -185,6 +185,24 @@ export function initialiseDatabase() {
 
     /*
       ==========================================
+      AI INVESTIGATIONS (advisory, Person 3 / Qwen)
+      ==========================================
+    */
+    CREATE TABLE IF NOT EXISTS ai_summaries (
+      summary_key TEXT PRIMARY KEY,
+      result_json TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS ai_investigations (
+      case_id TEXT PRIMARY KEY,
+      result_json TEXT NOT NULL,
+      ai_enabled INTEGER NOT NULL,
+      created_at TEXT NOT NULL
+    );
+
+    /*
+      ==========================================
       SIMULATION CLOCK
       ==========================================
 

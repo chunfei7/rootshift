@@ -21,6 +21,15 @@ import {
 } from "../validation/service.mjs";
 
 import {
+  seedDemoData
+} from "./seed.js";
+
+import {
+  getSavedRootCause,
+  investigateRootCause
+} from "./services/aiInvestigationService.js";
+
+import {
   mountValidationRoutes
 } from "../validation/routes.mjs";
 
@@ -207,9 +216,95 @@ app.get(
   ========================================
 */
 
+/*
+  ========================================
+  SHARED ROOT CAUSE (AI, advisory only)
+
+  GET  /api/root-cause              saved result or null
+  POST /api/root-cause/investigate  run or re-run
+  ========================================
+*/
+
+app.get(
+  ["/root-cause", "/api/root-cause"],
+  (req, res) => {
+    try {
+      res.json({ root_cause: getSavedRootCause() });
+    } catch (error) {
+      res.status(500).json({ error: error.message });
+    }
+  }
+);
+
+app.post(
+  ["/root-cause/investigate", "/api/root-cause/investigate"],
+  async (req, res) => {
+    try {
+      res.json({
+        root_cause: await investigateRootCause({
+          useQwen: req.query.use_qwen !== "false"
+        })
+      });
+    } catch (error) {
+      console.error(error.message);
+      res.status(error.status || 500).json({ error: error.message });
+    }
+  }
+);
+
+const validationService =
+  new ValidationService();
+
+/*
+  ========================================
+  DEMO RESET
+
+  Restores the starting demo state so the
+  walkthrough can be run again: re-seeds the
+  database (cases, audit, clock back to 09:00)
+  and clears rule proposals/approvals.
+  ========================================
+*/
+
+function demoResetHandler(
+  req,
+  res
+) {
+  try {
+    seedDemoData();
+    validationService.reset();
+
+    res.json({
+      message:
+        "Demo reset to its starting state.",
+
+      metrics:
+        getMetrics()
+    });
+
+  } catch (error) {
+    res
+      .status(500)
+      .json({
+        error:
+          error.message
+      });
+  }
+}
+
+app.post(
+  "/demo/reset",
+  demoResetHandler
+);
+
+app.post(
+  "/api/demo/reset",
+  demoResetHandler
+);
+
 mountValidationRoutes(
   app,
-  new ValidationService()
+  validationService
 );
 
 /*
