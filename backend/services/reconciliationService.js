@@ -1,21 +1,25 @@
 import db from "../database.js";
 
-import {
-  cleanReference,
-  settlementComparisonReference,
-  requiredFieldsMatch,
-  nonAmountFieldsMatch,
-  isEligibleSettlement
-} from "./matchingRules.js";
-
-export { settlementComparisonReference };
-
 /*
   =========================================================
   ROOTSHIFT RECONCILIATION SERVICE
   =========================================================
 */
 
+const ALL_MATCH_FIELDS = [
+  "amount_minor",
+  "currency",
+  "account_id",
+  "transaction_date",
+  "direction"
+];
+
+const NON_AMOUNT_FIELDS = [
+  "currency",
+  "account_id",
+  "transaction_date",
+  "direction"
+];
 
 const ALLOWED_SIMULATION_TIMES = [
   "09:00",
@@ -24,30 +28,113 @@ const ALLOWED_SIMULATION_TIMES = [
 ];
 
 
+/*
+  =========================================================
+  REFERENCE HELPERS
+  =========================================================
+
+  IMPORTANT:
+  Reference matching is intentionally CASE-SENSITIVE.
+
+  Therefore:
+
+  OCBC-PFX-0001  !=  ocbc-PFX-0001
+  PFX-0001       !=  pfx-0001
+
+  This keeps backend behaviour aligned with the
+  validation controls.
+  =========================================================
+*/
+
+function cleanReference(reference) {
+  return String(reference ?? "")
+    .trim();
+}
+
+
+/*
+  Approved prefix normalisation is also case-sensitive.
+
+  Only the literal prefix:
+
+      OCBC-
+
+  may be removed.
+
+  Examples:
+
+  OCBC-PFX-0001 -> PFX-0001
+  ocbc-PFX-0001 -> unchanged
+*/
+export function normaliseReference(reference) {
+  let value = cleanReference(reference);
+
+  if (value.startsWith("OCBC-")) {
+    value = value.substring(5);
+  }
+
+  return value.trim();
+}
+
+
+/*
+  =========================================================
+  FIELD MATCHING
+  =========================================================
+*/
+
+function fieldsMatch(
+  ledger,
+  settlement,
+  fields
+) {
+  return fields.every(
+    (field) =>
+      ledger[field] ===
+      settlement[field]
+  );
+}
+
+
+function requiredFieldsMatch(
+  ledger,
+  settlement
+) {
+  return fieldsMatch(
+    ledger,
+    settlement,
+    ALL_MATCH_FIELDS
+  );
+}
+
+
+function nonAmountFieldsMatch(
+  ledger,
+  settlement
+) {
+  return fieldsMatch(
+    ledger,
+    settlement,
+    NON_AMOUNT_FIELDS
+  );
+}
+
 
 /*
   =========================================================
   SIMULATION CLOCK
   =========================================================
 
-  IMPORTANT:
-
-  SQLite has CURRENT_TIME as a special keyword.
-
-  Therefore the database column "current_time"
-  is always quoted when it is read or updated.
+  SQLite has CURRENT_TIME as a keyword,
+  so "current_time" is always quoted.
   =========================================================
 */
 
 function normaliseClockTime(value) {
-  const text = String(value ?? "").trim();
+  const text =
+    String(value ?? "")
+      .trim();
 
-  /*
-    Convert:
-    09:00:33
-    to:
-    09:00
-  */
   if (/^\d{2}:\d{2}:\d{2}$/.test(text)) {
     return text.substring(0, 5);
   }
@@ -59,27 +146,33 @@ function normaliseClockTime(value) {
   return "09:00";
 }
 
+
 export function getCurrentTime() {
-  const row = db.prepare(`
-    SELECT "current_time" AS simulation_time
-    FROM simulation_state
-    WHERE id = 1
-  `).get();
+  const row =
+    db.prepare(`
+      SELECT "current_time" AS simulation_time
+      FROM simulation_state
+      WHERE id = 1
+    `).get();
 
   return normaliseClockTime(
     row?.simulation_time
   );
 }
 
+
 function getVisibleSettlements() {
-  const currentTime = getCurrentTime();
+  const currentTime =
+    getCurrentTime();
 
   return db.prepare(`
     SELECT *
     FROM settlement_transactions
     WHERE available_at <= ?
     ORDER BY id
-  `).all(currentTime);
+  `).all(
+    currentTime
+  );
 }
 
 
@@ -94,28 +187,34 @@ function getLedger(ledgerId) {
     SELECT *
     FROM ledger_transactions
     WHERE id = ?
-  `).get(ledgerId);
+  `).get(
+    ledgerId
+  );
 }
 
+
 function generateCaseId() {
-  const result = db.prepare(`
-    SELECT
-      COALESCE(
-        MAX(
-          CAST(
-            SUBSTR(id, 6)
-            AS INTEGER
-          )
-        ),
-        0
-      ) AS max_number
-    FROM reconciliation_cases
-  `).get();
+  const result =
+    db.prepare(`
+      SELECT
+        COALESCE(
+          MAX(
+            CAST(
+              SUBSTR(id, 6)
+              AS INTEGER
+            )
+          ),
+          0
+        ) AS max_number
+      FROM reconciliation_cases
+    `).get();
 
   const nextNumber =
     result.max_number + 1;
 
-  return `CASE-${String(nextNumber).padStart(4, "0")}`;
+  return (
+    `CASE-${String(nextNumber).padStart(4, "0")}`
+  );
 }
 
 
@@ -163,11 +262,14 @@ function createCase(
   proposedAction,
   nextAction
 ) {
-  const existingCase = db.prepare(`
-    SELECT *
-    FROM reconciliation_cases
-    WHERE ledger_id = ?
-  `).get(ledger.id);
+  const existingCase =
+    db.prepare(`
+      SELECT *
+      FROM reconciliation_cases
+      WHERE ledger_id = ?
+    `).get(
+      ledger.id
+    );
 
   if (existingCase) {
     return existingCase;
@@ -206,7 +308,9 @@ function createCase(
     SELECT *
     FROM reconciliation_cases
     WHERE id = ?
-  `).get(caseId);
+  `).get(
+    caseId
+  );
 }
 
 
@@ -242,7 +346,9 @@ function createLink(
   =========================================================
 */
 
-function getCorrectSystemSettlements(ledger) {
+function getCorrectSystemSettlements(
+  ledger
+) {
   return getVisibleSettlements()
     .filter(
       (settlement) =>
@@ -251,28 +357,36 @@ function getCorrectSystemSettlements(ledger) {
     );
 }
 
-function getRelatedSettlements(ledger) {
-  return getCorrectSystemSettlements(ledger)
-    .filter(
-      (settlement) =>
-        settlementComparisonReference(
-          settlement
-        ) ===
-        cleanReference(
-          ledger.reference
-        )
-    );
+
+function getRelatedSettlements(
+  ledger
+) {
+  return getCorrectSystemSettlements(
+    ledger
+  ).filter(
+    (settlement) =>
+      normaliseReference(
+        settlement.reference
+      ) ===
+      normaliseReference(
+        ledger.reference
+      )
+  );
 }
 
-function getEligibleSettlements(ledger) {
-  return getVisibleSettlements()
-    .filter(
-      (settlement) =>
-        isEligibleSettlement(
-          ledger,
-          settlement
-        )
-    );
+
+function getEligibleSettlements(
+  ledger
+) {
+  return getRelatedSettlements(
+    ledger
+  ).filter(
+    (settlement) =>
+      requiredFieldsMatch(
+        ledger,
+        settlement
+      )
+  );
 }
 
 
@@ -286,20 +400,22 @@ function validateRuleApproval(
   caseRecord,
   payload
 ) {
-  /*
-    Only prefix mismatch requires
-    an approved normalisation rule.
-  */
-  if (caseRecord.type !== "Prefix mismatch") {
-    return true;
-  }
-
-  if (payload?.rule_approved === true) {
+  if (
+    caseRecord.type !==
+    "Prefix mismatch"
+  ) {
     return true;
   }
 
   if (
-    payload?.rule_approval?.approved === true
+    payload?.rule_approved === true
+  ) {
+    return true;
+  }
+
+  if (
+    payload?.rule_approval
+      ?.approved === true
   ) {
     return true;
   }
@@ -315,25 +431,29 @@ function validateRuleApproval(
 */
 
 export function runReconciliation() {
-  const ledgers = db.prepare(`
-    SELECT *
-    FROM ledger_transactions
-    ORDER BY id
-  `).all();
+  const ledgers =
+    db.prepare(`
+      SELECT *
+      FROM ledger_transactions
+      ORDER BY id
+    `).all();
 
   for (const ledger of ledgers) {
 
     /*
-      -----------------------------------------
-      Skip already-linked ledger transaction
-      -----------------------------------------
+      -------------------------------------------------------
+      Already reconciled
+      -------------------------------------------------------
     */
 
-    const existingLink = db.prepare(`
-      SELECT *
-      FROM reconciliation_links
-      WHERE ledger_id = ?
-    `).get(ledger.id);
+    const existingLink =
+      db.prepare(`
+        SELECT *
+        FROM reconciliation_links
+        WHERE ledger_id = ?
+      `).get(
+        ledger.id
+      );
 
     if (existingLink) {
       continue;
@@ -341,16 +461,19 @@ export function runReconciliation() {
 
 
     /*
-      -----------------------------------------
-      Skip existing reconciliation case
-      -----------------------------------------
+      -------------------------------------------------------
+      Existing exception case
+      -------------------------------------------------------
     */
 
-    const existingCase = db.prepare(`
-      SELECT *
-      FROM reconciliation_cases
-      WHERE ledger_id = ?
-    `).get(ledger.id);
+    const existingCase =
+      db.prepare(`
+        SELECT *
+        FROM reconciliation_cases
+        WHERE ledger_id = ?
+      `).get(
+        ledger.id
+      );
 
     if (existingCase) {
       continue;
@@ -358,13 +481,17 @@ export function runReconciliation() {
 
 
     const settlements =
-      getCorrectSystemSettlements(ledger);
+      getCorrectSystemSettlements(
+        ledger
+      );
 
 
     /*
-      =====================================================
+      ======================================================
       1. EXACT MATCH
-      =====================================================
+      ======================================================
+
+      Reference comparison is CASE-SENSITIVE.
     */
 
     const exactMatches =
@@ -376,17 +503,17 @@ export function runReconciliation() {
             cleanReference(
               ledger.reference
             ) &&
+
           requiredFieldsMatch(
             ledger,
             settlement
           )
       );
 
-    /*
-      One exact candidate:
-      safe automatic reconciliation.
-    */
-    if (exactMatches.length === 1) {
+
+    if (
+      exactMatches.length === 1
+    ) {
       createLink(
         ledger.id,
         exactMatches[0].id,
@@ -396,11 +523,10 @@ export function runReconciliation() {
       continue;
     }
 
-    /*
-      More than one exact candidate:
-      ambiguous.
-    */
-    if (exactMatches.length > 1) {
+
+    if (
+      exactMatches.length > 1
+    ) {
       createCase(
         ledger,
         "Ambiguous match",
@@ -414,9 +540,9 @@ export function runReconciliation() {
 
 
     /*
-      =====================================================
+      ======================================================
       2. AMOUNT MISMATCH
-      =====================================================
+      ======================================================
     */
 
     const sameReferenceCandidates =
@@ -428,15 +554,20 @@ export function runReconciliation() {
             cleanReference(
               ledger.reference
             ) &&
+
           nonAmountFieldsMatch(
             ledger,
             settlement
           )
       );
 
+
     if (
-      sameReferenceCandidates.length === 1 &&
-      sameReferenceCandidates[0].amount_minor !==
+      sameReferenceCandidates.length ===
+        1 &&
+
+      sameReferenceCandidates[0]
+        .amount_minor !==
         ledger.amount_minor
     ) {
       createCase(
@@ -450,8 +581,10 @@ export function runReconciliation() {
       continue;
     }
 
+
     if (
-      sameReferenceCandidates.length > 1
+      sameReferenceCandidates.length >
+      1
     ) {
       createCase(
         ledger,
@@ -466,33 +599,54 @@ export function runReconciliation() {
 
 
     /*
-      =====================================================
+      ======================================================
       3. PREFIX MISMATCH
-      =====================================================
+      ======================================================
+
+      Prefix matching is intentionally
+      case-sensitive.
+
+      Only:
+
+          OCBC-
+
+      is recognised.
+
+      Lowercase:
+
+          ocbc-
+
+      is NOT approved.
     */
 
     const prefixCandidates =
       settlements.filter(
         (settlement) =>
+
           cleanReference(
             settlement.reference
           ) !==
             cleanReference(
               ledger.reference
             ) &&
-          settlementComparisonReference(
-            settlement
+
+          normaliseReference(
+            settlement.reference
           ) ===
-            cleanReference(
+            normaliseReference(
               ledger.reference
             ) &&
+
           requiredFieldsMatch(
             ledger,
             settlement
           )
       );
 
-    if (prefixCandidates.length === 1) {
+
+    if (
+      prefixCandidates.length === 1
+    ) {
       createCase(
         ledger,
         "Prefix mismatch",
@@ -504,7 +658,10 @@ export function runReconciliation() {
       continue;
     }
 
-    if (prefixCandidates.length > 1) {
+
+    if (
+      prefixCandidates.length > 1
+    ) {
       createCase(
         ledger,
         "Ambiguous match",
@@ -518,20 +675,22 @@ export function runReconciliation() {
 
 
     /*
-      =====================================================
+      ======================================================
       4. DELAYED / MISSING SETTLEMENT
-      =====================================================
+      ======================================================
     */
 
-    const processingLog = db.prepare(`
-      SELECT *
-      FROM processing_logs
-      WHERE ledger_reference = ?
-      ORDER BY id DESC
-      LIMIT 1
-    `).get(
-      ledger.reference
-    );
+    const processingLog =
+      db.prepare(`
+        SELECT *
+        FROM processing_logs
+        WHERE ledger_reference = ?
+        ORDER BY id DESC
+        LIMIT 1
+      `).get(
+        ledger.reference
+      );
+
 
     if (
       processingLog?.status ===
@@ -556,26 +715,28 @@ export function runReconciliation() {
 */
 
 export function getCases() {
-  const rows = db.prepare(`
-    SELECT
-      c.id,
-      c.type,
-      c.status,
-      c.proposed_action,
-      c.next_action,
-      c.resolution,
+  const rows =
+    db.prepare(`
+      SELECT
+        c.id,
+        c.type,
+        c.status,
+        c.proposed_action,
+        c.next_action,
+        c.resolution,
 
-      l.reference,
-      l.amount_minor,
-      l.currency
+        l.reference,
+        l.amount_minor,
+        l.currency
 
-    FROM reconciliation_cases c
+      FROM reconciliation_cases c
 
-    JOIN ledger_transactions l
-      ON l.id = c.ledger_id
+      JOIN ledger_transactions l
+        ON l.id = c.ledger_id
 
-    ORDER BY c.id
-  `).all();
+      ORDER BY c.id
+    `).all();
+
 
   return rows.map(
     (row) => ({
@@ -612,11 +773,13 @@ export function getCases() {
 
 /*
   =========================================================
-  AUDIT EVENTS
+  GET AUDIT EVENTS
   =========================================================
 */
 
-export function getAuditEvents(caseId) {
+export function getAuditEvents(
+  caseId
+) {
   return db.prepare(`
     SELECT
       id,
@@ -630,7 +793,9 @@ export function getAuditEvents(caseId) {
     WHERE case_id = ?
 
     ORDER BY id
-  `).all(caseId);
+  `).all(
+    caseId
+  );
 }
 
 
@@ -640,34 +805,52 @@ export function getAuditEvents(caseId) {
   =========================================================
 */
 
-export function getCaseById(caseId) {
-  const caseRecord = db.prepare(`
-    SELECT *
-    FROM reconciliation_cases
-    WHERE id = ?
-  `).get(caseId);
+export function getCaseById(
+  caseId
+) {
+  const caseRecord =
+    db.prepare(`
+      SELECT *
+      FROM reconciliation_cases
+      WHERE id = ?
+    `).get(
+      caseId
+    );
+
 
   if (!caseRecord) {
     return null;
   }
 
+
   const ledger =
-    getLedger(caseRecord.ledger_id);
+    getLedger(
+      caseRecord.ledger_id
+    );
+
 
   const settlements =
-    getRelatedSettlements(ledger);
+    getRelatedSettlements(
+      ledger
+    );
+
 
   const eligible =
-    getEligibleSettlements(ledger);
+    getEligibleSettlements(
+      ledger
+    );
 
-  const processingLogs = db.prepare(`
-    SELECT *
-    FROM processing_logs
-    WHERE ledger_reference = ?
-    ORDER BY id
-  `).all(
-    ledger.reference
-  );
+
+  const processingLogs =
+    db.prepare(`
+      SELECT *
+      FROM processing_logs
+      WHERE ledger_reference = ?
+      ORDER BY id
+    `).all(
+      ledger.reference
+    );
+
 
   const amountMismatch =
     settlements.some(
@@ -676,42 +859,56 @@ export function getCaseById(caseId) {
           ledger,
           settlement
         ) &&
+
         settlement.amount_minor !==
           ledger.amount_minor
     );
 
+
   const missingInformation = [];
 
-  if (settlements.length === 0) {
+
+  if (
+    settlements.length === 0
+  ) {
     missingInformation.push(
       "Settlement record not currently available"
     );
   }
 
+
   if (
-    caseRecord.type === "Prefix mismatch" &&
-    caseRecord.status !== "Resolved"
+    caseRecord.type ===
+      "Prefix mismatch" &&
+
+    caseRecord.status !==
+      "Resolved"
   ) {
     missingInformation.push(
       "Approved prefix rule required before automatic resolution"
     );
   }
 
+
   if (
-    caseRecord.type === "Amount mismatch"
+    caseRecord.type ===
+    "Amount mismatch"
   ) {
     missingInformation.push(
       "Human decision required because transaction amounts differ"
     );
   }
 
+
   if (
-    caseRecord.type === "Ambiguous match"
+    caseRecord.type ===
+    "Ambiguous match"
   ) {
     missingInformation.push(
       "Unique settlement match cannot be established"
     );
   }
+
 
   return {
     case_id:
@@ -772,10 +969,10 @@ export function getCaseById(caseId) {
       reference_can_be_normalised:
         settlements.some(
           (settlement) =>
-            settlementComparisonReference(
-              settlement
+            normaliseReference(
+              settlement.reference
             ) ===
-            cleanReference(
+            normaliseReference(
               ledger.reference
             )
         ),
@@ -794,7 +991,9 @@ export function getCaseById(caseId) {
     },
 
     audit_events:
-      getAuditEvents(caseId),
+      getAuditEvents(
+        caseId
+      ),
 
     simulation_time:
       getCurrentTime()
@@ -804,7 +1003,7 @@ export function getCaseById(caseId) {
 
 /*
   =========================================================
-  RESOLVE CASE
+  AUTOMATIC CASE RESOLUTION
   =========================================================
 */
 
@@ -812,15 +1011,21 @@ export function resolveCase(
   caseId,
   payload = {}
 ) {
-  const caseRecord = db.prepare(`
-    SELECT *
-    FROM reconciliation_cases
-    WHERE id = ?
-  `).get(caseId);
+  const caseRecord =
+    db.prepare(`
+      SELECT *
+      FROM reconciliation_cases
+      WHERE id = ?
+    `).get(
+      caseId
+    );
+
 
   if (!caseRecord) {
     const error =
-      new Error("Case not found");
+      new Error(
+        "Case not found"
+      );
 
     error.status = 404;
 
@@ -829,25 +1034,34 @@ export function resolveCase(
 
 
   /*
-    Idempotency protection.
-
-    Resolving the same case twice does not
-    create another reconciliation link.
+    ========================================================
+    IDEMPOTENCY
+    ========================================================
   */
-  if (caseRecord.status === "Resolved") {
-    return getCaseById(caseId);
+
+  if (
+    caseRecord.status ===
+    "Resolved"
+  ) {
+    return getCaseById(
+      caseId
+    );
   }
 
 
   /*
-    Unsafe exception types cannot
-    automatically resolve.
+    ========================================================
+    HUMAN-ONLY CASES
+    ========================================================
   */
+
   if (
     [
       "Amount mismatch",
       "Ambiguous match"
-    ].includes(caseRecord.type)
+    ].includes(
+      caseRecord.type
+    )
   ) {
     const error =
       new Error(
@@ -861,8 +1075,11 @@ export function resolveCase(
 
 
   /*
-    Prefix mismatch requires rule approval.
+    ========================================================
+    APPROVED PREFIX RULE
+    ========================================================
   */
+
   if (
     !validateRuleApproval(
       caseRecord,
@@ -881,15 +1098,24 @@ export function resolveCase(
 
 
   const ledger =
-    getLedger(caseRecord.ledger_id);
+    getLedger(
+      caseRecord.ledger_id
+    );
+
 
   /*
-    Re-run all controls at execution time.
+    Re-run the authoritative controls
+    immediately before execution.
   */
   const candidates =
-    getEligibleSettlements(ledger);
+    getEligibleSettlements(
+      ledger
+    );
 
-  if (candidates.length === 0) {
+
+  if (
+    candidates.length === 0
+  ) {
     const error =
       new Error(
         "No eligible settlement record is currently available."
@@ -900,7 +1126,10 @@ export function resolveCase(
     throw error;
   }
 
-  if (candidates.length > 1) {
+
+  if (
+    candidates.length > 1
+  ) {
     const error =
       new Error(
         "Multiple eligible settlements found. Automatic resolution is blocked."
@@ -911,13 +1140,17 @@ export function resolveCase(
     throw error;
   }
 
+
   const settlement =
     candidates[0];
 
 
   /*
-    Ledger duplicate protection.
+    ========================================================
+    DUPLICATE LEDGER PROTECTION
+    ========================================================
   */
+
   const existingLedgerLink =
     db.prepare(`
       SELECT *
@@ -926,6 +1159,7 @@ export function resolveCase(
     `).get(
       ledger.id
     );
+
 
   if (existingLedgerLink) {
     const error =
@@ -940,8 +1174,11 @@ export function resolveCase(
 
 
   /*
-    Settlement duplicate protection.
+    ========================================================
+    DUPLICATE SETTLEMENT PROTECTION
+    ========================================================
   */
+
   const existingSettlementLink =
     db.prepare(`
       SELECT *
@@ -950,6 +1187,7 @@ export function resolveCase(
     `).get(
       settlement.id
     );
+
 
   if (existingSettlementLink) {
     const error =
@@ -964,82 +1202,99 @@ export function resolveCase(
 
 
   const actor =
-    payload.actor ?? "ROOTSHIFT";
+    payload.actor ??
+    "ROOTSHIFT";
+
 
   const resolution =
     caseRecord.type ===
-    "Delayed settlement"
+      "Delayed settlement"
+
       ? "DELAYED_SETTLEMENT_LINKED"
+
       : "AUTO_LINKED";
 
 
   /*
-    Atomic financial action.
-
-    If anything fails, SQLite rolls
-    the whole transaction back.
+    ========================================================
+    ATOMIC EXECUTION
+    ========================================================
   */
-  const transaction = db.transaction(() => {
 
-    createLink(
-      ledger.id,
-      settlement.id,
-      caseId
-    );
+  const transaction =
+    db.transaction(() => {
 
-    /*
-      Verify the newly-created link.
-    */
-    const verifiedLink =
-      db.prepare(`
-        SELECT *
-        FROM reconciliation_links
-        WHERE ledger_id = ?
-          AND settlement_id = ?
-          AND case_id = ?
-      `).get(
+      createLink(
         ledger.id,
         settlement.id,
         caseId
       );
 
-    if (!verifiedLink) {
-      throw new Error(
-        "Reconciliation verification failed."
+
+      /*
+        Verify the link immediately.
+      */
+      const verifiedLink =
+        db.prepare(`
+          SELECT *
+          FROM reconciliation_links
+
+          WHERE ledger_id = ?
+            AND settlement_id = ?
+            AND case_id = ?
+        `).get(
+          ledger.id,
+          settlement.id,
+          caseId
+        );
+
+
+      if (!verifiedLink) {
+        throw new Error(
+          "Reconciliation verification failed."
+        );
+      }
+
+
+      db.prepare(`
+        UPDATE reconciliation_cases
+
+        SET
+          status = 'Resolved',
+          resolution = ?,
+          next_action = 'View receipt',
+          updated_at = CURRENT_TIMESTAMP
+
+        WHERE id = ?
+      `).run(
+        resolution,
+        caseId
       );
-    }
 
-    db.prepare(`
-      UPDATE reconciliation_cases
-      SET
-        status = 'Resolved',
-        resolution = ?,
-        next_action = 'View receipt',
-        updated_at = CURRENT_TIMESTAMP
-      WHERE id = ?
-    `).run(
-      resolution,
-      caseId
-    );
 
-    addAuditEvent(
-      caseId,
-      actor,
-      "AUTOMATIC_RESOLUTION",
-      `Linked ledger ${ledger.reference} to settlement ${settlement.reference}. Original transaction amounts were preserved.`
-    );
+      addAuditEvent(
+        caseId,
+        actor,
+        "AUTOMATIC_RESOLUTION",
+        `Linked ledger ${ledger.reference} to settlement ${settlement.reference}. Original transaction amounts were preserved.`
+      );
 
-    addAuditEvent(
-      caseId,
-      "SYSTEM",
-      "VERIFICATION_PASSED",
-      "Reconciliation link verified successfully."
-    );
-  });
+
+      addAuditEvent(
+        caseId,
+        "SYSTEM",
+        "VERIFICATION_PASSED",
+        "Reconciliation link verified successfully."
+      );
+    });
+
 
   transaction();
 
-  return getCaseById(caseId);
+
+  return getCaseById(
+    caseId
+  );
 }
 
 
@@ -1060,19 +1315,26 @@ export function reviewCase(
       .trim()
       .toUpperCase();
 
+
   const reason =
     String(
       payload.reason ?? ""
     )
       .trim();
 
+
   const actor =
     String(
-      payload.actor ?? "ANALYST"
+      payload.actor ??
+      "ANALYST"
     )
       .trim();
 
-  if (!decision || !reason) {
+
+  if (
+    !decision ||
+    !reason
+  ) {
     const error =
       new Error(
         "Decision and reason are required."
@@ -1083,13 +1345,17 @@ export function reviewCase(
     throw error;
   }
 
+
   const allowedDecisions = [
     "ESCALATE",
     "KEEP_OPEN"
   ];
 
+
   if (
-    !allowedDecisions.includes(decision)
+    !allowedDecisions.includes(
+      decision
+    )
   ) {
     const error =
       new Error(
@@ -1101,22 +1367,33 @@ export function reviewCase(
     throw error;
   }
 
-  const caseRecord = db.prepare(`
-    SELECT *
-    FROM reconciliation_cases
-    WHERE id = ?
-  `).get(caseId);
+
+  const caseRecord =
+    db.prepare(`
+      SELECT *
+      FROM reconciliation_cases
+      WHERE id = ?
+    `).get(
+      caseId
+    );
+
 
   if (!caseRecord) {
     const error =
-      new Error("Case not found");
+      new Error(
+        "Case not found"
+      );
 
     error.status = 404;
 
     throw error;
   }
 
-  if (caseRecord.status === "Resolved") {
+
+  if (
+    caseRecord.status ===
+    "Resolved"
+  ) {
     const error =
       new Error(
         "Resolved cases cannot be sent for human review."
@@ -1127,18 +1404,22 @@ export function reviewCase(
     throw error;
   }
 
+
   const newStatus =
     decision === "ESCALATE"
       ? "Escalated"
       : caseRecord.status;
+
 
   const nextAction =
     decision === "ESCALATE"
       ? "Analyst follow-up"
       : "Review evidence";
 
+
   db.prepare(`
     UPDATE reconciliation_cases
+
     SET
       reviewer_decision = ?,
       reviewer_reason = ?,
@@ -1146,6 +1427,7 @@ export function reviewCase(
       status = ?,
       next_action = ?,
       updated_at = CURRENT_TIMESTAMP
+
     WHERE id = ?
   `).run(
     decision,
@@ -1156,6 +1438,7 @@ export function reviewCase(
     caseId
   );
 
+
   addAuditEvent(
     caseId,
     actor,
@@ -1163,7 +1446,10 @@ export function reviewCase(
     `${decision}: ${reason}`
   );
 
-  return getCaseById(caseId);
+
+  return getCaseById(
+    caseId
+  );
 }
 
 
@@ -1173,21 +1459,30 @@ export function reviewCase(
   =========================================================
 */
 
-export function recheckCase(caseId) {
-  const caseRecord = db.prepare(`
-    SELECT *
-    FROM reconciliation_cases
-    WHERE id = ?
-  `).get(caseId);
+export function recheckCase(
+  caseId
+) {
+  const caseRecord =
+    db.prepare(`
+      SELECT *
+      FROM reconciliation_cases
+      WHERE id = ?
+    `).get(
+      caseId
+    );
+
 
   if (!caseRecord) {
     const error =
-      new Error("Case not found");
+      new Error(
+        "Case not found"
+      );
 
     error.status = 404;
 
     throw error;
   }
+
 
   if (
     caseRecord.type !==
@@ -1205,7 +1500,7 @@ export function recheckCase(caseId) {
 
 
   /*
-    Already finished.
+    Already completed.
   */
   if (
     [
@@ -1215,15 +1510,23 @@ export function recheckCase(caseId) {
       caseRecord.status
     )
   ) {
-    return getCaseById(caseId);
+    return getCaseById(
+      caseId
+    );
   }
 
 
   const ledger =
-    getLedger(caseRecord.ledger_id);
+    getLedger(
+      caseRecord.ledger_id
+    );
+
 
   const candidates =
-    getEligibleSettlements(ledger);
+    getEligibleSettlements(
+      ledger
+    );
+
 
   addAuditEvent(
     caseId,
@@ -1234,9 +1537,14 @@ export function recheckCase(caseId) {
 
 
   /*
-    One settlement arrived.
+    ========================================================
+    SETTLEMENT ARRIVED
+    ========================================================
   */
-  if (candidates.length === 1) {
+
+  if (
+    candidates.length === 1
+  ) {
     return resolveCase(
       caseId,
       {
@@ -1248,17 +1556,27 @@ export function recheckCase(caseId) {
 
 
   /*
-    Multiple candidates are unsafe.
+    ========================================================
+    AMBIGUOUS RECHECK
+    ========================================================
   */
-  if (candidates.length > 1) {
+
+  if (
+    candidates.length > 1
+  ) {
     db.prepare(`
       UPDATE reconciliation_cases
+
       SET
         status = 'Escalated',
         next_action = 'Analyst follow-up',
         updated_at = CURRENT_TIMESTAMP
+
       WHERE id = ?
-    `).run(caseId);
+    `).run(
+      caseId
+    );
+
 
     addAuditEvent(
       caseId,
@@ -1267,25 +1585,36 @@ export function recheckCase(caseId) {
       "Multiple eligible settlement records were found during recheck."
     );
 
-    return getCaseById(caseId);
+
+    return getCaseById(
+      caseId
+    );
   }
 
 
   /*
-    No settlement yet.
+    ========================================================
+    STILL NO SETTLEMENT
+    ========================================================
   */
-  const processingLog = db.prepare(`
-    SELECT *
-    FROM processing_logs
-    WHERE ledger_reference = ?
-    ORDER BY id DESC
-    LIMIT 1
-  `).get(
-    ledger.reference
-  );
+
+  const processingLog =
+    db.prepare(`
+      SELECT *
+      FROM processing_logs
+
+      WHERE ledger_reference = ?
+
+      ORDER BY id DESC
+      LIMIT 1
+    `).get(
+      ledger.reference
+    );
+
 
   const currentTime =
     getCurrentTime();
+
 
   const deadline =
     normaliseClockTime(
@@ -1302,12 +1631,17 @@ export function recheckCase(caseId) {
   ) {
     db.prepare(`
       UPDATE reconciliation_cases
+
       SET
         status = 'Escalated',
         next_action = 'Analyst follow-up',
         updated_at = CURRENT_TIMESTAMP
+
       WHERE id = ?
-    `).run(caseId);
+    `).run(
+      caseId
+    );
+
 
     addAuditEvent(
       caseId,
@@ -1323,12 +1657,17 @@ export function recheckCase(caseId) {
   else {
     db.prepare(`
       UPDATE reconciliation_cases
+
       SET
         status = 'Pending',
         next_action = 'Wait for settlement',
         updated_at = CURRENT_TIMESTAMP
+
       WHERE id = ?
-    `).run(caseId);
+    `).run(
+      caseId
+    );
+
 
     addAuditEvent(
       caseId,
@@ -1338,13 +1677,16 @@ export function recheckCase(caseId) {
     );
   }
 
-  return getCaseById(caseId);
+
+  return getCaseById(
+    caseId
+  );
 }
 
 
 /*
   =========================================================
-  ADVANCE DEMO SIMULATION
+  ADVANCE SIMULATION
   =========================================================
 */
 
@@ -1353,6 +1695,7 @@ export function advanceSimulation(
 ) {
   const current =
     getCurrentTime();
+
 
   let target =
     requestedTime
@@ -1369,19 +1712,32 @@ export function advanceSimulation(
     09:15 -> 10:00
   */
   if (!target) {
-    if (current === "09:00") {
-      target = "09:15";
-    } else if (current === "09:15") {
-      target = "10:00";
-    } else {
-      target = "10:00";
+    if (
+      current === "09:00"
+    ) {
+      target =
+        "09:15";
+    }
+
+    else if (
+      current === "09:15"
+    ) {
+      target =
+        "10:00";
+    }
+
+    else {
+      target =
+        "10:00";
     }
   }
 
 
   if (
     !ALLOWED_SIMULATION_TIMES
-      .includes(target)
+      .includes(
+        target
+      )
   ) {
     const error =
       new Error(
@@ -1394,17 +1750,23 @@ export function advanceSimulation(
   }
 
 
-  /*
-    Prevent clock moving backwards.
-  */
   const currentIndex =
     ALLOWED_SIMULATION_TIMES
-      .indexOf(current);
+      .indexOf(
+        current
+      );
+
 
   const targetIndex =
     ALLOWED_SIMULATION_TIMES
-      .indexOf(target);
+      .indexOf(
+        target
+      );
 
+
+  /*
+    Prevent backwards movement.
+  */
   if (
     currentIndex !== -1 &&
     targetIndex < currentIndex
@@ -1420,28 +1782,33 @@ export function advanceSimulation(
   }
 
 
-  /*
-    IMPORTANT:
-    "current_time" is quoted because
-    CURRENT_TIME is a SQLite keyword.
-  */
   db.prepare(`
     UPDATE simulation_state
     SET "current_time" = ?
     WHERE id = 1
-  `).run(target);
+  `).run(
+    target
+  );
 
 
   /*
-    Recheck every pending delayed case.
+    Recheck all pending delayed cases.
   */
-  const pendingCases = db.prepare(`
-    SELECT id
-    FROM reconciliation_cases
-    WHERE type = 'Delayed settlement'
-      AND status = 'Pending'
-    ORDER BY id
-  `).all();
+  const pendingCases =
+    db.prepare(`
+      SELECT id
+
+      FROM reconciliation_cases
+
+      WHERE type =
+        'Delayed settlement'
+
+        AND status =
+        'Pending'
+
+      ORDER BY id
+    `).all();
+
 
   for (
     const pendingCase
@@ -1451,6 +1818,7 @@ export function advanceSimulation(
       pendingCase.id
     );
   }
+
 
   return {
     previous_time:
@@ -1472,67 +1840,87 @@ export function advanceSimulation(
 */
 
 export function getMetrics() {
-  const totalLedger = db.prepare(`
-    SELECT COUNT(*) AS count
-    FROM ledger_transactions
-  `).get().count;
+  const totalLedger =
+    db.prepare(`
+      SELECT COUNT(*) AS count
+      FROM ledger_transactions
+    `).get().count;
 
-  const totalCases = db.prepare(`
-    SELECT COUNT(*) AS count
-    FROM reconciliation_cases
-  `).get().count;
 
-  const newCases = db.prepare(`
-    SELECT COUNT(*) AS count
-    FROM reconciliation_cases
-    WHERE status = 'New'
-  `).get().count;
+  const totalCases =
+    db.prepare(`
+      SELECT COUNT(*) AS count
+      FROM reconciliation_cases
+    `).get().count;
 
-  const pendingCases = db.prepare(`
-    SELECT COUNT(*) AS count
-    FROM reconciliation_cases
-    WHERE status = 'Pending'
-  `).get().count;
 
-  const resolvedCases = db.prepare(`
-    SELECT COUNT(*) AS count
-    FROM reconciliation_cases
-    WHERE status = 'Resolved'
-  `).get().count;
+  const newCases =
+    db.prepare(`
+      SELECT COUNT(*) AS count
+      FROM reconciliation_cases
+      WHERE status = 'New'
+    `).get().count;
 
-  const escalatedCases = db.prepare(`
-    SELECT COUNT(*) AS count
-    FROM reconciliation_cases
-    WHERE status = 'Escalated'
-  `).get().count;
+
+  const pendingCases =
+    db.prepare(`
+      SELECT COUNT(*) AS count
+      FROM reconciliation_cases
+      WHERE status = 'Pending'
+    `).get().count;
+
+
+  const resolvedCases =
+    db.prepare(`
+      SELECT COUNT(*) AS count
+      FROM reconciliation_cases
+      WHERE status = 'Resolved'
+    `).get().count;
+
+
+  const escalatedCases =
+    db.prepare(`
+      SELECT COUNT(*) AS count
+      FROM reconciliation_cases
+      WHERE status = 'Escalated'
+    `).get().count;
+
 
   /*
-    Initial exact matches have no
-    reconciliation case.
+    Exact matches do not have a case ID.
   */
-  const exactLinks = db.prepare(`
-    SELECT COUNT(*) AS count
-    FROM reconciliation_links
-    WHERE case_id IS NULL
-  `).get().count;
+  const exactLinks =
+    db.prepare(`
+      SELECT COUNT(*) AS count
+      FROM reconciliation_links
+      WHERE case_id IS NULL
+    `).get().count;
+
 
   /*
     Exception cases automatically resolved.
   */
-  const automaticCaseLinks = db.prepare(`
-    SELECT COUNT(*) AS count
-    FROM reconciliation_links
-    WHERE case_id IS NOT NULL
-  `).get().count;
+  const automaticCaseLinks =
+    db.prepare(`
+      SELECT COUNT(*) AS count
+      FROM reconciliation_links
+      WHERE case_id IS NOT NULL
+    `).get().count;
+
 
   /*
     Successful verification events.
   */
-  const verificationEvents = db.prepare(`
-    SELECT COUNT(*) AS count
-    FROM audit_events
-    WHERE event_type = 'VERIFICATION_PASSED'
-  `).get().count;
+  const verificationEvents =
+    db.prepare(`
+      SELECT COUNT(*) AS count
+
+      FROM audit_events
+
+      WHERE event_type =
+        'VERIFICATION_PASSED'
+    `).get().count;
+
 
   const verificationPercentage =
     automaticCaseLinks === 0
@@ -1546,6 +1934,7 @@ export function getMetrics() {
             100
           ).toFixed(2)
         );
+
 
   return {
     simulation_time:
