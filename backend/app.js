@@ -16,6 +16,14 @@ import {
   getMetrics
 } from "./services/reconciliationService.js";
 
+import {
+  ValidationService
+} from "../validation/service.mjs";
+
+import {
+  mountValidationRoutes
+} from "../validation/routes.mjs";
+
 const app =
   express();
 
@@ -187,6 +195,21 @@ app.get(
         });
     }
   }
+);
+
+/*
+  ========================================
+  VALIDATION & SIMULATION (Person 4)
+
+  Counterexamples, before/after replay,
+  rule approval, injection and metrics:
+  /api/validation/...
+  ========================================
+*/
+
+mountValidationRoutes(
+  app,
+  new ValidationService()
 );
 
 /*
