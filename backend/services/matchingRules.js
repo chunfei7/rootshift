@@ -29,10 +29,14 @@ export const NON_AMOUNT_FIELDS = [
   =========================================================
 */
 
+/*
+  Reference matching is intentionally CASE-SENSITIVE:
+  OCBC-PFX-0001 != ocbc-PFX-0001 and PFX-0001 != pfx-0001.
+  Only surrounding whitespace is ignored.
+*/
 export function cleanReference(reference) {
   return String(reference ?? "")
-    .trim()
-    .toUpperCase();
+    .trim();
 }
 
 /*

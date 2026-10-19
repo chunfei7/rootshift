@@ -1,123 +1,32 @@
 import db from "../database.js";
 
 /*
+  All matching rules live in matchingRules.js so the
+  validation tests check exactly what the backend runs.
+  Reference matching is case-sensitive, and the OCBC-
+  prefix is removed only for SETTLEMENT_B export version 2.
+*/
+import {
+  cleanReference,
+  settlementComparisonReference,
+  requiredFieldsMatch,
+  nonAmountFieldsMatch,
+  isEligibleSettlement
+} from "./matchingRules.js";
+
+export { settlementComparisonReference };
+
+/*
   =========================================================
   ROOTSHIFT RECONCILIATION SERVICE
   =========================================================
 */
-
-const ALL_MATCH_FIELDS = [
-  "amount_minor",
-  "currency",
-  "account_id",
-  "transaction_date",
-  "direction"
-];
-
-const NON_AMOUNT_FIELDS = [
-  "currency",
-  "account_id",
-  "transaction_date",
-  "direction"
-];
 
 const ALLOWED_SIMULATION_TIMES = [
   "09:00",
   "09:15",
   "10:00"
 ];
-
-
-/*
-  =========================================================
-  REFERENCE HELPERS
-  =========================================================
-
-  IMPORTANT:
-  Reference matching is intentionally CASE-SENSITIVE.
-
-  Therefore:
-
-  OCBC-PFX-0001  !=  ocbc-PFX-0001
-  PFX-0001       !=  pfx-0001
-
-  This keeps backend behaviour aligned with the
-  validation controls.
-  =========================================================
-*/
-
-function cleanReference(reference) {
-  return String(reference ?? "")
-    .trim();
-}
-
-
-/*
-  Approved prefix normalisation is also case-sensitive.
-
-  Only the literal prefix:
-
-      OCBC-
-
-  may be removed.
-
-  Examples:
-
-  OCBC-PFX-0001 -> PFX-0001
-  ocbc-PFX-0001 -> unchanged
-*/
-export function normaliseReference(reference) {
-  let value = cleanReference(reference);
-
-  if (value.startsWith("OCBC-")) {
-    value = value.substring(5);
-  }
-
-  return value.trim();
-}
-
-
-/*
-  =========================================================
-  FIELD MATCHING
-  =========================================================
-*/
-
-function fieldsMatch(
-  ledger,
-  settlement,
-  fields
-) {
-  return fields.every(
-    (field) =>
-      ledger[field] ===
-      settlement[field]
-  );
-}
-
-
-function requiredFieldsMatch(
-  ledger,
-  settlement
-) {
-  return fieldsMatch(
-    ledger,
-    settlement,
-    ALL_MATCH_FIELDS
-  );
-}
-
-
-function nonAmountFieldsMatch(
-  ledger,
-  settlement
-) {
-  return fieldsMatch(
-    ledger,
-    settlement,
-    NON_AMOUNT_FIELDS
-  );
-}
 
 
 /*
@@ -365,10 +274,10 @@ function getRelatedSettlements(
     ledger
   ).filter(
     (settlement) =>
-      normaliseReference(
-        settlement.reference
+      settlementComparisonReference(
+        settlement
       ) ===
-      normaliseReference(
+      cleanReference(
         ledger.reference
       )
   );
@@ -378,11 +287,9 @@ function getRelatedSettlements(
 function getEligibleSettlements(
   ledger
 ) {
-  return getRelatedSettlements(
-    ledger
-  ).filter(
+  return getVisibleSettlements().filter(
     (settlement) =>
-      requiredFieldsMatch(
+      isEligibleSettlement(
         ledger,
         settlement
       )
@@ -630,10 +537,10 @@ export function runReconciliation() {
               ledger.reference
             ) &&
 
-          normaliseReference(
-            settlement.reference
+          settlementComparisonReference(
+            settlement
           ) ===
-            normaliseReference(
+            cleanReference(
               ledger.reference
             ) &&
 
@@ -969,10 +876,10 @@ export function getCaseById(
       reference_can_be_normalised:
         settlements.some(
           (settlement) =>
-            normaliseReference(
-              settlement.reference
+            settlementComparisonReference(
+              settlement
             ) ===
-            normaliseReference(
+            cleanReference(
               ledger.reference
             )
         ),
