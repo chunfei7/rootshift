@@ -68,6 +68,8 @@ export function initialiseDatabase() {
 
       source_system TEXT NOT NULL,
 
+      format_version TEXT NOT NULL DEFAULT '1',
+
       available_at TEXT NOT NULL DEFAULT '09:00'
     );
 
@@ -210,6 +212,28 @@ export function initialiseDatabase() {
       '09:00'
     );
   `);
+
+  /*
+    Older local databases were created before
+    format_version existed. Add the column so
+    they keep working (re-run the seed to fill it).
+  */
+  const settlementColumns =
+    db.prepare(
+      "PRAGMA table_info(settlement_transactions)"
+    ).all();
+
+  if (
+    !settlementColumns.some(
+      (column) =>
+        column.name === "format_version"
+    )
+  ) {
+    db.exec(`
+      ALTER TABLE settlement_transactions
+      ADD COLUMN format_version TEXT NOT NULL DEFAULT '1'
+    `);
+  }
 }
 
 export default db;
