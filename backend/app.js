@@ -317,6 +317,17 @@ app.use(
   }
 );
 
+/*
+  Inside the backend, the validation API's simulation endpoints
+  (inject, advance, injection-types) must change the real database,
+  not the validation module's in-memory copy, which the next sync
+  would overwrite. Serve them with the backend simulation routes.
+*/
+app.use(
+  "/api/validation/simulation",
+  simulationRoutes
+);
+
 mountValidationRoutes(
   app,
   validationService
