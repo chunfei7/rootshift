@@ -5,7 +5,13 @@ import { fileURLToPath } from "url";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const dbPath = path.join(__dirname, "rootshift.db");
+/*
+  ROOTSHIFT_DB_PATH lets tests use a throwaway database
+  instead of the working demo database.
+*/
+const dbPath =
+  process.env.ROOTSHIFT_DB_PATH ||
+  path.join(__dirname, "rootshift.db");
 
 const db = new Database(dbPath);
 

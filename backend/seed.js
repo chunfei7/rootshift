@@ -112,6 +112,19 @@ function sortById(
 */
 export function seedDemoData() {
   /*
+    Saved rule proposals and approvals belong to a demo run.
+    A fresh seed starts with only the baseline rule approved.
+  */
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS runtime_state (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL
+    );
+
+    DELETE FROM runtime_state;
+  `);
+
+  /*
     =========================================================
     LOAD SHARED ROOTSHIFT DATA
     =========================================================

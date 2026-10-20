@@ -16,9 +16,15 @@ import {
   getMetrics
 } from "./services/reconciliationService.js";
 
+/*
+  One validation service for the whole backend. Rule approvals made
+  through /api/validation must be the same ones case matching checks.
+*/
 import {
-  ValidationService
-} from "../validation/service.mjs";
+  validationService,
+  syncValidation,
+  resetRuntime
+} from "./services/operationalValidation.js";
 
 import {
   seedDemoData
@@ -252,9 +258,6 @@ app.post(
   }
 );
 
-const validationService =
-  new ValidationService();
-
 /*
   ========================================
   DEMO RESET
@@ -272,7 +275,7 @@ function demoResetHandler(
 ) {
   try {
     seedDemoData();
-    validationService.reset();
+    resetRuntime();
 
     res.json({
       message:
@@ -300,6 +303,18 @@ app.post(
 app.post(
   "/api/demo/reset",
   demoResetHandler
+);
+
+/*
+  Refresh the shared service from the database before every
+  validation request, so it always sees the current cases and clock.
+*/
+app.use(
+  "/api/validation",
+  (req, res, next) => {
+    syncValidation();
+    next();
+  }
 );
 
 mountValidationRoutes(
