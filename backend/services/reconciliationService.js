@@ -1651,6 +1651,17 @@ export function advanceSimulation(
 
 
   /*
+    Saved AI explanations describe the data at the old time
+    (e.g. "settlement not received"). Clear them so they are
+    regenerated against the new snapshot instead of going stale.
+  */
+  db.exec(`
+    DELETE FROM ai_investigations;
+    DELETE FROM ai_summaries;
+  `);
+
+
+  /*
     Recheck all pending delayed cases.
   */
   const pendingCases =
