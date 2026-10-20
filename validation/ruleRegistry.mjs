@@ -1,5 +1,6 @@
 // Rule approval and versioning.
 // Lifecycle: PROPOSED -> TESTED_PASS | TESTED_FAIL -> APPROVED | REJECTED. APPROVED versions can be SUPERSEDED.
+// An open proposal can be WITHDRAWN (e.g. to edit it as a new version); an APPROVED version can be REVOKED.
 // A rule can only be approved after it passed counterexamples and a safe replay,
 // and the approver must be a different actor from the proposer.
 
@@ -97,12 +98,35 @@ export class RuleRegistry {
     return v;
   }
 
+  // The proposer pulls back an open (not yet approved) version, e.g. to replace it with an edited one.
+  withdraw(ruleId, { actor, reason } = {}) {
+    const v = this.find(ruleId);
+    if (!actor) throw new RuleError('Actor is required');
+    if (!['PROPOSED', 'TESTED_PASS', 'TESTED_FAIL'].includes(v.status)) throw new RuleError(`Only open proposals can be withdrawn (status ${v.status})`);
+    v.status = 'WITHDRAWN';
+    this.log(ruleId, v.version, 'WITHDRAWN', actor, reason?.trim() || 'Withdrawn by proposer');
+    this.save();
+    return v;
+  }
+
+  // Undo an approval. Matching stops using this version; records already linked keep their audit trail.
+  revoke(ruleId, { reviewer, reason } = {}) {
+    const v = this.versions.filter(x => x.rule.id === ruleId && x.status === 'APPROVED').at(-1);
+    if (!v) throw new RuleError(`Rule ${ruleId} has no approved version to revoke`);
+    if (!reviewer || !reason?.trim()) throw new RuleError('Reviewer and reason are required');
+    if (v.proposed_by === 'SYSTEM') throw new RuleError('The baseline rule cannot be revoked');
+    Object.assign(v, { status: 'REVOKED', revoked_by: reviewer, revoke_reason: reason.trim(), revoked_at: this.now() });
+    this.log(ruleId, v.version, 'REVOKED', reviewer, reason.trim());
+    this.save();
+    return v;
+  }
+
   // Approved candidate rules that matching may use (baseline is always implied).
   approvedRules() {
     return this.versions.filter(v => v.status === 'APPROVED').map(v => ({ ...v.rule, version: v.version }));
   }
 
   list() {
-    return this.versions.map(({ rule, version, status, proposed_by, approved_by, tests }) => ({ rule_id: rule.id, version, status, proposed_by, approved_by: approved_by ?? null, tests_passed: tests?.pass ?? null }));
+    return this.versions.map(({ rule, version, status, proposed_by, approved_by, tests, evidence }) => ({ rule_id: rule.id, version, status, proposed_by, approved_by: approved_by ?? null, tests_passed: tests?.pass ?? null, rule, evidence: evidence ?? null }));
   }
 }

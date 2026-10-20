@@ -1,3 +1,4 @@
+import {executionDecision, activeRule} from "./operationalValidation.js";
 import db from "../database.js";
 
 /*
@@ -270,11 +271,12 @@ function getCorrectSystemSettlements(
 function getRelatedSettlements(
   ledger
 ) {
+  const decision=executionDecision(ledger);
   return getCorrectSystemSettlements(
     ledger
   ).filter(
     (settlement) =>
-      settlementComparisonReference(
+      String(settlement.id)===decision.settlement_id || settlementComparisonReference(
         settlement
       ) ===
       cleanReference(
@@ -303,31 +305,8 @@ function getEligibleSettlements(
   =========================================================
 */
 
-function validateRuleApproval(
-  caseRecord,
-  payload
-) {
-  if (
-    caseRecord.type !==
-    "Prefix mismatch"
-  ) {
-    return true;
-  }
-
-  if (
-    payload?.rule_approved === true
-  ) {
-    return true;
-  }
-
-  if (
-    payload?.rule_approval
-      ?.approved === true
-  ) {
-    return true;
-  }
-
-  return false;
+function validateRuleApproval(caseRecord) {
+ return caseRecord.type !== 'Prefix mismatch' || activeRule().id !== 'EXACT-V1';
 }
 
 
@@ -888,13 +867,7 @@ export function getCaseById(
         true,
 
       automatic_resolution_allowed:
-        eligible.length === 1 &&
-        ![
-          "Amount mismatch",
-          "Ambiguous match"
-        ].includes(
-          caseRecord.type
-        )
+        executionDecision(ledger).action === 'MATCH' && !['Amount mismatch','Ambiguous match'].includes(caseRecord.type)
     },
 
     audit_events:
@@ -1014,43 +987,12 @@ export function resolveCase(
     Re-run the authoritative controls
     immediately before execution.
   */
-  const candidates =
-    getEligibleSettlements(
-      ledger
-    );
-
-
-  if (
-    candidates.length === 0
-  ) {
-    const error =
-      new Error(
-        "No eligible settlement record is currently available."
-      );
-
-    error.status = 409;
-
-    throw error;
+  const decision = executionDecision(ledger);
+  if (decision.action !== 'MATCH') {
+    const error = new Error(decision.reason); error.status=409; throw error;
   }
-
-
-  if (
-    candidates.length > 1
-  ) {
-    const error =
-      new Error(
-        "Multiple eligible settlements found. Automatic resolution is blocked."
-      );
-
-    error.status = 409;
-
-    throw error;
-  }
-
-
-  const settlement =
-    candidates[0];
-
+  const candidates = [db.prepare('SELECT * FROM settlement_transactions WHERE id=?').get(Number(decision.settlement_id))];
+  const settlement = candidates[0];
 
   /*
     ========================================================
@@ -1183,7 +1125,7 @@ export function resolveCase(
         caseId,
         actor,
         "AUTOMATIC_RESOLUTION",
-        `Linked ledger ${ledger.reference} to settlement ${settlement.reference}. Original transaction amounts were preserved.`
+        `Linked ledger ${ledger.reference} to settlement ${settlement.reference} under ${decision.rule_id} v${decision.rule_version}. Original transaction amounts were preserved.`
       );
 
 
@@ -1452,6 +1394,16 @@ export function recheckCase(
   if (
     candidates.length === 1
   ) {
+    /*
+      Self-healing: the settlement has arrived. If every
+      control passes (executionDecision = MATCH), link,
+      verify and close the case automatically. Otherwise
+      leave it open for a person.
+    */
+    const decision = executionDecision(ledger);
+    if (decision.action !== "MATCH") {
+      return getCaseById(caseId);
+    }
     return resolveCase(
       caseId,
       {

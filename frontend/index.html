@@ -3,26 +3,26 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ROOTSHIFT Â· Operations workspace</title>
+<title>ROOTSHIFT · Operations workspace</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="styles.css?v=report-1">
+<link rel="stylesheet" href="styles.css?v=issue-focus-1">
 </head>
 <body>
 <div class="topbar">
   <a class="brand" href="#queue"><span class="logo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M4 20V4h8a5 5 0 0 1 0 10H4m8 0 7 6M16 4h4v4" stroke="currentColor" stroke-width="1.8"/></svg></span>ROOTSHIFT</a>
-  <nav aria-label="Primary navigation"><button data-view="queue" class="active">Exception queue</button><button data-view="rules">Proposed fixes</button><button data-view="metrics">Performance</button></nav>
-  <div class="side-note"><span class="dot"></span>Operations sandbox Â· synthetic data</div>
+  <nav aria-label="Primary navigation"><button data-view="queue" class="active">Exception queue</button><button data-view="rules">Proposed fixes</button><button data-view="metrics">Performance</button><button data-view="audit">Audit trail</button><details class="nav-more" id="nav-more"><summary>More <span aria-hidden="true">▾</span></summary><div class="more-panel"><label for="nav-auto"><span>Auto run</span><input type="checkbox" id="nav-auto" aria-label="Auto run Qwen on opening a case"></label></div></details></nav>
+  <div class="side-note"><span class="dot"></span>Operations sandbox · synthetic data</div>
 </div>
 <main>
   <header class="subbar">
     <span class="crumbs">Operations <span aria-hidden="true">/</span> <strong id="breadcrumb">Exception queue</strong></span>
     <span class="subbar-right"><span class="clock" id="clock" title="Simulation clock">09:00 SGT</span><span class="demo">Connecting…</span></span>
   </header>
-  <div id="app" aria-live="polite"><p class="loading">Loading reconciliation recordsâ€¦</p></div>
+  <div id="app" aria-live="polite"><p class="loading">Loading reconciliation records…</p></div>
 </main>
 <div id="toast" role="status"></div>
-<script type="module" src="app.js?v=report-1"></script>
+<script type="module" src="app.js?integrated=12&v=report-10"></script>
 </body>
 </html>

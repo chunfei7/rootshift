@@ -9,6 +9,11 @@ import {
   recheckCase
 } from "../services/reconciliationService.js";
 
+import {
+  getSavedInvestigation,
+  investigateCase
+} from "../services/aiInvestigationService.js";
+
 const router = express.Router();
 
 
@@ -80,6 +85,55 @@ router.get("/:id/audit", (req, res) => {
   GET /cases/CASE-0001
   =========================================================
 */
+
+/*
+  =========================================================
+  AI INVESTIGATION (advisory only)
+
+  GET  /cases/:id/investigation   saved result or null
+  POST /cases/:id/investigate     run (or re-run) it
+                                  ?use_qwen=false for rules only
+  =========================================================
+*/
+
+router.get("/:id/investigation", (req, res) => {
+  try {
+    res.json({
+      investigation:
+        getSavedInvestigation(req.params.id)
+    });
+  } catch (error) {
+    console.error(error);
+
+    res.status(500).json({
+      error: "Failed to load the AI investigation."
+    });
+  }
+});
+
+router.post("/:id/investigate", async (req, res) => {
+  try {
+    const investigation =
+      await investigateCase(
+        req.params.id,
+        {
+          useQwen:
+            req.query.use_qwen !== "false"
+        }
+      );
+
+    res.json({
+      investigation
+    });
+  } catch (error) {
+    console.error(error.message);
+
+    res.status(error.status || 500).json({
+      error: error.message
+    });
+  }
+});
+
 
 router.get("/:id", (req, res) => {
   try {
