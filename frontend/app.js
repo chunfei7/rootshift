@@ -89,6 +89,7 @@ function aiPanel(c){
  ${!live&&r.limitations?`<p class="footer">${escape(r.limitations)}</p>`:''}`;
 }
 let latestTestReport=null;
+let challengeStory=null,challengeError='';
 const RULE='PREFIX-B-V2',PREFIX='OCBC-';
 
 // One stroke icon set, drawn inline.
@@ -137,12 +138,12 @@ function heading(title,sub,actions=''){return `<div class="heading"><div><h1>${t
 function render(){
  document.querySelector('.demo').textContent='Backend connected';
  document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===view));
- document.querySelector('#breadcrumb').textContent=selected?'Case workspace':({queue:'Exception queue',rules:'Proposed fixes',metrics:'Performance',audit:'Audit trail'})[view];
+ document.querySelector('#breadcrumb').textContent=selected?'Case workspace':({queue:'Exception queue',rules:'Proposed fixes',metrics:'Performance',audit:'Audit trail',demo:'Demo'})[view];
  document.querySelector('#clock').textContent=`${clock} SGT`;
  // Open each new screen at the top; re-renders of the same screen keep their place.
  const screen=selected?'case:'+selected.id:view;if(screen!==render.screen){render.screen=screen;window.scrollTo(0,0)}
  if(!backendMetrics.total_ledger_transactions){selected=null;return emptyState();}
- if(selected){detail();if(autoInvestigate)ensureInvestigation(selected);return;}if(view==='rules')return rules();if(view==='metrics')return metrics();if(view==='audit')return auditView();queue();
+ if(selected){detail();if(autoInvestigate)ensureInvestigation(selected);return;}if(view==='rules')return rules();if(view==='metrics')return metrics();if(view==='audit')return auditView();if(view==='demo')return demoView();queue();
 }
 
 // The shared root cause behind the prefix cases, shown at the top of the queue.
@@ -186,7 +187,7 @@ function issueFocus(){
  if(focusedIssue==='Prefix mismatch')return selector+rootCause();
  const open=remaining(focusedIssue),all=cases.filter(c=>c.type===focusedIssue),ready=open.filter(readyToResolve);
  const descriptions={
-  'Delayed settlement':'Settlement records are missing or arrived later. Advancing the demo checks arrivals; you must confirm each valid match yourself.',
+  'Delayed settlement':'Settlement records are missing or arrived later. Advancing the demo checks arrivals; valid unique matches resolve automatically after all backend controls pass.',
   'Amount mismatch':'Ledger and settlement amounts differ. Review the records and send the discrepancy for analyst follow-up; amounts are never changed automatically.',
   'Ambiguous match':'More than one record may match. Review the candidates and escalate if needed. A non-unique match cannot be resolved automatically.'
  };
@@ -198,7 +199,7 @@ function nextAction(c){return c.status==='Resolved'?'View receipt':c.status==='E
 
 function queue(){
  app.innerHTML=heading('Exception queue','Records that did not reconcile automatically. Open a case to see the evidence and the next step.',`<div class="heading-actions"><button id="reset-demo" class="ghost" title="Restore all cases, the clock and rule approvals to the start of the demo">${icon('reset')}Reset demo</button><button id="advance" ${clock==='10:00'?'disabled':''}>${icon('clock')}Advance demo to ${arrived?'10:00':'09:15'}</button></div>`)
- +composition()+issueFocus()
+ +composition()+`<section class="panel"><h2>Inject an exception</h2><p>Add a synthetic transaction to the live demo. It follows the same matching and review controls as existing cases.</p><div class="actions"><select id="inject-type" aria-label="Exception to inject">${[['PREFIX_MISMATCH','Prefix mismatch'],['AMOUNT_MISMATCH','Amount mismatch'],['DELAYED_SETTLEMENT','Delayed settlement'],['AMBIGUOUS','Ambiguous match'],['WRONG_VERSION','Wrong format version'],['PREFIX_COLLISION','Prefix collision']].map(([value,label])=>`<option value="${value}">${label}</option>`).join('')}</select><button class="primary" id="inject-exception">Inject exception</button></div><p class="footer">A collision scenario may match exactly under the baseline without creating an exception. Delayed records arrive 15 demo minutes after injection.</p></section>`+issueFocus()
  +`<section class="panel"><div class="toolbar"><input id="search" type="search" aria-label="Search cases" placeholder="Search case or transaction reference" value="${escape(query)}"><select id="status" aria-label="Filter by status">${['All statuses','New','Pending','Ready for review','Resolved','Escalated'].map(x=>`<option ${x===filter?'selected':''}>${x}</option>`).join('')}</select><select id="type" aria-label="Filter by type">${['All types',...Object.keys(TYPES)].map(x=>`<option ${x===type?'selected':''}>${x}</option>`).join('')}</select><span class="spacer"></span><span id="result-count" class="footer" style="margin:0"></span></div>
  <div class="table-wrap"><table><thead><tr><th>Case / reference</th><th>Exception type</th><th class="num">Amount</th><th>Status</th><th>Next action</th></tr></thead><tbody id="rows"></tbody></table></div><nav class="pager" id="pager" aria-label="Case pages"></nav></section>
  <p class="footer">${backendMetrics.exact_matches_reconciled} exact matches · Cases and actions saved in the backend database</p>`;
@@ -209,6 +210,7 @@ function queue(){
  document.querySelector('#search').oninput=e=>{query=e.target.value;page=1;rows()};
  document.querySelector('#status').onchange=e=>{filter=e.target.value;page=1;rows()};
  document.querySelector('#type').onchange=e=>{type=e.target.value;page=1;rows()};
+ document.querySelector('#inject-exception').onclick=()=>{const kind=document.querySelector('#inject-type').value;act(async()=>{const result=await api('/simulation/inject',{type:kind});if(result.case){focusedIssue=result.case.type;type=result.case.type;query='';filter='All statuses';page=1;}},'Synthetic transaction injected. Queue and totals refreshed.');};
  document.querySelector('#advance').onclick=advance;
  document.querySelector('#reset-demo').onclick=e=>resetDemo(e.currentTarget);
  document.querySelector('#cause-review')?.addEventListener('click',()=>openSuggestedFix());
@@ -217,16 +219,36 @@ function queue(){
  // Shared root-cause AI runs only from its explicit button.
 }
 
+function demoView(){
+ const unresolved=cases.filter(c=>c.status!=='Resolved').length;
+ app.innerHTML=heading('Demo','A short walkthrough using synthetic data and the live backend.')+`
+ <section class="panel demo-panel"><h2>Run a scenario</h2><p>Inject an exception, inspect its evidence in the queue, and show how ROOTSHIFT handles it.</p>
+ <div class="actions"><select id="demo-inject-type" aria-label="Demo exception type">${[['PREFIX_MISMATCH','Prefix mismatch'],['AMOUNT_MISMATCH','Amount mismatch'],['DELAYED_SETTLEMENT','Delayed settlement'],['AMBIGUOUS','Ambiguous match'],['WRONG_VERSION','Wrong format version'],['PREFIX_COLLISION','Prefix collision']].map(([value,label])=>`<option value="${value}">${label}</option>`).join('')}</select><button class="primary" id="demo-inject">Inject exception</button></div>
+ <p class="footer">${unresolved} open cases · ${clock} SGT. An exact match or collision may be handled without creating a new exception case.</p></section>
+ <section class="panel demo-panel"><h2>Show what happens next</h2><p>Advance the simulated clock to receive delayed settlements. Safe, unique matches resolve after the backend checks pass.</p><div class="actions"><button id="demo-advance" ${clock==='10:00'?'disabled':''}>Advance to ${clock==='09:00'?'09:15':'10:00'}</button><button id="demo-queue">Open exception queue</button><button id="demo-audit">View audit trail</button></div></section>
+ <section class="panel demo-panel"><h2>Start over</h2><p>Reset restores the synthetic cases, clock and rule approvals. This requires two clicks.</p><button class="ghost" id="reset-demo">${icon('reset')}Reset demo</button></section>`;
+ document.querySelector('#demo-inject').onclick=()=>{const kind=document.querySelector('#demo-inject-type').value;act(async()=>{const result=await api('/simulation/inject',{type:kind});view='queue';if(result.case){focusedIssue=result.case.type;type=result.case.type;query='';filter='All statuses';page=1;}},'Synthetic transaction injected. Queue and totals refreshed.');};
+ document.querySelector('#demo-advance').onclick=advance;
+ document.querySelector('#demo-queue').onclick=()=>{view='queue';render();};
+ document.querySelector('#demo-audit').onclick=()=>{view='audit';render();};
+ document.querySelector('#reset-demo').onclick=e=>resetDemo(e.currentTarget);
+}
+
 function rows(){
  const list=cases.filter(c=>(filter==='All statuses'||c.status===filter)&&(type==='All types'||c.type===type)&&(c.id+' '+c.l.reference).toLowerCase().includes(query.toLowerCase()));
  const pages=Math.max(1,Math.ceil(list.length/PAGE_SIZE));page=Math.min(Math.max(page,1),pages);
  const start=(page-1)*PAGE_SIZE,shown=list.slice(start,start+PAGE_SIZE);
- document.querySelector('#rows').innerHTML=shown.map(c=>`<tr><td><button class="case-link" data-case="${c.id}">${c.id}</button><span class="sub-ref">${escape(c.l.reference)}</span></td><td><span class="type"><span class="swatch k-${TYPES[c.type]}"></span>${c.type}</span></td><td class="num">${money(c.l)}</td><td>${badge(c)}</td><td><span class="next">${nextAction(c)}${icon('chevron')}</span></td></tr>`).join('')||'<tr><td colspan="5" class="empty">No cases match these filters. Clear the search or choose another status.</td></tr>';
+ document.querySelector('#rows').innerHTML=shown.map(c=>`<tr><td><button class="case-link" data-case="${c.id}">${c.id}</button><span class="sub-ref">${escape(c.l.reference)}</span></td><td><span class="type"><span class="swatch k-${TYPES[c.type]}"></span>${c.type}</span></td><td class="num">${money(c.l)}</td><td>${badge(c)}</td><td><button class="next queue-action" data-next-case="${escape(c.id)}" aria-label="${escape(nextAction(c))} for ${escape(c.id)}">${nextAction(c)}${icon('chevron')}</button></td></tr>`).join('')||'<tr><td colspan="5" class="empty">No cases match these filters. Clear the search or choose another status.</td></tr>';
  document.querySelector('#result-count').textContent=list.length?`Showing ${start+1}–${start+shown.length} of ${list.length}${list.length<cases.length?` (filtered from ${cases.length})`:''} exceptions`:`0 of ${cases.length} exceptions`;
  const pager=document.querySelector('#pager');
  pager.innerHTML=pages<2?'':`<button data-page="${page-1}" ${page===1?'disabled':''}>${icon('back')}Previous</button><span class="pages">${Array.from({length:pages},(_,i)=>`<button data-page="${i+1}" class="${i+1===page?'current':''}" ${i+1===page?'aria-current="page"':''} aria-label="Page ${i+1}">${i+1}</button>`).join('')}</span><button data-page="${page+1}" ${page===pages?'disabled':''}>Next${icon('arrow')}</button>`;
  pager.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>{page=Number(b.dataset.page);rows();document.querySelector('.toolbar').scrollIntoView({block:'nearest'})});
  document.querySelectorAll('[data-case]').forEach(b=>b.onclick=()=>{selected=cases.find(c=>c.id===b.dataset.case);render()});
+ document.querySelectorAll('[data-next-case]').forEach(b=>b.onclick=()=>{
+  const c=cases.find(c=>c.id===b.dataset.nextCase);if(!c||busy)return;
+  if(c.type==='Prefix mismatch'&&!approved&&c.status!=='Resolved'&&c.status!=='Escalated')return openSuggestedFix(c);
+  selected=c;render();
+ });
 }
 
 function related(c){return c.settlements;}
@@ -297,7 +319,7 @@ function resetDemo(btn){
  clearTimeout(resetDemo.t);
  act(async()=>{await api('/demo/reset',{});selected=null;returnCase=null;latestTestReport=null;ruleEditing=false;focusedIssue='Prefix mismatch';for(const k in investigations)delete investigations[k];groupInv=null;view='queue';page=1;query='';filter='All statuses';type='All types';},'Demo reset. All cases, the clock and rule approvals are back to the start.');
 }
-function advance(){if(clock==='10:00')return;act(()=>api('/simulation/advance',{to:clock==='09:00'?'09:15':'10:00'}),'Demo advanced. Arriving settlements are checked and wait for your confirmation.');}
+function advance(){if(clock==='10:00')return;act(()=>api('/simulation/advance',{to:clock==='09:00'?'09:15':'10:00'}),'Demo advanced. Arriving settlements are checked; safe unique matches resolve automatically.');}
 
 // How the ledger splits into matched and each exception type under a comparison rule.
 function breakdown(approvedRule){
@@ -342,14 +364,22 @@ function scopeText(r){
 }
 function ruleForm(base,{editing,revising}){
  const opt=(vals,cur,any)=>vals.map(v=>`<option value="${v}" ${v===String(cur??'')?'selected':''}>${v||any}</option>`).join('');
+ const sample=returnCase?.type==='Prefix mismatch'?returnCase:prefixCases().find(c=>c.settlements.length===1);
+ const record=sample?.settlements?.[0];
+ const prefix=record?.reference?.endsWith(sample.l.reference)?record.reference.slice(0,-sample.l.reference.length):'';
+ const suggested=suggestedDraft?.rule;
+ const hintPrefix=suggested?.prefix||prefix;
+ const hintSource=suggested?.source_system||record?.source_system;
+ const hintVersion=suggested?.format_version||record?.format_version;
  return `<div class="rule-form">
+  <div class="proposal-help"><strong>Suggested comparison change</strong><p>${sample&&record?`In ${escape(sample.id)}, the ledger reference is <code>${escape(sample.l.reference)}</code> and the settlement reference is <code>${escape(record.reference)}</code>. Compare them after ignoring one leading <code>${escape(hintPrefix||'prefix')}</code> on the settlement side.`:'Choose a prefix only when the case evidence shows that it appears at the start of a settlement reference.'}</p><p>Review the suggested scope below. Broader settings can affect unrelated records and must pass the test simulation before approval.</p></div>
   <div class="form-grid">
-   <label>Prefix to ignore<input id="f-prefix" value="${escape(base.prefix??'')}" autocomplete="off"></label>
-   <label>Source system<select id="f-source">${opt(['SETTLEMENT_B','SETTLEMENT_A',''],base.source_system,'Any source system')}</select></label>
-   <label>Format version<select id="f-version">${opt(['2','1',''],base.format_version,'Any format version')}</select></label>
+   <label>Prefix to ignore<input id="f-prefix" value="${escape(base.prefix??'')}" placeholder="${escape(hintPrefix||'e.g. OCBC-')}" autocomplete="off"><small>Suggested: <code>${escape(hintPrefix||'Review case references')}</code>. Enter the exact leading characters, including the hyphen.</small></label>
+   <label>Source system<select id="f-source">${opt(['SETTLEMENT_B','SETTLEMENT_A',''],base.source_system,'Any source system')}</select><small>Suggested: ${escape(hintSource||'Check the settlement record')}. Use “Any” only if evidence supports every source.</small></label>
+   <label>Format version<select id="f-version">${opt(['2','1',''],base.format_version,'Any format version')}</select><small>Suggested: ${escape(hintVersion||'Check the settlement record')}. Keep the fix limited to the affected export version.</small></label>
   </div>
   <label for="f-note">${editing||revising?'What changed and why':'Notes for the reviewer'}</label>
-  <textarea id="f-note" placeholder="${editing||revising?'e.g. Narrowed the scope after reviewing the test results':'Optional'}"></textarea>
+  <textarea id="f-note" placeholder="${editing||revising?'What did you change, and what evidence supports it?':'Example: Case references differ by one leading prefix; amounts, currency, account and date agree. Limit comparison to the affected source and format version.'}"></textarea><p class="field-help">Mention the supporting case or log and why this scope is appropriate. You can edit every field before registering the proposal.</p>
   <div class="actions"><button class="primary" id="save-proposal">${editing?'Save as new version':revising?'Propose revised version':'Register proposal'}</button>${editing||revising?'<button class="ghost" id="cancel-edit">Cancel</button>':''}</div>
   <p class="footer">${editing?'Saving withdraws the current version and registers your edit as a new version. It has to be tested and approved again.':revising?'The approved version stays in use until this revision is tested and approved.':'Amount, currency, account, date and uniqueness checks always apply, whatever the scope.'}</p>
  </div>`;
@@ -406,12 +436,14 @@ function rules(){
  }
  const history=ruleEvents.filter(e=>e.rule_id===RULE).slice().reverse();
  app.innerHTML=heading('Proposed fixes','Propose, test and approve the shared prefix fix. Every version and decision is recorded.')+`
+ <section class="panel"><h2>Why scope matters</h2><p>Compare an unrestricted prefix fix with the scoped reference rule using the counterexample fixtures. This comparison does not approve or apply either rule.</p><button id="challenge-story">Compare broad and scoped fixes</button>${challengeError?`<p role="alert">${escape(challengeError)}</p>`:''}${challengeStory?challengeStory.steps.map(step=>`<article class="test-summary-card"><h3>${step.step===1?'Broad fix: ignore prefix across sources and versions':'Scoped fix: Settlement B, format version 2'}</h3><strong>${escape(step.verdict)}</strong><p>${escape(step.summary)}</p><ul>${step.report.results.filter(r=>!r.pass).map(r=>`<li>${escape(r.challenge_id)}: expected ${escape(r.expected)}, got ${escape(r.actual)}. ${escape(r.reason)}</li>`).join('')}</ul></article>`).join(''):''}</section>
  <section class="panel"><ol class="fix-workflow" aria-label="Fix workflow"><li><strong>1. Test</strong><span>Preview matches. No cases change.</span></li><li><strong>2. Approve</strong><span>Give permission. Cases stay open.</span></li><li><strong>3. Apply in queue</strong><span>Check, match and save. Totals update.</span></li></ol>${body}
  <div class="notice"><p>Validation uses the operational database and clock. Approvals persist across restarts until revoked or the demo is reset.</p></div>
  <button id="return-case">${returnCase?'Return to your case':'Back to queue'}</button></section>
  ${versions.length?`<section class="panel"><h2>Version history</h2><div class="table-wrap"><table><thead><tr><th>Version</th><th>Scope</th><th>Status</th><th>Proposed by</th></tr></thead><tbody>${versions.slice().reverse().map(v=>`<tr><td class="mono">v${v.version}</td><td class="scope-cell">${scopeText(v.rule)}</td><td>${statusChip(v.status)}</td><td class="mono">${escape(v.proposed_by)}</td></tr>`).join('')}</tbody></table></div>
  ${history.length?`<details><summary>Decision log (${history.length})</summary><ol class="timeline">${history.map(e=>`<li><small>${escape(String(e.at).slice(11,16))} · ${escape(e.actor)} · v${e.version} ${escape(e.action)}</small>${escape(e.detail||'')}</li>`).join('')}</ol></details>`:''}</section>`:''}`;
  const on=(id,fn)=>document.querySelector(id)?.addEventListener('click',fn);
+ on('#challenge-story',async()=>{if(busy)return;busy=true;document.querySelector('#challenge-story').disabled=true;try{challengeStory=await api('/validation/rules/challenge-story');challengeError='';}catch(e){challengeError=e.message;}finally{busy=false;render();}});
  on('#load-suggestion',()=>openSuggestedFix(returnCase));
  on('#save-proposal',()=>{
   const {rule,note}=readForm();if(!rule.prefix)return toast('Enter the prefix to ignore.');
