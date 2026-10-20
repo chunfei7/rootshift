@@ -23,6 +23,16 @@ export { settlementComparisonReference };
   =========================================================
 */
 
+/*
+  Case types that a person must resolve; automatic
+  resolution is never allowed for them.
+*/
+const HUMAN_REVIEW_ONLY = [
+  "Amount mismatch",
+  "Ambiguous match",
+  "Unmatched transaction"
+];
+
 const ALLOWED_SIMULATION_TIMES = [
   "09:00",
   "09:15",
@@ -589,7 +599,29 @@ export function runReconciliation() {
         "WAIT_AND_RECHECK",
         "Wait for settlement"
       );
+
+      continue;
     }
+
+
+    /*
+      ======================================================
+      5. UNMATCHED (fits none of the known patterns)
+      ======================================================
+
+      e.g. a settlement with an unapproved format, or no
+      settlement and no processing log. Every unreconciled
+      transaction must still appear in the queue for a
+      person; it must never silently disappear.
+    */
+
+    createCase(
+      ledger,
+      "Unmatched transaction",
+      "New",
+      "HUMAN_REVIEW_REQUIRED",
+      "Investigate settlement"
+    );
   }
 }
 
@@ -795,6 +827,15 @@ export function getCaseById(
     );
   }
 
+  if (
+    caseRecord.type ===
+    "Unmatched transaction"
+  ) {
+    missingInformation.push(
+      "No settlement matches under any approved rule"
+    );
+  }
+
 
   return {
     case_id:
@@ -867,7 +908,7 @@ export function getCaseById(
         true,
 
       automatic_resolution_allowed:
-        executionDecision(ledger).action === 'MATCH' && !['Amount mismatch','Ambiguous match'].includes(caseRecord.type)
+        executionDecision(ledger).action === 'MATCH' && !HUMAN_REVIEW_ONLY.includes(caseRecord.type)
     },
 
     audit_events:
@@ -936,10 +977,7 @@ export function resolveCase(
   */
 
   if (
-    [
-      "Amount mismatch",
-      "Ambiguous match"
-    ].includes(
+    HUMAN_REVIEW_ONLY.includes(
       caseRecord.type
     )
   ) {
