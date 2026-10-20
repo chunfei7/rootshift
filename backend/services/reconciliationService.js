@@ -1394,18 +1394,23 @@ export function recheckCase(
   if (
     candidates.length === 1
   ) {
+    /*
+      Self-healing: the settlement has arrived. If every
+      control passes (executionDecision = MATCH), link,
+      verify and close the case automatically. Otherwise
+      leave it open for a person.
+    */
     const decision = executionDecision(ledger);
     if (decision.action !== "MATCH") {
       return getCaseById(caseId);
     }
-    db.prepare(`UPDATE reconciliation_cases
-      SET status = 'Ready for review', next_action = 'Confirm match',
-          updated_at = CURRENT_TIMESTAMP WHERE id = ?`).run(caseId);
-    if (caseRecord.status !== 'Ready for review') {
-      addAuditEvent(caseId, 'ROOTSHIFT_RECHECK', 'MATCH_READY',
-        'Settlement received and matching checks passed. Awaiting manual confirmation; no records linked.');
-    }
-    return getCaseById(caseId);
+    return resolveCase(
+      caseId,
+      {
+        actor:
+          "ROOTSHIFT_RECHECK"
+      }
+    );
   }
 
 

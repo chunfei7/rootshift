@@ -25,14 +25,15 @@ v.propose(null,'PROPOSER');v.testRule(id);advanceSimulation('09:15');syncValidat
 assert.throws(()=>v.approve(id,{approver:'REVIEWER',reason:'old result'}),/Data changed/);
 const replay=v.testRule(id);assert.equal(replay.replay.candidate.matched,176);
 assert.equal(v.settlements.length,201);v.approve(id,{approver:'REVIEWER',reason:'Retested current snapshot'});
-// Time advance only prepares delayed matches; manual confirmation is required.
+// Self-healing: at 09:15 the recheck links, verifies and closes every delayed case whose settlement arrived.
 const arrivals=getCases().filter(c=>c.type==='Delayed settlement');
-assert.equal(arrivals.filter(c=>c.status==='Ready for review').length,16);
+assert.equal(arrivals.filter(c=>c.status==='Resolved').length,16);
 assert.equal(arrivals.filter(c=>c.status==='Pending').length,4);
-assert.equal(arrivals.filter(c=>c.status==='Resolved').length,0);
-const ready=arrivals.find(c=>c.status==='Ready for review').case_id;
-assert.equal(resolveCase(ready,{actor:'DEMO-ANALYST'}).status,'Resolved');
-assert.equal(getCases().filter(c=>c.type==='Delayed settlement'&&c.status==='Ready for review').length,15);
+assert.equal(arrivals.filter(c=>c.status==='Ready for review').length,0);
+const healed=getCaseById(arrivals.find(c=>c.status==='Resolved').case_id);
+assert.equal(healed.resolution,'DELAYED_SETTLEMENT_LINKED');
+assert.deepEqual(healed.audit_events.map(e=>e.event_type),['CASE_CREATED','RECHECK_STARTED','AUTOMATIC_RESOLUTION','VERIFICATION_PASSED']);
+assert.equal(healed.audit_events.find(e=>e.event_type==='AUTOMATIC_RESOLUTION').actor,'ROOTSHIFT_RECHECK');
 // Real injections become operational cases and enter the same validation snapshot.
 const injected=injectOperational('AMOUNT_MISMATCH');runReconciliation();syncValidation();
 assert.equal(v.ledger.length,201);assert(getCases().some(c=>c.ledger_reference===injected.ledger[0].reference));
