@@ -351,3 +351,11 @@ table.audit td{vertical-align:top}table.audit td.details{white-space:normal;over
 .nav-more>summary::before{display:none}.topbar .more-panel label span{white-space:nowrap}.topbar .more-panel input[type=checkbox]{min-width:0;max-width:16px;width:16px;height:16px;padding:0;flex:0 0 16px}
 
 .issue-selector{display:flex;align-items:center;gap:16px;flex-wrap:wrap}.issue-selector .footer{flex-basis:100%;margin:0}.issue-selector select{min-width:240px}
+
+.queue-action{border:1px solid var(--line-strong);border-radius:6px;padding:8px 12px;background:var(--surface);cursor:pointer}.queue-action:hover{border-color:var(--brand);color:var(--brand)}
+
+.demo-panel{max-width:900px}.demo-panel .actions{align-items:center;flex-wrap:wrap}.demo-panel select{min-width:230px}
+
+.proposal-help{padding:14px 16px;border:1px solid var(--brand-line);background:var(--brand-tint);border-radius:var(--radius-sm);margin-bottom:16px}.proposal-help p{margin:6px 0 0;line-height:1.5}.form-grid label small,.field-help{font-size:12px;line-height:1.45;color:var(--ink-3);font-weight:400}.form-grid label small{display:block}.field-help{margin:6px 0 0}
+
+.eval-json{white-space:pre-wrap;overflow-wrap:anywhere;max-height:340px;overflow:auto;padding:16px;background:var(--surface-2);font-size:12px}#eval-report fieldset{border:1px solid var(--line);padding:16px;margin:20px 0}#eval-report label{display:block;margin:12px 0}#eval-report label select{margin:0 12px}#eval-report small{display:block;font-weight:400;margin-top:6px}#eval-report textarea{display:block;width:100%;min-height:90px}#eval-report input{display:block}

@@ -23,6 +23,16 @@ export { settlementComparisonReference };
   =========================================================
 */
 
+/*
+  Case types that a person must resolve; automatic
+  resolution is never allowed for them.
+*/
+const HUMAN_REVIEW_ONLY = [
+  "Amount mismatch",
+  "Ambiguous match",
+  "Unmatched transaction"
+];
+
 const ALLOWED_SIMULATION_TIMES = [
   "09:00",
   "09:15",
@@ -589,7 +599,29 @@ export function runReconciliation() {
         "WAIT_AND_RECHECK",
         "Wait for settlement"
       );
+
+      continue;
     }
+
+
+    /*
+      ======================================================
+      5. UNMATCHED (fits none of the known patterns)
+      ======================================================
+
+      e.g. a settlement with an unapproved format, or no
+      settlement and no processing log. Every unreconciled
+      transaction must still appear in the queue for a
+      person; it must never silently disappear.
+    */
+
+    createCase(
+      ledger,
+      "Unmatched transaction",
+      "New",
+      "HUMAN_REVIEW_REQUIRED",
+      "Investigate settlement"
+    );
   }
 }
 
@@ -795,6 +827,15 @@ export function getCaseById(
     );
   }
 
+  if (
+    caseRecord.type ===
+    "Unmatched transaction"
+  ) {
+    missingInformation.push(
+      "No settlement matches under any approved rule"
+    );
+  }
+
 
   return {
     case_id:
@@ -867,7 +908,7 @@ export function getCaseById(
         true,
 
       automatic_resolution_allowed:
-        executionDecision(ledger).action === 'MATCH' && !['Amount mismatch','Ambiguous match'].includes(caseRecord.type)
+        executionDecision(ledger).action === 'MATCH' && !HUMAN_REVIEW_ONLY.includes(caseRecord.type)
     },
 
     audit_events:
@@ -936,10 +977,7 @@ export function resolveCase(
   */
 
   if (
-    [
-      "Amount mismatch",
-      "Ambiguous match"
-    ].includes(
+    HUMAN_REVIEW_ONLY.includes(
       caseRecord.type
     )
   ) {
@@ -1254,6 +1292,19 @@ export function reviewCase(
   }
 
 
+  // Read the original recommendation from persisted evidence, never from client text.
+  let original = null;
+  if (payload.override === true) {
+    const row = db.prepare("SELECT result_json FROM ai_investigations WHERE case_id = ?").get(caseId);
+    original = row ? JSON.parse(row.result_json) : null;
+    if (!original?.ai_report?.recommended_next_step ||
+        JSON.stringify(original) !== payload.expected_report) {
+      const error = new Error("The saved investigation changed or is missing. Reload the investigation before overriding it.");
+      error.status = 409;
+      throw error;
+    }
+  }
+
   const newStatus =
     decision === "ESCALATE"
       ? "Escalated"
@@ -1279,7 +1330,7 @@ export function reviewCase(
 
     WHERE id = ?
   `).run(
-    decision,
+    original ? `OVERRIDE_${decision}` : decision,
     reason,
     actor,
     newStatus,
@@ -1291,8 +1342,9 @@ export function reviewCase(
   addAuditEvent(
     caseId,
     actor,
-    "HUMAN_REVIEW",
-    `${decision}: ${reason}`
+    original ? "AI_RECOMMENDATION_OVERRIDDEN" : "HUMAN_REVIEW",
+    original ? JSON.stringify({decision, reason, original_recommendation: original.ai_report.recommended_next_step,
+      original_investigation: original, automation_held: decision === "KEEP_OPEN"}) : `${decision}: ${reason}`
   );
 
 
@@ -1364,6 +1416,10 @@ export function recheckCase(
     );
   }
 
+
+  if (caseRecord.reviewer_decision === "OVERRIDE_KEEP_OPEN") {
+    return getCaseById(caseId);
+  }
 
   const ledger =
     getLedger(
