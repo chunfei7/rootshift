@@ -110,9 +110,9 @@ const ICONS={
 };
 const icon=n=>`<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`;
 
-const TYPES={'Prefix mismatch':'prefix','Delayed settlement':'delayed','Amount mismatch':'amount','Ambiguous match':'ambiguous'};
+const TYPES={'Prefix mismatch':'prefix','Delayed settlement':'delayed','Amount mismatch':'amount','Ambiguous match':'ambiguous','Unmatched transaction':'unmatched'};
 // Chart order for every part-to-whole view. Colour follows the category, never its rank.
-const CHART=[['matched','Matched'],['delayed','Delayed settlement'],['prefix','Prefix mismatch'],['amount','Amount mismatch'],['ambiguous','Ambiguous match']];
+const CHART=[['matched','Matched'],['delayed','Delayed settlement'],['prefix','Prefix mismatch'],['amount','Amount mismatch'],['ambiguous','Ambiguous match'],['unmatched','Unmatched transaction']];
 const LABELS={reference:'Reference',amount_minor:'Amount',currency:'Currency',account_token:'Account',business_date:'Business date',direction:'Direction'};
 
 function toast(text){const el=document.querySelector('#toast');el.textContent=text;el.classList.remove('show');void el.offsetWidth;el.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>el.classList.remove('show'),4000)}
@@ -270,7 +270,7 @@ function comparison(l,s){
  return `<div class="table-wrap"><table class="compare"><thead><tr><th>Field</th><th>Bank ledger</th><th>Settlement</th><th>Check</th></tr></thead><tbody>${['reference',...fields].map(row).join('')}</tbody></table></div>`;
 }
 
-function explanation(c){if(c.type==='Prefix mismatch')return 'The settlement reference has an extra OCBC- at the start. The bank reference does not. A proposed fix lets the system compare these references while still checking all other transaction details.';if(c.type==='Delayed settlement')return related(c).length?'The settlement record is now available. Recheck all matching controls before closing.':'No settlement record is available. The processing log reports PROCESSING with a 10:00 deadline. Keep this case pending.';if(c.type==='Ambiguous match')return 'Two settlement records satisfy the matching fields. A unique match cannot be established. Automatic linking is blocked.';return 'The bank and settlement records show different amounts. A person needs to investigate the difference before this case can be resolved.'}
+function explanation(c){if(c.type==='Prefix mismatch')return 'The settlement reference has an extra OCBC- at the start. The bank reference does not. A proposed fix lets the system compare these references while still checking all other transaction details.';if(c.type==='Delayed settlement')return related(c).length?'The settlement record is now available. Recheck all matching controls before closing.':'No settlement record is available. The processing log reports PROCESSING with a 10:00 deadline. Keep this case pending.';if(c.type==='Unmatched transaction')return 'No settlement record matches under any approved rule. The reference may come from an export version the approved fix does not cover. A person needs to investigate before this case can be resolved.';if(c.type==='Ambiguous match')return 'Two settlement records satisfy the matching fields. A unique match cannot be established. Automatic linking is blocked.';return 'The bank and settlement records show different amounts. A person needs to investigate the difference before this case can be resolved.'}
 
 function relatedCaseEvidence(current){
  const peers=cases.filter(c=>c.id!==current.id&&c.type===current.type).slice(0,2);
@@ -307,11 +307,11 @@ function detail(){
 }
 
 // Actions are authoritative backend operations; never mutate case status optimistically.
-function resolvePayload(c){return {actor:'DEMO-ANALYST'};}
+function resolvePayload(c,batch){return batch?{actor:'DEMO-ANALYST',batch_id:batch}:{actor:'DEMO-ANALYST'};}
 function resolve(c){act(()=>api('/cases/'+encodeURIComponent(c.id)+'/resolve',resolvePayload(c)),'Resolution saved and verified by the backend.');}
 function resolveGroup(){
- act(async()=>{let done=0;const failures=[];
- for(const c of prefixCases().filter(readyToResolve)){try{await api('/cases/'+encodeURIComponent(c.id)+'/resolve',resolvePayload(c));done++;}catch(e){failures.push(c.id+': '+e.message);}}
+ act(async()=>{let done=0;const failures=[];const batch='APPLY-'+Date.now().toString(36);
+ for(const c of prefixCases().filter(readyToResolve)){try{await api('/cases/'+encodeURIComponent(c.id)+'/resolve',resolvePayload(c,batch));done++;}catch(e){failures.push(c.id+': '+e.message);}}
  if(failures.length)throw new Error(`${done} saved; ${failures.length} blocked. ${failures[0]}`);
  },'Eligible cases processed by the backend.');
 }
@@ -486,12 +486,14 @@ function allEvents(){
  const rule=ruleEvents.filter(e=>e.actor!=='SYSTEM').map((e,i)=>({time:String(e.at).slice(11,16),actor:e.actor,type:e.action,text:`${RULE} v${e.version}${e.detail?': '+e.detail:''}`,case:null,caseType:'Proposed fix',order:1000+i}));
  return [...caseEvents,...rule];
 }
+const batchOf=e=>e.type==='AUTOMATIC_RESOLUTION'&&/ Batch ([A-Za-z0-9-]+)\./.exec(e.text||'')?.[1];
 // Per-case timing and effort, measured from its audit events (demo clock).
 function caseStats(c){
  const created=c.events.find(e=>e.type==='CASE_CREATED');
  const verified=[...c.events].reverse().find(e=>e.type==='VERIFICATION_PASSED');
  const link=[...c.events].reverse().find(e=>e.type==='AUTOMATIC_RESOLUTION');
- const human=c.events.filter(e=>actorKind(e.actor)==='person').length;
+ // A batched Apply fix click is one action shared by many cases; it is counted once in metrics().
+ const human=c.events.filter(e=>actorKind(e.actor)==='person'&&!batchOf(e)).length;
  const minutes=c.status==='Resolved'&&created&&verified?toMin(verified.time)-toMin(created.time):null;
  return {human,minutes,byPerson:c.status==='Resolved'&&!!link&&actorKind(link.actor)==='person',auto:c.status==='Resolved'&&!!link&&actorKind(link.actor)!=='person'};
 }
@@ -504,19 +506,20 @@ function metrics(){
  const resolved=stats.filter(s=>s.c.status==='Resolved'),auto=stats.filter(s=>s.auto),oneClick=stats.filter(s=>s.byPerson);
  const touched=stats.filter(s=>s.human>0).length;
  const ruleHuman=ruleEvents.filter(e=>actorKind(e.actor)==='person').length;
- const humanActions=stats.reduce((t,s)=>t+s.human,0)+ruleHuman;
+ const batches=new Set(cases.flatMap(c=>c.events.filter(e=>actorKind(e.actor)==='person').map(batchOf).filter(Boolean)));
+ const humanActions=stats.reduce((t,s)=>t+s.human,0)+ruleHuman+batches.size;
  const acc=backendMetrics.verified_auto_resolution_accuracy||{};
  const times=resolved.map(s=>s.minutes).filter(m=>m!=null);
  const pct=(a,b)=>b?Math.round(a/b*100)+'%':'—';
  const tile=(value,label,sub)=>`<div class="kpi"><div class="kpi-value">${value}</div><div class="kpi-label">${label}</div><p>${sub}</p></div>`;
  const types=[...new Set(cases.map(c=>c.type))];
  const row=t=>{const s=stats.filter(x=>x.c.type===t);const r=s.filter(x=>x.c.status==='Resolved');const tm=r.map(x=>x.minutes).filter(m=>m!=null);
-  return `<tr><td><span class="type"><span class="swatch k-${TYPES[t]}"></span>${t}</span></td><td class="num">${s.length}</td><td class="num">${r.length}</td><td class="num">${s.filter(x=>x.auto).length}</td><td class="num">${s.filter(x=>x.c.status==='Pending').length}</td><td class="num">${s.filter(x=>x.c.status!=='Resolved'&&x.c.status!=='Pending').length}</td><td class="num">${fmtMin(avg(tm))}</td><td class="num">${s.reduce((t,x)=>t+x.human,0)}</td></tr>`};
+  return `<tr><td><span class="type"><span class="swatch k-${TYPES[t]}"></span>${t}</span></td><td class="num">${s.length}</td><td class="num">${r.length}</td><td class="num">${s.filter(x=>x.auto).length}</td><td class="num">${s.filter(x=>x.c.status==='Pending').length}</td><td class="num">${s.filter(x=>x.c.status!=='Resolved'&&x.c.status!=='Pending').length}</td><td class="num">${fmtMin(avg(tm))}</td><td class="num">${s.reduce((t,x)=>t+x.human,0)+new Set(s.flatMap(x=>x.c.events.filter(e=>actorKind(e.actor)==='person').map(batchOf).filter(Boolean))).size}</td></tr>`};
  app.innerHTML=heading('Performance','How the exceptions in today\'s batch were handled, measured from the saved audit trail.')+composition()
  +`<section class="kpis" aria-label="Key measures">
   ${tile(`${resolved.length}<span class="of">/ ${cases.length}</span>`,'Exceptions resolved',`${pct(resolved.length,cases.length)} of today's exceptions are matched and verified.`)}
   ${tile(auto.length,'Resolved with no person involved',`Rechecks that closed on their own. ${oneClick.length} more closed after one analyst click.`)}
-  ${tile(humanActions,'Human actions recorded',`Across ${touched} case${touched===1?'':'s'}${ruleHuman?`, plus ${ruleHuman} on the proposed fix`:''}. Approvals, reviews and clicks.`)}
+  ${tile(`${humanActions}<span class="of">/ ${cases.length}</span>`,'Human actions vs fully manual',`Handling every exception by hand takes at least ${cases.length} decisions, one per case. ROOTSHIFT needed ${humanActions}: ${[touched?`${touched} on individual case${touched===1?'':'s'}`:'',ruleHuman?`${ruleHuman} on the proposed fix`:'',batches.size?`${batches.size} Apply fix click${batches.size===1?'':'s'}`:''].filter(Boolean).join(', ')||'none yet'}.`)}
   ${tile(fmtMin(avg(times)),'Average time to resolve',`From detection to verified match, on the demo clock (${times.length} case${times.length===1?'':'s'}).`)}
   ${tile(acc.denominator?`${acc.numerator}<span class="of">/ ${acc.denominator}</span>`:'—','Links that passed verification',acc.denominator?'Every link is re-checked after it is made. Failed checks keep the case open.':'No links made yet.')}
  </section>
