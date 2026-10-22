@@ -1292,6 +1292,19 @@ export function reviewCase(
   }
 
 
+  // Read the original recommendation from persisted evidence, never from client text.
+  let original = null;
+  if (payload.override === true) {
+    const row = db.prepare("SELECT result_json FROM ai_investigations WHERE case_id = ?").get(caseId);
+    original = row ? JSON.parse(row.result_json) : null;
+    if (!original?.ai_report?.recommended_next_step ||
+        JSON.stringify(original) !== payload.expected_report) {
+      const error = new Error("The saved investigation changed or is missing. Reload the investigation before overriding it.");
+      error.status = 409;
+      throw error;
+    }
+  }
+
   const newStatus =
     decision === "ESCALATE"
       ? "Escalated"
@@ -1317,7 +1330,7 @@ export function reviewCase(
 
     WHERE id = ?
   `).run(
-    decision,
+    original ? `OVERRIDE_${decision}` : decision,
     reason,
     actor,
     newStatus,
@@ -1329,8 +1342,9 @@ export function reviewCase(
   addAuditEvent(
     caseId,
     actor,
-    "HUMAN_REVIEW",
-    `${decision}: ${reason}`
+    original ? "AI_RECOMMENDATION_OVERRIDDEN" : "HUMAN_REVIEW",
+    original ? JSON.stringify({decision, reason, original_recommendation: original.ai_report.recommended_next_step,
+      original_investigation: original, automation_held: decision === "KEEP_OPEN"}) : `${decision}: ${reason}`
   );
 
 
@@ -1402,6 +1416,10 @@ export function recheckCase(
     );
   }
 
+
+  if (caseRecord.reviewer_decision === "OVERRIDE_KEEP_OPEN") {
+    return getCaseById(caseId);
+  }
 
   const ledger =
     getLedger(
