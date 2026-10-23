@@ -10,7 +10,7 @@
   --info:#1f529c; --info-tint:#eaf1fb; --info-line:#c9daf2;
   --danger:#9b1a2c; --danger-tint:#fbecee; --danger-line:#efc6cd;
   /* exception categories, used by the composition bar, legend and type dots */
-  --c-matched:#16834f; --c-prefix:var(--brand); --c-delayed:#2c64b5; --c-amount:#b7791f; --c-ambiguous:#6a4fa3;
+  --c-matched:#16834f; --c-prefix:var(--brand); --c-delayed:#2c64b5; --c-amount:#b7791f; --c-ambiguous:#6a4fa3; --c-unmatched:#5f6b7a;
   --radius:6px; --radius-sm:4px;
   --shadow:0 1px 2px rgb(29 30 34 / .05), 0 4px 14px -6px rgb(29 30 34 / .08);
   --ease:cubic-bezier(.16,1,.3,1);
@@ -99,7 +99,7 @@ label{font-size:13px;font-weight:600;color:var(--ink-2)}
 .legend li{display:flex;align-items:center;gap:8px}
 .legend b{font-family:"IBM Plex Mono",monospace;font-weight:500;color:var(--ink)}
 .swatch{width:10px;height:10px;border-radius:2px;flex:none}
-.k-matched{background:var(--c-matched)}.k-prefix{background:var(--c-prefix)}.k-delayed{background:var(--c-delayed)}.k-amount{background:var(--c-amount)}.k-ambiguous{background:var(--c-ambiguous)}
+.k-matched{background:var(--c-matched)}.k-prefix{background:var(--c-prefix)}.k-delayed{background:var(--c-delayed)}.k-amount{background:var(--c-amount)}.k-ambiguous{background:var(--c-ambiguous)}.k-unmatched{background:var(--c-unmatched)}
 
 /* ---------- root-cause cluster: the ROOTSHIFT moment ---------- */
 .cause{display:grid;grid-template-columns:minmax(0,1fr) 300px;background:var(--surface);border:1px solid var(--brand-line);border-radius:var(--radius);margin:0 0 16px;box-shadow:var(--shadow);overflow:hidden}
@@ -203,7 +203,7 @@ summary:hover{color:var(--ink)}
 .donut figcaption{font-size:13px;font-weight:600;color:var(--ink-2);margin-top:6px}
 .seg{fill:none;stroke-width:22;stroke:currentColor;cursor:default}
 .seg:hover,.seg:focus{stroke-width:26;outline:none}
-.seg.k-matched{color:var(--c-matched)}.seg.k-prefix{color:var(--c-prefix)}.seg.k-delayed{color:var(--c-delayed)}.seg.k-amount{color:var(--c-amount)}.seg.k-ambiguous{color:var(--c-ambiguous)}
+.seg.k-matched{color:var(--c-matched)}.seg.k-prefix{color:var(--c-prefix)}.seg.k-delayed{color:var(--c-delayed)}.seg.k-amount{color:var(--c-amount)}.seg.k-ambiguous{color:var(--c-ambiguous)}.seg.k-unmatched{color:var(--c-unmatched)}
 .donut-n{font-family:"IBM Plex Mono",monospace;font-size:28px;font-weight:500;fill:var(--ink);text-anchor:middle;letter-spacing:-.03em}
 .donut-sub{font-size:11px;fill:var(--ink-3);text-anchor:middle}
 .donut-arrow{color:var(--ink-3)}
