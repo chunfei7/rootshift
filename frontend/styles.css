@@ -1,7 +1,8 @@
 /* ROOTSHIFT operations workspace.
    A calm internal operations console: white surfaces on cool grey, Public Sans with tabular
    figures for all text and numbers, IBM Plex Mono only for transaction references and IDs.
-   Red is reserved for the brand mark, primary actions and the current step. */
+   OCBC red is the brand surface (the header) and marks primary actions and the current
+   step; the working area stays neutral so red always means "brand" or "do this". */
 
 :root{
   --brand:#c8102e; --brand-strong:#a60d26; --brand-deep:#7d0a1d; --brand-tint:#fbeef0; --brand-line:#efc9cf;
@@ -29,18 +30,19 @@ body{margin:0}
 code{background:var(--surface-2);border:1px solid var(--line);border-radius:3px;padding:1px 5px}
 svg.i{width:16px;height:16px;flex:none;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;vertical-align:-3px}
 
-/* ---------- header ---------- */
-.topbar{display:flex;align-items:stretch;gap:32px;padding:0 40px;min-height:56px;background:var(--surface);color:var(--ink);position:sticky;top:0;z-index:20;border-bottom:1px solid var(--line)}
-.brand{display:flex;align-items:center;gap:10px;color:var(--ink);text-decoration:none;font-weight:700;font-size:15px;letter-spacing:.04em;flex-shrink:0}
-.logo{display:grid;place-items:center;width:28px;height:28px;border-radius:var(--radius-sm);background:var(--brand);color:#fff}
+/* ---------- header: the brand surface ---------- */
+.topbar{display:flex;align-items:stretch;gap:32px;padding:0 40px;min-height:56px;background:var(--brand);color:#fff;position:sticky;top:0;z-index:20;border-bottom:1px solid var(--brand-strong)}
+.brand{display:flex;align-items:center;gap:10px;color:#fff;text-decoration:none;font-weight:700;font-size:15px;letter-spacing:.04em;flex-shrink:0}
+.logo{display:grid;place-items:center;width:28px;height:28px;border-radius:var(--radius-sm);background:#fff;color:var(--brand)}
 .logo svg{width:18px;height:18px}
 .topbar nav{display:flex;gap:4px}
-.topbar nav button{font:inherit;font-size:14px;font-weight:500;color:var(--ink-3);background:none;border:0;border-radius:0;padding:0 12px;cursor:pointer;position:relative;white-space:nowrap;transition:color .15s}
-.topbar nav button:hover{background:none;color:var(--ink)}
-.topbar nav button.active{color:var(--ink);font-weight:600}
-.topbar nav button.active::after{content:"";position:absolute;left:12px;right:12px;bottom:-1px;height:2px;background:var(--brand)}
-.side-note{margin-left:auto;align-self:center;font-size:12px;color:var(--ink-3);white-space:nowrap}
-.dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--c-amount);margin-right:8px;vertical-align:1px}
+.topbar nav button{font:inherit;font-size:14px;font-weight:500;color:rgb(255 255 255 / .78);background:none;border:0;border-radius:0;padding:0 12px;cursor:pointer;position:relative;white-space:nowrap;transition:color .15s,background-color .15s}
+.topbar nav button:hover{background:var(--brand-strong);color:#fff}
+.topbar nav button.active{color:#fff;font-weight:600}
+.topbar nav button.active::after{content:"";position:absolute;left:12px;right:12px;bottom:0;height:3px;background:#fff}
+.side-note{margin-left:auto;align-self:center;font-size:12px;color:rgb(255 255 255 / .82);white-space:nowrap}
+.dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#fff;margin-right:8px;vertical-align:1px}
+.topbar :is(button,a,summary):focus-visible{outline:2px solid #fff;outline-offset:-4px}
 
 /* ---------- context bar ---------- */
 .subbar{display:flex;justify-content:space-between;align-items:center;gap:16px;height:40px;padding:0 40px;background:var(--canvas);border-bottom:1px solid var(--line);font-size:12px;color:var(--ink-3)}
@@ -480,8 +482,8 @@ details.inject-panel>summary{cursor:pointer;font-weight:600}
 details.inject-panel[open]>summary{margin-bottom:10px}
 
 /* More menu sits in a white header now */
-.nav-more>summary{color:var(--ink-3);font-size:14px;padding:0 12px}
-.nav-more>summary:hover{background:none;color:var(--ink)}
+.nav-more>summary{color:rgb(255 255 255 / .78);font-size:14px;padding:0 12px}
+.nav-more>summary:hover{background:var(--brand-strong);color:#fff}
 
 @media (max-width:1050px){.topbar{gap:16px;padding:0 24px}.subbar{padding:0 24px}#app{padding:24px 24px 48px}}
 @media (max-width:760px){
