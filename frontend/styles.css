@@ -513,4 +513,8 @@ button.block{width:100%;justify-content:center}
 details.fold{padding:16px 24px;border-top:1px solid var(--line)}details.fold>summary{font-size:14px;color:var(--ink)}details.fold[open]>summary{margin-bottom:12px}details.fold .issue-kpis{margin-top:0;padding-top:0;border-top:0}
 .heading-meta{gap:14px}
 @media (max-width:1050px){.case-layout{grid-template-columns:minmax(0,1fr)}.case-side{position:static;max-height:none;overflow:visible;order:-1}}
+/* The decision panel leads the right column */
+.case-side .decision{border-top:3px solid var(--brand)}
+.decision .review-form{margin-top:14px}
+.decision .review-form .actions button{flex:1;justify-content:center}
 
