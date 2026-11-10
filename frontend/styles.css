@@ -517,4 +517,18 @@ details.fold{padding:16px 24px;border-top:1px solid var(--line)}details.fold>sum
 .case-side .decision{border-top:3px solid var(--brand)}
 .decision .review-form{margin-top:14px}
 .decision .review-form .actions button{flex:1;justify-content:center}
+/* Right column: AI explanation, then the decision, in one panel */
+.decision-block{margin-top:16px;padding-top:16px;border-top:1px solid var(--line)}
+.decision .ai-text{margin-bottom:10px}
+.decision .ai-facts{gap:8px;margin:10px 0}.decision .ai-facts div{padding:8px 10px}
+.decision .ai-meta{margin-top:8px}
+.decision details.ai-more{margin-top:10px;padding-top:8px}
+.decision>.footer{margin-top:14px}
+/* AI explanation leads the evidence column */
+.ai-summary{border-top:3px solid var(--ink)}
+.ai-summary .ai-text{font-size:15px;max-width:70ch}
+.ai-summary .ai-facts{grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}
+.ai-summary details.ai-more{margin-top:10px}
+.ai-summary>.footer{margin-top:10px}
+@media (max-width:650px){.ai-summary .ai-facts{grid-template-columns:1fr}}
 

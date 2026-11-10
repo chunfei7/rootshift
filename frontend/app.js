@@ -83,10 +83,12 @@ function aiPanel(c){
   <div><dt>Likely cause</dt><dd>${escape(live&&r.likely_root_cause?r.likely_root_cause:String(d.root_cause||'').replaceAll('_',' ').toLowerCase())}</dd></div>
   <div><dt>Suggested next step</dt><dd>${escape(ACTION_LABEL[d.proposed_action]||d.proposed_action)}</dd></div>
  </dl>
+ ${asList(d.evidence_used).length||missing.length||risks.length?`<details class="ai-more"><summary>Full analysis</summary>`:''}
  ${asList(d.evidence_used).length?`<h3>Evidence used</h3><ul class="ai-list">${asList(d.evidence_used).map(x=>`<li>${escape(x)}</li>`).join('')}</ul>`:''}
  ${missing.length?`<h3>Missing information</h3><ul class="ai-list">${missing.map(x=>`<li>${escape(x)}</li>`).join('')}</ul>`:''}
  ${risks.length?`<h3>Risk notes</h3><ul class="ai-list">${risks.map(x=>`<li>${escape(x)}</li>`).join('')}</ul>`:''}
- <div class="ai-meta"><span class="badge plain ai-note ${live?'live':''}">${live?'AI investigation · Qwen':'Rule-based investigation · Qwen not used'}</span><span>Advisory only. The backend's checks decide what can be done.</span>${d.saved_at?`<span>Saved ${escape(d.saved_at)} SGT</span>`:''}<button class="ghost" id="ai-rerun">Re-run investigation</button></div>
+ ${asList(d.evidence_used).length||missing.length||risks.length?'</details>':''}
+ <div class="ai-meta"><span class="badge plain ai-note ${live?'live':''}">${live?'Explained by AI (Qwen)':'Standard explanation'}</span><span>Advisory only: ROOTSHIFT's checks decide what can be done.</span>${d.saved_at?`<span>Saved ${escape(d.saved_at)} SGT</span>`:''}<button class="ghost" id="ai-rerun">Re-run investigation</button></div>
  ${!live&&r.limitations?`<p class="footer">${escape(r.limitations)}</p>`:''}`;
 }
 let latestTestReport=null;
@@ -331,7 +333,7 @@ function detail(){
  const next=resolved?'No further action is needed.':needsFix?'Review the proposed fix first. Once approved, return here to check and match this transaction.':ready?'Matching checks passed. This case is still open. Review the evidence, then confirm the match to link the records and close it.':waiting?'Wait for the settlement record. Use the demo time controls in the queue to simulate its arrival.':'Send this case for human review. It cannot be matched automatically.';
  const hold=c.raw.reviewer?.decision==='OVERRIDE_KEEP_OPEN'?'<div class="notice warn"><p><strong>Reviewer hold active.</strong> Automatic delayed-settlement matching is paused. Record a normal review decision to release the hold, or match it manually when eligible.</p></div>':'';
  const checksList=`<ul class="checks">${checks.map(([label,ok])=>`<li class="${ok?'pass':'fail'}">${icon(ok?'check':'circle')}<span>${label}</span></li>`).join('')}</ul>`;
- const reviewForm=`<details class="review-form" ${!ready&&!needsFix&&!waiting?'open':''}><summary>Record a review decision</summary><p>The case stays open for follow-up. Transaction amounts are never changed.</p>${investigations[c.id]?.data?.ai_report?.recommended_next_step?`<label class="inline-check"><input type="checkbox" id="override-ai"> Override the saved AI recommendation</label><p class="footer">Original recommendation: ${escape(investigations[c.id].data.ai_report.recommended_next_step)}. Keeping an override open pauses automatic delayed-settlement matching until you record a normal review decision or match it manually.</p>`:''}<label for="reason">Reason</label><textarea id="reason" placeholder="What did you find, and what should happen next?"></textarea><div class="actions"><button data-decision="ESCALATE" class="${!ready&&!needsFix?'primary':''}">Send for review</button><button data-decision="KEEP_OPEN" class="ghost">Keep open</button></div></details>`;
+ const reviewForm=`<details class="review-form" ${!ready&&!needsFix&&!waiting?'open':''}><summary>Record a review decision</summary><p>The case stays open for follow-up. Transaction amounts are never changed.</p>${investigations[c.id]?.data?.ai_report?.recommended_next_step?`<label class="inline-check"><input type="checkbox" id="override-ai"> Override the saved AI recommendation</label><p class="footer">Original recommendation: ${escape(ACTION_LABEL[investigations[c.id].data.ai_report.recommended_next_step]||investigations[c.id].data.ai_report.recommended_next_step)}. Keeping an override open pauses automatic delayed-settlement matching until you record a normal review decision or match it manually.</p>`:''}<label for="reason">Reason</label><textarea id="reason" placeholder="What did you find, and what should happen next?"></textarea><div class="actions"><button data-decision="ESCALATE" class="${!ready&&!needsFix?'primary':''}">Send for review</button><button data-decision="KEEP_OPEN" class="ghost">Keep open</button></div></details>`;
  const decision=resolved
   ?`<div class="notice ok">${icon('check')}<p><strong>Matched and verified.</strong> Saved resolution: <span class="mono">${escape(c.raw.resolution)}</span>.</p></div><p class="footer">Approved comparison: <span class="rule-id">${c.type==='Prefix mismatch'?RULE:'EXACT-V1'}</span>. Verification passed; the full record is in the action history.</p>`
   :`${hold}${c.status==='Escalated'?'<p class="decision-state">Sent for review. The discrepancy is still unresolved.</p>':''}<p class="decision-next">${next}</p>
@@ -342,6 +344,7 @@ function detail(){
  +`<div class="heading"><div><h1>${c.id} · ${c.type}</h1><div class="heading-meta"><span class="mono">${escape(c.l.reference)}</span><span>${money(c.l)}</span>${badge(c)}</div></div></div>`
  +`<div class="case-layout">
  <div class="case-main">
+ <section class="panel ai-summary"><h2>What happened</h2>${aiPanel(c)}<p class="footer">${autoInvestigate?'Investigations load automatically for opened cases; saved results are reused.':'Qwen runs only when you ask. Turn on Auto run under More to investigate cases as you open them.'}</p></section>
  <section class="panel" id="case-record-evidence"><div class="panel-head"><h2>Evidence</h2><p>Bank record against settlement record, field by field.</p></div>${comparison(c.l,s)}
  ${rs.length>1?`<div class="notice warn">${icon('alert')}<p>There are ${rs.length} possible matches: <span class="mono">${rs.map(s=>escape(s.settlement_id)).join(', ')}</span>. A person must investigate which is correct.</p></div>`:''}
  <details><summary>Supporting logs and record IDs</summary><p class="footer">Ledger <span class="mono">${escape(c.l.ledger_id)}</span>${rs.map(s=>`, settlement <span class="mono">${escape(s.settlement_id)}</span>`).join('')}</p>${logs.filter(l=>l.reference===c.l.reference||(c.type==='Prefix mismatch'&&l.event_type==='EXPORT_CONFIG_CHANGE')).map(l=>`<div class="notice">${icon('log')}<p><span class="mono">${escape(l.event_id)}</span>, ${escape(l.timestamp)}<br>${escape(l.message)}</p></div>`).join('')||'<p>No supporting log is available for this case.</p>'}</details></section>
@@ -351,7 +354,6 @@ function detail(){
  </div>
  <aside class="case-side" aria-label="Summary and decision">
  <section class="panel decision"><h2>${resolved?'Result':'Your decision'}</h2>${decision}</section>
- <section class="panel"><h2>What happened</h2>${aiPanel(c)}<p class="footer">${autoInvestigate?'Investigations load automatically for opened cases; saved results are reused.':'Qwen runs only when you ask. Turn on Auto run under More to investigate cases as you open them.'}</p></section>
  </aside>
  </div>`;
  document.querySelectorAll('[data-evidence-case]').forEach(b=>b.onclick=()=>{selected=cases.find(item=>item.id===b.dataset.evidenceCase);render();document.querySelector('#case-record-evidence')?.scrollIntoView({block:'start'});});
