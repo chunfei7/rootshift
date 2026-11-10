@@ -496,3 +496,21 @@ details.inject-panel[open]>summary{margin-bottom:10px}
 th.num{font-size:12px;font-weight:600;color:var(--ink-3)}
 td{padding:11px 16px}.sub-ref{margin-top:1px}
 .case-link{min-height:0;line-height:1.35}
+/* Case page: evidence on the left, summary and decision on the right (stays in view) */
+.case-layout{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:16px;align-items:start}
+.case-main>.panel,.case-side>.panel{margin:0 0 12px}
+.case-side{position:sticky;top:72px;max-height:calc(100vh - 88px);overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
+.case-side .panel{padding:18px 20px}
+.case-side .ai-text{font-size:14px}
+.case-side .ai-facts{grid-template-columns:1fr}
+.decision h3{margin:18px 0 0;font-size:13px}
+.decision .checks{margin:6px 0 4px}
+.decision-next{color:var(--ink);margin:0 0 14px}
+.decision-state{font-weight:600;color:var(--ink);margin:0 0 6px}
+button.block{width:100%;justify-content:center}
+.review-form textarea{min-height:72px}
+.inline-check{display:flex;align-items:center;gap:8px;font-weight:500;margin:8px 0 4px}.inline-check input{width:16px;height:16px;min-width:0;padding:0;min-height:0}
+details.fold{padding:16px 24px;border-top:1px solid var(--line)}details.fold>summary{font-size:14px;color:var(--ink)}details.fold[open]>summary{margin-bottom:12px}details.fold .issue-kpis{margin-top:0;padding-top:0;border-top:0}
+.heading-meta{gap:14px}
+@media (max-width:1050px){.case-layout{grid-template-columns:minmax(0,1fr)}.case-side{position:static;max-height:none;overflow:visible;order:-1}}
+
