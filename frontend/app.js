@@ -71,7 +71,7 @@ async function ensureInvestigation(c,force=false){
 function paint(id){if(selected?.id===id&&!busy)render();}
 function aiPanel(c){
  const inv=investigations[c.id]||{state:'idle'};
- if(inv.state==='idle')return `<p>${escape(explanation(c))}</p><p class="footer">Rule-based summary. Qwen has not been requested in this session.</p><button class="primary" id="ai-rerun">Run Qwen investigation</button>`;
+ if(inv.state==='idle')return `<p>${escape(explanation(c))}</p><p class="footer">Rule-based summary. Qwen has not been requested in this session.</p><button id="ai-rerun">Run Qwen investigation</button>`;
  if(inv.state==='loading')return `<div class="ai-box loading"><span class="spinner" aria-hidden="true"></span><p>ROOTSHIFT AI is investigating this case. This can take up to 90 seconds.</p></div><p class="footer">Rule-based summary while you wait: ${escape(explanation(c))}</p>`;
  if(inv.state==='error')return `<p>${explanation(c)}</p><div class="notice warn">${icon('alert')}<p><strong>AI investigation unavailable.</strong> ${escape(inv.error)}</p></div><span class="badge plain ai-note">Rule-based explanation</span> <button class="ghost" id="ai-rerun">Retry AI investigation</button>`;
  const d=inv.data,r=d.ai_report||{},live=r.ai_enabled===true;
@@ -117,7 +117,52 @@ const LABELS={reference:'Reference',amount_minor:'Amount',currency:'Currency',ac
 
 function toast(text){const el=document.querySelector('#toast');el.textContent=text;el.classList.remove('show');void el.offsetWidth;el.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>el.classList.remove('show'),4000)}
 function event(c,text){c.events.push({time:clock,text});audit.push({case:c.id,time:clock,text})}
-const badge=c=>`<span class="badge ${c.status.toLowerCase()}">${escape(c.status)}</span>`;
+// ---------- Plain-English labels (display only; backend values are unchanged) ----------
+const STATUS_TEXT={New:'Needs action',Pending:'Waiting for data','Ready for review':'Ready to confirm',Escalated:'With a reviewer',Resolved:'Done'};
+const SYS_NAME={SETTLEMENT_A:'Settlement system A',SETTLEMENT_B:'Settlement system B'};
+const OPT_NAME={...SYS_NAME,'1':'Version 1 (old format)','2':'Version 2 (new format)'};
+const ACTOR_NAME={'DEMO-ANALYST':'Analyst','DEMO-APPROVER':'Approver','DEMO-REVIEWER':'Reviewer',SYSTEM:'System',ROOTSHIFT_RECHECK:'Automatic recheck','ROOTSHIFT-AGENT':'ROOTSHIFT AI',VALIDATION:'Test runner'};
+const actorText=a=>ACTOR_NAME[a]||(/^ROOTSHIFT-AI/.test(a||'')?'AI (Qwen)':a);
+const advanceLabel=()=>clock==='09:00'?'Simulate 15 minutes passing':'Simulate time to 10:00';
+
+// ---------- Step-by-step guide: always shows the one next thing to do ----------
+let guideHidden=(()=>{try{return localStorage.getItem('rs-guide-hidden')==='1'}catch(_){return false}})();
+function guideSteps(){
+ const pc=prefixCases(),amount=cases.filter(c=>c.type==='Amount mismatch');
+ const eligible=pc.filter(c=>c.status!=='Resolved'&&readyToResolve(c)).length;
+ return [
+  {title:'Approve the fix',done:approved,
+   text:`${pc.length} transactions fail for the same reason: settlement system B adds "OCBC-" to the front of references. Review the suggested fix, test it, then approve it. Nothing changes until you do.`,
+   button:'Review the fix',run:()=>openSuggestedFix(null,true)},
+  {title:`Match the ${pc.length} prefix cases`,done:pc.every(c=>c.status==='Resolved'),
+   text:approved?'The fix is approved. Apply it: ROOTSHIFT re-checks each case and only links records whose amount, account and date all match.':'Approve the fix first. Approval only gives permission; this step applies it.',
+   button:approved&&eligible?`Apply fix to ${eligible} cases`:null,run:resolveGroup},
+  {title:'Let 15 minutes pass',done:clock!=='09:00',
+   text:'Some settlement records arrive late. Simulate 15 minutes passing: ROOTSHIFT rechecks them and closes the safe ones by itself, with no one clicking anything.',
+   button:'Simulate 15 minutes',run:advance},
+  {title:'Review an amount mismatch',done:amount.some(c=>c.status==='Escalated'||!!c.raw.reviewer?.decision),
+   text:'When amounts differ, ROOTSHIFT never fixes it automatically. Open a case, check the evidence and send it to a reviewer with a reason.',
+   button:'Open an amount mismatch',run:()=>{selected=amount.find(c=>c.status!=='Resolved')||amount[0];render();}},
+ ];
+}
+function guide(){
+ if(guideHidden)return `<div class="guide-min"><button class="ghost" id="guide-show">${icon('info')}Show the step-by-step guide</button></div>`;
+ const steps=guideSteps(),current=steps.find(s=>!s.done);
+ const list=`<ol class="guide-steps">${steps.map((s,i)=>`<li class="${s.done?'done':s===current?'current':''}"><span class="n">${s.done?icon('check'):i+1}</span><span>${escape(s.title)}</span></li>`).join('')}</ol>`;
+ const next=current
+  ?`<div class="guide-next"><div><strong>Next: ${escape(current.title)}</strong><p>${escape(current.text)}</p></div>${current.button?`<button class="primary" id="guide-go">${escape(current.button)}</button>`:''}</div>`
+  :`<div class="guide-next"><div><strong>All steps done</strong><p>See what ROOTSHIFT achieved: how many cases closed, how many needed a person, and how long it took.</p></div><button class="primary" id="guide-results">See the results</button></div>`;
+ return `<section class="panel guide" aria-label="Step-by-step guide"><div class="guide-top"><p><strong>ROOTSHIFT</strong> finds transactions where the bank's records and the settlement records don't match, fixes the safe ones and sends the rest to a person.</p><button class="ghost" id="guide-hide">Hide guide</button></div>${list}${next}</section>`;
+}
+function bindGuide(){
+ const current=guideSteps().find(s=>!s.done);
+ document.querySelector('#guide-go')?.addEventListener('click',()=>current?.run());
+ document.querySelector('#guide-results')?.addEventListener('click',()=>{view='metrics';render();});
+ document.querySelector('#guide-hide')?.addEventListener('click',()=>{guideHidden=true;try{localStorage.setItem('rs-guide-hidden','1')}catch(_){}render();});
+ document.querySelector('#guide-show')?.addEventListener('click',()=>{guideHidden=false;try{localStorage.removeItem('rs-guide-hidden')}catch(_){}render();});
+}
+
+const badge=c=>`<span class="badge ${c.status.toLowerCase()}">${escape(STATUS_TEXT[c.status]||c.status)}</span>`;
 const counts=()=>({resolved:cases.filter(c=>c.status==='Resolved').length,pending:cases.filter(c=>c.status==='Pending').length,escalated:cases.filter(c=>c.status==='Escalated').length});
 const prefixCases=()=>cases.filter(c=>c.type==='Prefix mismatch');
 const prefixRef=r=>r.startsWith(PREFIX)?`<mark>${PREFIX}</mark>${escape(r.slice(PREFIX.length))}`:escape(r);
@@ -154,23 +199,23 @@ function rootCause(){
  const example=group[0],s=related(example)[0];
  const eligible=group.filter(c=>c.status!=='Resolved'&&readyToResolve(c)).length;
  const side=!approved
-  ?`<span class="state">${icon('shield')}Fix waiting for approval</span><p>One reviewed rule could clear all ${total} cases. Nothing is matched until a person approves it.</p><button class="primary" id="cause-review">Review proposed fix ${icon('arrow')}</button>`
+  ?`<span class="state">${icon('shield')}Fix needs your approval</span><p>One fix could clear all ${total} cases. Nothing changes until a person approves it.</p><button class="primary" id="cause-review">Review proposed fix</button>`
   :done===total
-  ?`<span class="state ok">${icon('check')}All ${total} matched and verified</span><div class="progress"><span style="width:100%"></span></div><p>Every link passed the matching controls under ${RULE}. Original records are unchanged.</p>`
+  ?`<span class="state ok">${icon('check')}All ${total} matched and verified</span><div class="progress"><span style="width:100%"></span></div><p>Every link passed all the matching checks. Original records are unchanged.</p>`
   :`<span class="state ok">${icon('check')}Approved · ready to apply</span><div class="progress"><span style="width:${done/total*100}%"></span></div><p><span class="mono">${done} of ${total}</span> matched. Approval only gives permission. Click below to apply the fix; totals update after successful matches are saved.</p><button class="primary" id="cause-run" ${eligible?'':'disabled'}>Apply fix · check &amp; match ${eligible} cases</button>`;
  const g=groupInv?.state==='done'?groupInv.data:null,f=g?.group,ai=g?.ai_report||{},live=ai.ai_enabled===true;
  const supported=f?.evidence_status==='SUPPORTED_BY_LOG',slog=f?.supporting_logs?.[0];
- const text=groupInv?.state==='done'&&f?(live?ai.summary:g.summary):`Settlement B's export (format version 2) adds an <code>${PREFIX}</code> prefix to references.`;
- const status=!groupInv?`<span class="badge plain ai-note">Rule-based summary</span><button class="ghost" id="cause-ai-rerun">Run Qwen root-cause analysis</button>`:groupInv.state==='loading'?`<span class="badge plain ai-note"><span class="spinner sm" aria-hidden="true"></span>ROOTSHIFT AI is analysing the shared cause…</span>`
+ const text=groupInv?.state==='done'&&f?(live?ai.summary:g.summary):`Settlement system B's new file format adds <code>${PREFIX}</code> to the start of transaction references, so they no longer match the bank's records. The amounts are unaffected.`;
+ const status=!groupInv?`<span class="badge plain ai-note">Standard explanation</span><button class="ghost" id="cause-ai-rerun">Explain with AI (Qwen)</button>`:groupInv.state==='loading'?`<span class="badge plain ai-note"><span class="spinner sm" aria-hidden="true"></span>ROOTSHIFT AI is analysing the shared cause…</span>`
   :groupInv.state==='error'?`<span class="badge plain ai-note">Rule-based summary · AI unavailable</span><button class="ghost" id="cause-ai-rerun">Retry</button><span class="ai-error">${escape(groupInv.error)}</span>`
-  :`<span class="evidence-status ${supported?'ok':'hyp'}">${icon(supported?'check':'alert')}${supported?'Supported by export log':'Hypothesis · not confirmed by logs'}</span><span class="badge plain ai-note ${live?'live':''}">${live?'AI root-cause analysis · Qwen':'Rule-based analysis · Qwen not used'}</span><button class="ghost" id="cause-ai-rerun">Re-run</button>`;
+  :`<span class="evidence-status ${supported?'ok':'hyp'}">${icon(supported?'check':'alert')}${supported?'Confirmed by system log':'Likely cause · not yet confirmed'}</span><span class="badge plain ai-note ${live?'live':''}">${live?'Explained by AI (Qwen)':'Standard explanation'}</span><button class="ghost" id="cause-ai-rerun">Re-run</button>`;
  return `<section class="cause" aria-label="Shared root cause">
   <div class="cause-main">
-   <div class="cause-count"><span class="n">${f?.count??total}</span><h2>${live&&ai.headline?escape(ai.headline):'exceptions share one root cause'}</h2></div>
+   <div class="cause-count"><span class="n">${f?.count??total}</span><h2>${live&&ai.headline?escape(ai.headline):'transactions fail for the same reason'}</h2></div>
    <p>${groupInv?.state==='done'&&f?escape(text):text}</p>
    ${s?`<div class="transform"><span class="ref">${prefixRef(s.reference)}</span>${icon('arrow')}<span class="ref">${escape(example.l.reference)}</span></div>`:''}
-   <div class="scope"><span class="chip">SETTLEMENT_B only</span><span class="chip">Format v2 only</span><span class="chip">Stored references unchanged</span></div>
-   ${slog?`<div class="evidence-line">${icon('log')}<span><span class="mono">${escape(slog.event_id)}</span> · ${escape(String(slog.timestamp).slice(11,16))} · ${escape(slog.message)}</span></div>`:''}
+   <div class="scope"><span class="chip">Settlement system B only</span><span class="chip">New file format (v2) only</span><span class="chip">Original records never changed</span></div>
+   ${slog?`<div class="evidence-line">${icon('log')}<span>System log at ${escape(String(slog.timestamp).slice(11,16))}: “${escape(slog.message)}”</span></div>`:''}
    ${live&&asList(ai.caveats).length?`<p class="footer">Caveats: ${asList(ai.caveats).map(escape).join(' · ')}</p>`:''}
    <div class="ai-meta">${status}</div>
   </div>
@@ -193,18 +238,18 @@ function issueFocus(){
   'Ambiguous match':'More than one record may match. Review the candidates and escalate if needed. A non-unique match cannot be resolved automatically.'
  };
  const next=ready[0]||open.find(c=>c.status!=='Escalated')||open[0];
- return selector+`<section class="cause" aria-label="Selected issue"><div class="cause-main"><div class="cause-count"><span class="n">${open.length}</span><h2>${escape(focusedIssue)}</h2></div><p>${descriptions[focusedIssue]}</p><p>${all.length-open.length} of ${all.length} resolved${ready.length?` · ${ready.length} ready for confirmation`:''}</p><p class="footer">Escalated cases remain unresolved and stay in this count.</p></div><div class="cause-side"><strong>Next case: ${escape(next.id)}</strong><p>${escape(nextAction(next))}</p><button class="primary" id="open-focused-case" data-id="${escape(next.id)}">Open case ${icon('arrow')}</button><button class="ghost" id="filter-focused">Show these cases in queue</button></div></section>`;
+ return selector+`<section class="cause" aria-label="Selected issue"><div class="cause-main"><div class="cause-count"><span class="n">${open.length}</span><h2>${escape(focusedIssue)}</h2></div><p>${descriptions[focusedIssue]}</p><p>${all.length-open.length} of ${all.length} resolved${ready.length?` · ${ready.length} ready for confirmation`:''}</p><p class="footer">Escalated cases remain unresolved and stay in this count.</p></div><div class="cause-side"><strong>Next case: ${escape(next.id)}</strong><p>${escape(nextAction(next))}</p><button class="primary" id="open-focused-case" data-id="${escape(next.id)}">Open case</button><button class="ghost" id="filter-focused">Show these cases in queue</button></div></section>`;
 }
 
-function nextAction(c){return c.status==='Resolved'?'View receipt':c.status==='Escalated'?'Analyst follow-up':c.type==='Delayed settlement'?(readyToResolve(c)?'Confirm match':related(c).length?'Review evidence':'Wait for settlement'):c.type==='Prefix mismatch'?(approved?'Check & match':'Review proposed fix'):'Review evidence'}
+function nextAction(c){return c.status==='Resolved'?'View receipt':c.status==='Escalated'?'With a reviewer':c.type==='Delayed settlement'?(readyToResolve(c)?'Confirm match':related(c).length?'Review evidence':'Wait for settlement'):c.type==='Prefix mismatch'?(approved?'Match records':'Approve the fix first'):'Review evidence'}
 
 function queue(){
- app.innerHTML=heading('Exception queue','Records that did not reconcile automatically. Open a case to see the evidence and the next step.',`<div class="heading-actions"><button id="reset-demo" class="ghost" title="Restore all cases, the clock and rule approvals to the start of the demo">${icon('reset')}Reset demo</button><button id="advance" ${clock==='10:00'?'disabled':''}>${icon('clock')}Advance demo to ${arrived?'10:00':'09:15'}</button></div>`)
- +composition()+`<section class="panel"><h2>Inject an exception</h2><p>Add a synthetic transaction to the live demo. It follows the same matching and review controls as existing cases.</p><div class="actions"><select id="inject-type" aria-label="Exception to inject">${[['PREFIX_MISMATCH','Prefix mismatch'],['AMOUNT_MISMATCH','Amount mismatch'],['DELAYED_SETTLEMENT','Delayed settlement'],['AMBIGUOUS','Ambiguous match'],['WRONG_VERSION','Wrong format version'],['PREFIX_COLLISION','Prefix collision']].map(([value,label])=>`<option value="${value}">${label}</option>`).join('')}</select><button class="primary" id="inject-exception">Inject exception</button></div><p class="footer">A collision scenario may match exactly under the baseline without creating an exception. Delayed records arrive 15 demo minutes after injection.</p></section>`+issueFocus()
- +`<section class="panel"><div class="toolbar"><input id="search" type="search" aria-label="Search cases" placeholder="Search case or transaction reference" value="${escape(query)}"><select id="status" aria-label="Filter by status">${['All statuses','New','Pending','Ready for review','Resolved','Escalated'].map(x=>`<option ${x===filter?'selected':''}>${x}</option>`).join('')}</select><select id="type" aria-label="Filter by type">${['All types',...Object.keys(TYPES)].map(x=>`<option ${x===type?'selected':''}>${x}</option>`).join('')}</select><span class="spacer"></span><span id="result-count" class="footer" style="margin:0"></span></div>
+ app.innerHTML=heading('Exception queue','Transactions where the bank\'s records and the settlement records don\'t match. Follow the guide below, or open any case.',`<div class="heading-actions"><button id="reset-demo" class="ghost" title="Restore all cases, the clock and rule approvals to the start of the demo">${icon('reset')}Reset demo</button><button id="advance" ${clock==='10:00'?'disabled':''}>${icon('clock')}${advanceLabel()}</button></div>`)
+ +guide()+composition()+`<details class="panel inject-panel"><summary>Add a test exception (advanced)</summary><p>Add a synthetic transaction to the live demo. It follows the same matching and review controls as existing cases.</p><div class="actions"><select id="inject-type" aria-label="Exception to inject">${[['PREFIX_MISMATCH','Prefix mismatch'],['AMOUNT_MISMATCH','Amount mismatch'],['DELAYED_SETTLEMENT','Delayed settlement'],['AMBIGUOUS','Ambiguous match'],['WRONG_VERSION','Wrong format version'],['PREFIX_COLLISION','Prefix collision']].map(([value,label])=>`<option value="${value}">${label}</option>`).join('')}</select><button class="primary" id="inject-exception">Inject exception</button></div><p class="footer">A collision scenario may match exactly under the baseline without creating an exception. Delayed records arrive 15 demo minutes after injection.</p></details>`+issueFocus()
+ +`<section class="panel"><div class="toolbar"><input id="search" type="search" aria-label="Search cases" placeholder="Search case or transaction reference" value="${escape(query)}"><select id="status" aria-label="Filter by status">${['All statuses','New','Pending','Ready for review','Resolved','Escalated'].map(x=>`<option value="${x}" ${x===filter?'selected':''}>${STATUS_TEXT[x]||x}</option>`).join('')}</select><select id="type" aria-label="Filter by type">${['All types',...Object.keys(TYPES)].map(x=>`<option ${x===type?'selected':''}>${x}</option>`).join('')}</select><span class="spacer"></span><span id="result-count" class="footer" style="margin:0"></span></div>
  <div class="table-wrap"><table><thead><tr><th>Case / reference</th><th>Exception type</th><th class="num">Amount</th><th>Status</th><th>Next action</th></tr></thead><tbody id="rows"></tbody></table></div><nav class="pager" id="pager" aria-label="Case pages"></nav></section>
  <p class="footer">${backendMetrics.exact_matches_reconciled} exact matches · Cases and actions saved in the backend database</p>`;
- rows();
+ rows();bindGuide();
  document.querySelector('#issue-focus')?.addEventListener('change',e=>{focusedIssue=e.target.value;render();});
  document.querySelector('#open-focused-case')?.addEventListener('click',e=>{selected=cases.find(c=>c.id===e.currentTarget.dataset.id);render();});
  document.querySelector('#filter-focused')?.addEventListener('click',()=>{type=focusedIssue;filter='All statuses';query='';page=1;render();document.querySelector('#rows')?.scrollIntoView({block:'center'});});
@@ -226,7 +271,7 @@ function demoView(){
  <section class="panel demo-panel"><h2>Run a scenario</h2><p>Inject an exception, inspect its evidence in the queue, and show how ROOTSHIFT handles it.</p>
  <div class="actions"><select id="demo-inject-type" aria-label="Demo exception type">${[['PREFIX_MISMATCH','Prefix mismatch'],['AMOUNT_MISMATCH','Amount mismatch'],['DELAYED_SETTLEMENT','Delayed settlement'],['AMBIGUOUS','Ambiguous match'],['WRONG_VERSION','Wrong format version'],['PREFIX_COLLISION','Prefix collision']].map(([value,label])=>`<option value="${value}">${label}</option>`).join('')}</select><button class="primary" id="demo-inject">Inject exception</button></div>
  <p class="footer">${unresolved} open cases · ${clock} SGT. An exact match or collision may be handled without creating a new exception case.</p></section>
- <section class="panel demo-panel"><h2>Show what happens next</h2><p>Advance the simulated clock to receive delayed settlements. Safe, unique matches resolve after the backend checks pass.</p><div class="actions"><button id="demo-advance" ${clock==='10:00'?'disabled':''}>Advance to ${clock==='09:00'?'09:15':'10:00'}</button><button id="demo-queue">Open exception queue</button><button id="demo-audit">View audit trail</button></div></section>
+ <section class="panel demo-panel"><h2>Show what happens next</h2><p>Advance the simulated clock to receive delayed settlements. Safe, unique matches resolve after the backend checks pass.</p><div class="actions"><button id="demo-advance" ${clock==='10:00'?'disabled':''}>${advanceLabel()}</button><button id="demo-queue">Open exception queue</button><button id="demo-audit">View audit trail</button></div></section>
  <section class="panel demo-panel"><h2>Start over</h2><p>Reset restores the synthetic cases, clock and rule approvals. This requires two clicks.</p><button class="ghost" id="reset-demo">${icon('reset')}Reset demo</button></section>`;
  document.querySelector('#open-evaluation').onclick=()=>{view='evaluation';render();};
  document.querySelector('#demo-inject').onclick=()=>{const kind=document.querySelector('#demo-inject-type').value;act(async()=>{const result=await api('/simulation/inject',{type:kind});view='queue';if(result.case){focusedIssue=result.case.type;type=result.case.type;query='';filter='All statuses';page=1;}},'Synthetic transaction injected. Queue and totals refreshed.');};
@@ -243,7 +288,7 @@ function rows(){
  document.querySelector('#rows').innerHTML=shown.map(c=>`<tr><td><button class="case-link" data-case="${c.id}">${c.id}</button><span class="sub-ref">${escape(c.l.reference)}</span></td><td><span class="type"><span class="swatch k-${TYPES[c.type]}"></span>${c.type}</span></td><td class="num">${money(c.l)}</td><td>${badge(c)}</td><td><button class="next queue-action" data-next-case="${escape(c.id)}" aria-label="${escape(nextAction(c))} for ${escape(c.id)}">${nextAction(c)}${icon('chevron')}</button></td></tr>`).join('')||'<tr><td colspan="5" class="empty">No cases match these filters. Clear the search or choose another status.</td></tr>';
  document.querySelector('#result-count').textContent=list.length?`Showing ${start+1}–${start+shown.length} of ${list.length}${list.length<cases.length?` (filtered from ${cases.length})`:''} exceptions`:`0 of ${cases.length} exceptions`;
  const pager=document.querySelector('#pager');
- pager.innerHTML=pages<2?'':`<button data-page="${page-1}" ${page===1?'disabled':''}>${icon('back')}Previous</button><span class="pages">${Array.from({length:pages},(_,i)=>`<button data-page="${i+1}" class="${i+1===page?'current':''}" ${i+1===page?'aria-current="page"':''} aria-label="Page ${i+1}">${i+1}</button>`).join('')}</span><button data-page="${page+1}" ${page===pages?'disabled':''}>Next${icon('arrow')}</button>`;
+ pager.innerHTML=pages<2?'':`<button data-page="${page-1}" ${page===1?'disabled':''}>Previous</button><span class="pages">${Array.from({length:pages},(_,i)=>`<button data-page="${i+1}" class="${i+1===page?'current':''}" ${i+1===page?'aria-current="page"':''} aria-label="Page ${i+1}">${i+1}</button>`).join('')}</span><button data-page="${page+1}" ${page===pages?'disabled':''}>Next</button>`;
  pager.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>{page=Number(b.dataset.page);rows();document.querySelector('.toolbar').scrollIntoView({block:'nearest'})});
  document.querySelectorAll('[data-case]').forEach(b=>b.onclick=()=>{selected=cases.find(c=>c.id===b.dataset.case);render()});
  document.querySelectorAll('[data-next-case]').forEach(b=>b.onclick=()=>{
@@ -274,7 +319,7 @@ function explanation(c){if(c.type==='Prefix mismatch')return 'The settlement ref
 
 function relatedCaseEvidence(current){
  const peers=cases.filter(c=>c.id!==current.id&&c.type===current.type).slice(0,2);
- return `<section class="panel"><h2>Evidence from other cases</h2><p>Two examples with the same issue type. Compare the actual records below, or open a case for its complete evidence and history.</p>${peers.length?peers.map(c=>`<article class="peer-evidence"><div class="panel-head"><h3><button class="case-link" data-evidence-case="${escape(c.id)}">Open ${escape(c.id)} →</button></h3>${badge(c)}</div><p class="footer">Ledger record ${escape(c.l.ledger_id)} · ${escape(c.type)} · ${c.settlements.length} related settlement record(s)</p>${c.settlements.length?c.settlements.map(record=>`<p class="footer">Settlement record ${escape(record.settlement_id)}</p>${comparison(c.l,record)}`).join(''):comparison(c.l,null)}</article>`).join(''):'<p>No other cases with this issue type are available.</p>'}</section>`;
+ return `<section class="panel"><h2>Evidence from other cases</h2><p>Two examples with the same issue type. Compare the actual records below, or open a case for its complete evidence and history.</p>${peers.length?peers.map(c=>`<article class="peer-evidence"><div class="panel-head"><h3><button class="case-link" data-evidence-case="${escape(c.id)}">Open ${escape(c.id)}</button></h3>${badge(c)}</div><p class="footer">Ledger record ${escape(c.l.ledger_id)} · ${escape(c.type)} · ${c.settlements.length} related settlement record(s)</p>${c.settlements.length?c.settlements.map(record=>`<p class="footer">Settlement record ${escape(record.settlement_id)}</p>${comparison(c.l,record)}`).join(''):comparison(c.l,null)}</article>`).join(''):'<p>No other cases with this issue type are available.</p>'}</section>`;
 }
 
 function detail(){
@@ -288,16 +333,16 @@ function detail(){
  app.innerHTML=`<button class="back ghost" id="back">${icon('back')}Back to queue</button>`
  +`<div class="heading"><div><h1>${c.id} · ${c.type}</h1><div class="heading-meta"><span class="mono">${escape(c.l.reference)}</span><span aria-hidden="true">·</span><span class="mono">${money(c.l)}</span>${badge(c)}</div></div></div>`
  +`<ol class="stepper">${['What happened','Evidence','Next action','Result'].map((t,i)=>`<li class="${i+1<step||resolved?'done':i+1===step?'current':''}">${t}</li>`).join('')}</ol>
- <section class="panel"><h2>What happened</h2><p class="footer">${autoInvestigate?'Investigations load automatically for opened cases; saved results are reused. Re-run requests a fresh report.':'Qwen runs only when you click Run investigation. Enable auto-run from More in the top navbar to investigate cases as you open them.'}</p>${aiPanel(c)}<p><a href="#case-record-evidence">View actual records for ${escape(c.id)} ↓</a></p>${renderCaseDistribution(cases,c.type)}</section>
+ <section class="panel"><h2>What happened</h2><p class="footer">${autoInvestigate?'Investigations load automatically for opened cases; saved results are reused. Re-run requests a fresh report.':'Qwen runs only when you click Run investigation. Enable auto-run from More in the top navbar to investigate cases as you open them.'}</p>${aiPanel(c)}<p><a href="#case-record-evidence">View the records for ${escape(c.id)}</a></p>${renderCaseDistribution(cases,c.type)}</section>
  <section class="panel" id="case-record-evidence"><div class="panel-head"><h2>Evidence · ${escape(c.id)}</h2><p>Bank record against settlement record, field by field.</p></div>${comparison(c.l,s)}
  ${rs.length>1?`<div class="notice warn">${icon('alert')}<p>There are ${rs.length} possible matches: <span class="mono">${rs.map(s=>escape(s.settlement_id)).join(', ')}</span>. A person must investigate which is correct.</p></div>`:''}
  <details><summary>Supporting logs and record IDs</summary><p class="footer">Ledger <span class="mono">${escape(c.l.ledger_id)}</span>${rs.map(s=>` · Settlement <span class="mono">${escape(s.settlement_id)}</span>`).join('')}</p>${logs.filter(l=>l.reference===c.l.reference||(c.type==='Prefix mismatch'&&l.event_type==='EXPORT_CONFIG_CHANGE')).map(l=>`<div class="notice">${icon('log')}<p><span class="mono">${escape(l.event_id)} · ${escape(l.timestamp)}</span><br>${escape(l.message)}</p></div>`).join('')||'<p>No supporting log is available for this case.</p>'}</details></section>
  ${relatedCaseEvidence(c)}<section class="panel"><h2>Next action</h2>${c.raw.reviewer?.decision==='OVERRIDE_KEEP_OPEN'?'<div class="notice warn"><p><strong>Reviewer hold active.</strong> Automatic delayed-settlement matching is paused. Record a normal review decision to release the hold, or manually check and match when eligible.</p></div>':''}<p>${next}</p>
- ${needsFix?`<button class="primary" id="go-rules">Review proposed fix ${icon('arrow')}</button>`:ready?`<button class="primary" id="resolve">${icon('shield')}${c.type==='Delayed settlement'?'Confirm match':'Check &amp; match transaction'}</button>`:''}
+ ${needsFix?`<button class="primary" id="go-rules">Review proposed fix</button>`:ready?`<button class="primary" id="resolve">${icon('shield')}${c.type==='Delayed settlement'?'Confirm match':'Match these records'}</button>`:''}
  ${!resolved?`<details><summary>Matching checks</summary><ul class="checks">${checks.map(([label,ok])=>`<li class="${ok?'pass':'fail'}">${icon(ok?'check':'circle')}<span>${label}</span></li>`).join('')}</ul><p class="footer">Before linking, the system also checks that neither record is linked elsewhere and that the settlement has only one eligible bank record.</p></details>
  <details ${!ready&&!needsFix&&!waiting?'open':''}><summary>Human review options</summary><p>Record a review decision. The case stays open for follow-up; this does not change transaction amounts.</p>${investigations[c.id]?.data?.ai_report?.recommended_next_step?`<label style="display:flex;align-items:center;gap:8px"><input style="width:16px;height:16px;padding:0" type="checkbox" id="override-ai"> Override the saved AI recommendation</label><p class="footer">Original recommendation: ${escape(investigations[c.id].data.ai_report.recommended_next_step)}. Keeping an override open pauses automatic delayed-settlement matching until you record a normal review decision or manually match it.</p>`:''}<label for="reason">Why are you taking this action?</label><textarea id="reason" placeholder="Enter your reason and the next step"></textarea><div class="actions"><button data-decision="KEEP_OPEN">Keep open for investigation</button><button data-decision="ESCALATE">Send for review</button></div></details>`:''}</section>
  <section class="panel"><h2>Result</h2>${resolved?`<div class="notice ok">${icon('check')}<p><strong>Matched and verified.</strong> <span class="mono">${escape(c.l.ledger_id)}</span> has a saved resolution: <span class="mono">${escape(c.raw.resolution)}</span>. See the backend audit history below for the verification record.</p></div>`:`<p>${c.status==='Escalated'?'Sent for review. The discrepancy is still unresolved.':waiting?'Waiting for settlement. This case is not resolved yet.':'This case is not resolved yet. Complete the next action above.'}</p>`}
- <details ${resolved?'open':''}><summary>Action history${resolved?' and resolution receipt':''}</summary>${resolved?`<p class="footer">Approved comparison: <span class="rule-id">${c.type==='Prefix mismatch'?RULE:'EXACT-V1'}</span> · Verification passed</p>`:''}<ol class="timeline">${c.events.map(e=>`<li><small>${escape(e.time)} · ${escape(e.actor)}</small>${escape(e.text)}</li>`).join('')}</ol></details></section>`;
+ <details ${resolved?'open':''}><summary>Action history${resolved?' and resolution receipt':''}</summary>${resolved?`<p class="footer">Approved comparison: <span class="rule-id">${c.type==='Prefix mismatch'?RULE:'EXACT-V1'}</span> · Verification passed</p>`:''}<ol class="timeline">${c.events.map(e=>`<li><small>${escape(e.time)} · ${escape(actorText(e.actor))}</small>${escape(e.text)}</li>`).join('')}</ol></details></section>`;
  document.querySelectorAll('[data-evidence-case]').forEach(b=>b.onclick=()=>{selected=cases.find(item=>item.id===b.dataset.evidenceCase);render();document.querySelector('#case-record-evidence')?.scrollIntoView({block:'start'});});
  document.querySelector('#back').onclick=()=>{selected=null;view='queue';render()};
  document.querySelector('#ai-rerun')?.addEventListener('click',()=>ensureInvestigation(c,true));
@@ -362,10 +407,10 @@ const STATUS_LABEL={PROPOSED:'Proposed · not tested',TESTED_PASS:'Tests passed 
 const statusChip=s=>`<span class="rule-status s-${String(s).toLowerCase()}">${escape(STATUS_LABEL[s]||s)}</span>`;
 function scopeText(r){
  if(!r)return '';
- return `Remove one leading <code>${escape(r.prefix)}</code> from references · ${r.source_system?escape(r.source_system)+' only':'<strong class="wide">every source system</strong>'} · ${r.format_version?'format version '+escape(r.format_version)+' only':'<strong class="wide">every format version</strong>'}`;
+ return `Remove one leading <code>${escape(r.prefix)}</code> from references · ${r.source_system?escape(SYS_NAME[r.source_system]||r.source_system)+' only':'<strong class="wide">every settlement system</strong>'} · ${r.format_version?'file format version '+escape(r.format_version)+' only':'<strong class="wide">every format version</strong>'}`;
 }
 function ruleForm(base,{editing,revising}){
- const opt=(vals,cur,any)=>vals.map(v=>`<option value="${v}" ${v===String(cur??'')?'selected':''}>${v||any}</option>`).join('');
+ const opt=(vals,cur,any)=>vals.map(v=>`<option value="${v}" ${v===String(cur??'')?'selected':''}>${OPT_NAME[v]||v||any}</option>`).join('');
  const sample=returnCase?.type==='Prefix mismatch'?returnCase:prefixCases().find(c=>c.settlements.length===1);
  const record=sample?.settlements?.[0];
  const prefix=record?.reference?.endsWith(sample.l.reference)?record.reference.slice(0,-sample.l.reference.length):'';
@@ -376,9 +421,9 @@ function ruleForm(base,{editing,revising}){
  return `<div class="rule-form">
   <div class="proposal-help"><strong>Suggested comparison change</strong><p>${sample&&record?`In ${escape(sample.id)}, the ledger reference is <code>${escape(sample.l.reference)}</code> and the settlement reference is <code>${escape(record.reference)}</code>. Compare them after ignoring one leading <code>${escape(hintPrefix||'prefix')}</code> on the settlement side.`:'Choose a prefix only when the case evidence shows that it appears at the start of a settlement reference.'}</p><p>Review the suggested scope below. Broader settings can affect unrelated records and must pass the test simulation before approval.</p></div>
   <div class="form-grid">
-   <label>Prefix to ignore<input id="f-prefix" value="${escape(base.prefix??'')}" placeholder="${escape(hintPrefix||'e.g. OCBC-')}" autocomplete="off"><small>Suggested: <code>${escape(hintPrefix||'Review case references')}</code>. Enter the exact leading characters, including the hyphen.</small></label>
-   <label>Source system<select id="f-source">${opt(['SETTLEMENT_B','SETTLEMENT_A',''],base.source_system,'Any source system')}</select><small>Suggested: ${escape(hintSource||'Check the settlement record')}. Use “Any” only if evidence supports every source.</small></label>
-   <label>Format version<select id="f-version">${opt(['2','1',''],base.format_version,'Any format version')}</select><small>Suggested: ${escape(hintVersion||'Check the settlement record')}. Keep the fix limited to the affected export version.</small></label>
+   <label>Prefix to ignore<input id="f-prefix" value="${escape(base.prefix||hintPrefix||'')}" placeholder="${escape(hintPrefix||'e.g. OCBC-')}" autocomplete="off"><small>Suggested: <code>${escape(hintPrefix||'Review case references')}</code>. Enter the exact leading characters, including the hyphen.</small></label>
+   <label>Settlement system (who sent the record)<select id="f-source">${opt(['SETTLEMENT_B','SETTLEMENT_A',''],base.source_system,'Any source system')}</select><small>Suggested: ${escape(hintSource||'Check the settlement record')}. Use “Any” only if evidence supports every source.</small></label>
+   <label>File format version<select id="f-version">${opt(['2','1',''],base.format_version,'Any format version')}</select><small>Suggested: ${escape(hintVersion||'Check the settlement record')}. Keep the fix limited to the affected export version.</small></label>
   </div>
   <label for="f-note">${editing||revising?'What changed and why':'Notes for the reviewer'}</label>
   <textarea id="f-note" placeholder="${editing||revising?'What did you change, and what evidence supports it?':'Example: Case references differ by one leading prefix; amounts, currency, account and date agree. Limit comparison to the affected source and format version.'}"></textarea><p class="field-help">Mention the supporting case or log and why this scope is appropriate. You can edit every field before registering the proposal.</p>
@@ -392,13 +437,13 @@ function readForm(){
  if(source)rule.source_system=source;if(version)rule.format_version=version;
  return {rule,note:document.querySelector('#f-note').value.trim()};
 }
-async function openSuggestedFix(c=null){
+async function openSuggestedFix(c=null,quiet=false){
  if(busy)return;
  busy=true;
  try{
   const report=c?(await api('/cases/'+encodeURIComponent(c.id)+'/investigation')).investigation:(await api('/root-cause')).root_cause;
   suggestedDraft=proposalDraft(report,cases,c?.id);
-  if(!suggestedDraft){toast('No supported saved recommendation is available. Run an investigation explicitly, or enter a manual proposal.');}
+  if(!suggestedDraft&&!quiet){toast('No supported saved recommendation is available. Run an investigation explicitly, or enter a manual proposal.');}
   returnCase=c;selected=null;view='rules';render();
  }catch(e){toast(e.message);}finally{busy=false;}
 }
@@ -421,10 +466,10 @@ function rules(){
   <p class="scope-line">${scopeText(entry.rule)}</p>
   ${entry.evidence?`<p class="footer">Note: ${escape(entry.evidence)}</p>`:''}
   ${live?`<div class="notice">${icon('info')}<p>Version ${live.version} stays in use until this version is approved.</p></div>`:''}
-  <div class="actions"><button id="test-rule" class="${entry.status==='PROPOSED'?'primary':''}">1. Run test simulation</button><button id="edit-rule" class="ghost">Edit proposal</button><button id="withdraw-rule" class="ghost danger">Withdraw</button></div>
+  <div class="actions"><button id="test-rule" class="${entry.status==='PROPOSED'?'primary':''}">1. Test this fix</button><button id="edit-rule" class="ghost">Edit proposal</button><button id="withdraw-rule" class="ghost danger">Withdraw</button></div>
   <p class="footer">Testing and approval do not resolve cases. After approval, go to the queue and apply the fix yourself.</p><div id="test-result" aria-live="polite">${report?renderTestReport(report,false):entry.status==='TESTED_FAIL'?'<div class="notice warn"><p>This version failed its tests. Edit the scope or withdraw it.</p></div>':''}</div>
   ${entry.status==='TESTED_PASS'?`<label for="rule-reason">Approval reason</label><textarea id="rule-reason" placeholder="Explain your approval after reviewing the tests"></textarea>
-  <div class="actions"><button class="primary" id="approve-rule">2. Approve tested fix</button></div><p class="footer">Approved by DEMO-APPROVER, a different person from the proposer.</p>`:''}`;
+  <div class="actions"><button class="primary" id="approve-rule">2. Approve tested fix</button></div><p class="footer">Approval is recorded under a second person (the approver), not the person who proposed the fix.</p>`:''}`;
  }else{
   const usable=true;
   body=`<div class="rule-head"><h2>Version ${entry.version}</h2>${statusChip(entry.status)}</div>
@@ -442,8 +487,8 @@ function rules(){
  <section class="panel"><ol class="fix-workflow" aria-label="Fix workflow"><li><strong>1. Test</strong><span>Preview matches. No cases change.</span></li><li><strong>2. Approve</strong><span>Give permission. Cases stay open.</span></li><li><strong>3. Apply in queue</strong><span>Check, match and save. Totals update.</span></li></ol>${body}
  <div class="notice"><p>Validation uses the operational database and clock. Approvals persist across restarts until revoked or the demo is reset.</p></div>
  <button id="return-case">${returnCase?'Return to your case':'Back to queue'}</button></section>
- ${versions.length?`<section class="panel"><h2>Version history</h2><div class="table-wrap"><table><thead><tr><th>Version</th><th>Scope</th><th>Status</th><th>Proposed by</th></tr></thead><tbody>${versions.slice().reverse().map(v=>`<tr><td class="mono">v${v.version}</td><td class="scope-cell">${scopeText(v.rule)}</td><td>${statusChip(v.status)}</td><td class="mono">${escape(v.proposed_by)}</td></tr>`).join('')}</tbody></table></div>
- ${history.length?`<details><summary>Decision log (${history.length})</summary><ol class="timeline">${history.map(e=>`<li><small>${escape(String(e.at).slice(11,16))} · ${escape(e.actor)} · v${e.version} ${escape(e.action)}</small>${escape(e.detail||'')}</li>`).join('')}</ol></details>`:''}</section>`:''}`;
+ ${versions.length?`<section class="panel"><h2>Version history</h2><div class="table-wrap"><table><thead><tr><th>Version</th><th>Scope</th><th>Status</th><th>Proposed by</th></tr></thead><tbody>${versions.slice().reverse().map(v=>`<tr><td class="mono">v${v.version}</td><td class="scope-cell">${scopeText(v.rule)}</td><td>${statusChip(v.status)}</td><td>${escape(actorText(v.proposed_by))}</td></tr>`).join('')}</tbody></table></div>
+ ${history.length?`<details><summary>Decision log (${history.length})</summary><ol class="timeline">${history.map(e=>`<li><small>${escape(String(e.at).slice(11,16))} · ${escape(actorText(e.actor))} · v${e.version} ${escape(e.action)}</small>${escape(e.detail||'')}</li>`).join('')}</ol></details>`:''}</section>`:''}`;
  const on=(id,fn)=>document.querySelector(id)?.addEventListener('click',fn);
  on('#challenge-story',async()=>{if(busy)return;busy=true;document.querySelector('#challenge-story').disabled=true;try{challengeStory=await api('/validation/rules/challenge-story');challengeError='';}catch(e){challengeError=e.message;}finally{busy=false;render();}});
  on('#load-suggestion',()=>openSuggestedFix(returnCase));
@@ -526,7 +571,7 @@ function metrics(){
  <section class="panel"><div class="panel-head"><h2>By exception type</h2><p>What happened to each kind of exception.</p></div>
  <div class="table-wrap"><table><thead><tr><th>Exception type</th><th class="num">Cases</th><th class="num">Resolved</th><th class="num">No person needed</th><th class="num">Waiting</th><th class="num">Still open</th><th class="num">Avg time to resolve</th><th class="num">Human actions</th></tr></thead><tbody>${types.map(row).join('')}</tbody></table></div>
  <p class="footer">Times use the demo clock, which only moves when you advance it, so cases matched at 09:00 show under 1 minute. Amount mismatches are never resolved automatically; they always go to a person.</p></section>
- <section class="panel"><h2>Refresh or start over</h2><p>Refresh reloads the latest saved results. Reset demo restores every case, the clock and rule approvals to 09:00.</p><div class="actions"><button id="reset">Refresh from backend</button><button id="reset-demo" class="ghost">${icon('reset')}Reset demo</button><button class="ghost" id="to-audit">View audit trail ${icon('arrow')}</button></div></section>`;
+ <section class="panel"><h2>Refresh or start over</h2><p>Refresh reloads the latest saved results. Reset demo restores every case, the clock and rule approvals to 09:00.</p><div class="actions"><button id="reset">Refresh from backend</button><button id="reset-demo" class="ghost">${icon('reset')}Reset demo</button><button class="ghost" id="to-audit">View audit trail</button></div></section>`;
  document.querySelector('#reset').onclick=()=>act(async()=>{},'Latest backend state loaded.');
  document.querySelector('#reset-demo').onclick=e=>resetDemo(e.currentTarget);
  document.querySelector('#to-audit').onclick=()=>{view='audit';render()};
@@ -556,10 +601,10 @@ function auditRows(){
   .sort((a,b)=>(toMin(b.time)??0)-(toMin(a.time)??0)||String(b.case).localeCompare(String(a.case))||b.order-a.order);
  const pages=Math.max(1,Math.ceil(list.length/AUDIT_PAGE));auditPage=Math.min(Math.max(auditPage,1),pages);
  const start=(auditPage-1)*AUDIT_PAGE,shown=list.slice(start,start+AUDIT_PAGE);
- document.querySelector('#a-rows').innerHTML=shown.map(e=>{const k=actorKind(e.actor);return `<tr><td class="mono">${escape(e.time)}</td><td>${e.case?`<button class="case-link" data-case="${e.case}">${e.case}</button>`:'<span class="sub-ref">Proposed fix</span>'}</td><td>${escape(evLabel(e.type))}</td><td><span class="who who-${k}">${KIND_LABEL[k]}</span><span class="sub-ref">${escape(e.actor)}</span></td><td class="details">${escape(e.text)}</td></tr>`}).join('')||'<tr><td colspan="5" class="empty">No actions match these filters.</td></tr>';
+ document.querySelector('#a-rows').innerHTML=shown.map(e=>{const k=actorKind(e.actor);return `<tr><td class="mono">${escape(e.time)}</td><td>${e.case?`<button class="case-link" data-case="${e.case}">${e.case}</button>`:'<span class="sub-ref">Proposed fix</span>'}</td><td>${escape(evLabel(e.type))}</td><td><span class="who who-${k}">${KIND_LABEL[k]}</span><span class="sub-ref">${escape(actorText(e.actor))}</span></td><td class="details">${escape(e.text)}</td></tr>`}).join('')||'<tr><td colspan="5" class="empty">No actions match these filters.</td></tr>';
  document.querySelector('#a-count').textContent=list.length?`Showing ${start+1}–${start+shown.length} of ${list.length} actions`:'0 actions';
  const pager=document.querySelector('#a-pager');
- pager.innerHTML=pages<2?'':`<button data-page="${auditPage-1}" ${auditPage===1?'disabled':''}>${icon('back')}Previous</button><span class="pages">${Array.from({length:pages},(_,i)=>`<button data-page="${i+1}" class="${i+1===auditPage?'current':''}" aria-label="Page ${i+1}">${i+1}</button>`).join('')}</span><button data-page="${auditPage+1}" ${auditPage===pages?'disabled':''}>Next${icon('arrow')}</button>`;
+ pager.innerHTML=pages<2?'':`<button data-page="${auditPage-1}" ${auditPage===1?'disabled':''}>Previous</button><span class="pages">${Array.from({length:pages},(_,i)=>`<button data-page="${i+1}" class="${i+1===auditPage?'current':''}" aria-label="Page ${i+1}">${i+1}</button>`).join('')}</span><button data-page="${auditPage+1}" ${auditPage===pages?'disabled':''}>Next</button>`;
  pager.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>{auditPage=Number(b.dataset.page);auditRows()});
  document.querySelectorAll('#a-rows [data-case]').forEach(b=>b.onclick=()=>{selected=cases.find(c=>c.id===b.dataset.case);render()});
 }
