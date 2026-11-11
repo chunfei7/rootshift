@@ -1,0 +1,10 @@
+# AI investigation service (python run.py starts it on port 8001)
+fastapi
+uvicorn
+python-dotenv
+openai
+# Agent orchestration: orchestrator + specialist agents on Qwen models
+qwen-agent
+# Needed by qwen-agent on Python 3.14 but not always installed with it
+soundfile
+tqdm

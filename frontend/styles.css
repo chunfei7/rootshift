@@ -494,3 +494,19 @@ details.inject-panel[open]>summary{margin-bottom:10px}
 th.num{font-size:12px;font-weight:600;color:var(--ink-3)}
 td{padding:11px 16px}.sub-ref{margin-top:1px}
 .case-link{min-height:0;line-height:1.35}
+
+/* Risk level: who decides. */
+.risk{display:inline-flex;align-items:center;margin-left:8px;font-size:12px;font-weight:600;border-radius:999px;padding:1px 8px;border:1px solid currentColor;white-space:nowrap}
+.risk-low{color:var(--c-matched)}
+.risk-medium{color:#8a5a12}
+.risk-high{color:var(--brand)}
+.risk-reason{margin:6px 0 0;font-size:14px;color:var(--ink-2)}
+/* Agent orchestration trace and the prepared decision. */
+.orch{margin-top:18px;padding-top:14px;border-top:1px solid var(--line)}
+.orch-steps{margin:8px 0;padding-left:20px;display:grid;gap:8px}
+.orch-steps .never{display:block;color:var(--brand);font-size:13px}
+.rules-check{display:inline-block;margin-left:6px;font-size:12px;color:var(--ink-3)}
+.rules-check.ok{color:var(--c-matched)}
+.decision-card{border:1px solid var(--line);border-left:4px solid var(--c-delayed);border-radius:10px;padding:14px 16px;margin:10px 0 14px;display:grid;gap:8px}
+.decision-card h3{margin:0}
+.decision-card .draft{white-space:pre-wrap;font-size:14px;color:var(--ink-2)}

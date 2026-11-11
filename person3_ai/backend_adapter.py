@@ -81,14 +81,13 @@ def investigate_backend_case(case, use_qwen=True):
     deterministic['execution_authorized'] = False
     # Critical: backend controls are evidence only, never AI authorization.
     deterministic['backend_controls_observed'] = adapted['_backend_controls']
-    if use_qwen:
-        try:
-            from .qwen_agent import explain_investigation
-        except ImportError:
-            from qwen_agent import explain_investigation
-        ai = explain_investigation(deterministic)
-    else:
-        ai = {'ai_enabled': False, 'ai_explanation': deterministic['explanation'], 'limitations': 'AI disabled for this request'}
+    # Orchestrator agent -> specialist agent (Qwen-Agent, Qwen models). Falls back to rules.
+    try:
+        from .orchestration import run_orchestration
+    except ImportError:
+        from orchestration import run_orchestration
+    orchestrated = run_orchestration(case, deterministic, use_qwen=use_qwen)
+    ai = orchestrated['ai_report']
     return {
         'case_id': adapted['case_id'],
         'root_cause': deterministic['root_cause'],
@@ -99,6 +98,7 @@ def investigate_backend_case(case, use_qwen=True):
         'requires_human_review': deterministic.get('requires_human_review', True),
         'execution_authorized': False,
         'ai_report': ai,
+        'orchestration': orchestrated['orchestration'],
         'backend_proposed_action': case.get('proposed_action'),
         'notice': 'Advisory only: backend validates eligibility and executes permitted actions independently.',
     }
