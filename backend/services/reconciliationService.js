@@ -1093,6 +1093,17 @@ export function resolveCase(
     "ROOTSHIFT";
 
 
+  /*
+    One "Apply fix" click resolves many cases. The shared batch ID
+    lets metrics count that click as a single human action.
+  */
+  const batchNote =
+    typeof payload.batch_id === "string" &&
+    /^[A-Za-z0-9-]{1,40}$/.test(payload.batch_id)
+      ? ` Batch ${payload.batch_id}.`
+      : "";
+
+
   const resolution =
     caseRecord.type ===
       "Delayed settlement"
@@ -1163,7 +1174,7 @@ export function resolveCase(
         caseId,
         actor,
         "AUTOMATIC_RESOLUTION",
-        `Linked ledger ${ledger.reference} to settlement ${settlement.reference} under ${decision.rule_id} v${decision.rule_version}. Original transaction amounts were preserved.`
+        `Linked ledger ${ledger.reference} to settlement ${settlement.reference} under ${decision.rule_id} v${decision.rule_version}. Original transaction amounts were preserved.${batchNote}`
       );
 
 
