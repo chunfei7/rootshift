@@ -14,12 +14,16 @@ node validation/server.mjs            # standalone API on http://127.0.0.1:3004/
 | --- | --- | --- |
 | Dataset validation | `datasetValidation.mjs` | 17/17 checks: counts, unique IDs, valid fields, future arrivals, answer-key coverage |
 | Counterexample engine | `counterexamples.mjs` | Broad rule `PREFIX-ANY` **rejected** on `wrong_version`; scoped `PREFIX-B-V2` passes 15/15 (9 dataset + 6 generated) |
-| Before/after replay | `replay.mjs` | 120 → 160 matches, 0 wrong matches, 0 regressions; 176 after arrivals |
+| Before/after replay | `replay.mjs` | 119 → 159 matches, 0 wrong matches, 0 regressions; 175 after arrivals |
 | Rule approval & versioning | `ruleRegistry.mjs` | PROPOSED → TESTED_PASS → APPROVED → (REVOKED); open proposals can be WITHDRAWN. Blocks untested rules, empty reasons and self-approval; new versions supersede old ones; the baseline can't be revoked |
 | Exception injection | `injection.mjs` | 6 types: prefix, amount, delay, ambiguous, prefix collision, wrong version. Inside the backend each one becomes a real case |
-| Metrics | `metrics.mjs` | Cases needing attention 80 → 40 at 09:00 (40 avoided); every rate shows numerator/denominator |
+| Metrics | `metrics.mjs` | Cases needing attention 81 → 41 at 09:00 (40 avoided); every rate shows numerator/denominator |
 
 `matching.mjs` holds the shared matching controls. Stored references are never modified. Only the comparison key changes.
+
+## Mixed-exception validation (Yun Fei)
+
+`validation/test/mixedException.test.mjs` verifies the new `L0120` scenario: one ledger transaction has a `SETTLEMENT_B` v2 prefix change **and** a 5,000-minor-unit amount gap. A prefix-only correction cannot create a match. The case must remain unresolved for human review.
 
 ## Demo moments
 

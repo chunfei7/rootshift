@@ -28,15 +28,20 @@ Run `python generate.py` from this folder to regenerate the same fixtures and ex
 
 | Scenario | Count | Expected handling |
 | --- | ---: | --- |
-| Exact match | 120 | Match under approved baseline |
+| Exact match | 119 | Match under approved baseline |
+| Mixed reference + amount | 1 | Two specialist investigations; human review; never link automatically |
 | Prefix mismatch | 40 | Investigate common cause; approve scoped rule before matching |
 | Delayed settlement | 20 | Pending initially; 16 arrive at 09:15, 4 escalate at 10:00 |
 | Amount mismatch | 15 | Escalate; settlement is 5,000 minor units greater than ledger |
 | Ambiguous match | 5 | Escalate; each has two equally eligible settlement records |
 
-The initial baseline produces 120 unique matches and 80 exceptions. With the scoped rule approved, the same initial snapshot yields 160 unique matches and 40 exceptions. After the 16 arrivals, 176 transactions can match; 24 remain unresolved (15 amount, 5 ambiguity, 4 overdue). These are dataset expectations, not measured AI accuracy or time savings. Measure your application's output against them.
+The initial baseline produces 119 unique matches and 81 exceptions. With the scoped rule approved, the same initial snapshot yields 159 unique matches and 41 exceptions. After the 16 arrivals, 175 transactions can match; 25 remain unresolved (15 amount, 5 ambiguity, 4 overdue, 1 mixed). These are dataset expectations, not measured AI accuracy or time savings. Measure your application's output against them.
 
 The prefix rule starts **unapproved**. To demonstrate immediate automatic prefix resolution instead, explicitly initialise a separate demo run with that rule approved. Never present an unapproved rule change as automatic low-risk matching.
+
+## New mixed-exception fixture
+
+`L0120` was one of the original exact-match transactions. It is now a single mixed case: `SETTLEMENT_B` v2 prepends `OCBC-` **and** the settlement amount differs by 5,000 minor units (50.00 in that row's currency). The same case may receive a Reference Agent and an Amount Agent investigation, but **neither partial explanation authorises reconciliation**. This is one case, not two separate ledger transactions. The backend and agent handoff implementations are owned by other team members.
 
 ## Record schema and matching semantics
 

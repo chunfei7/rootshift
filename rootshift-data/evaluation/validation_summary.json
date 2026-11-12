@@ -5,16 +5,17 @@
   "initial_settlement_records": 185,
   "delayed_arrivals": 16,
   "scenarios": {
-    "exact_match": 120,
+    "exact_match": 119,
+    "mixed_reference_amount": 1,
     "prefix_mismatch": 40,
     "delayed_settlement": 20,
     "amount_mismatch": 15,
     "ambiguous_match": 5
   },
-  "initial_exact_matches": 120,
-  "matches_after_approved_prefix_rule": 160,
-  "matches_after_all_arrivals": 176,
-  "final_unresolved": 24,
+  "initial_exact_matches": 119,
+  "matches_after_approved_prefix_rule": 159,
+  "matches_after_all_arrivals": 175,
+  "final_unresolved": 25,
   "challenge_cases": 9,
   "validation": "PASS"
 }
