@@ -15,6 +15,11 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
+try:
+    from .evidence_routing import inspect_case, specialist_finding, mixed_decision
+except ImportError:  # also supports running tests from the person3_ai directory
+    from evidence_routing import inspect_case, specialist_finding, mixed_decision
+
 load_dotenv(Path(__file__).with_name('.env'))
 # A specialist may call Qwen a few times while using tools; keep each run short.
 os.environ.setdefault('QWEN_AGENT_MAX_LLM_CALL_PER_RUN', '6')
@@ -152,12 +157,19 @@ def _make_tools(case: dict, budget: dict):
     from qwen_agent.tools.base import BaseTool
 
     def counted(name, result):
+        # A SINGLE budget is shared by both specialists. Nothing here mutates
+        # the case, and no extra evidence is returned after the limit is hit.
         budget['used'] += 1
         budget['calls'].append(name)
         if budget['used'] > LOOKUP_BUDGET:
             budget['exceeded'] = True
+            budget['trace'].append({'agent': budget.get('agent') or 'orchestrator',
+                                    'step': name, 'saw': 'Lookup budget exceeded; no data returned'})
             return json.dumps({'error': 'Lookup budget used up. Stop and hand the case to a person.'})
-        return json.dumps(result, default=str)
+        observed = json.dumps(result, default=str)
+        budget['trace'].append({'agent': budget.get('agent') or 'orchestrator',
+                                'step': name, 'saw': observed[:450]})
+        return observed
 
     ledger = _record(case.get('ledger'))
     settlements = [_record(s) for s in case.get('related_settlements') or []]
@@ -316,20 +328,75 @@ and decision_draft: {"recommended_decision": "ESCALATE" or "KEEP_OPEN", "reason"
 # Public entry point
 # ---------------------------------------------------------------------------
 
+def _handoff(to: str, message: str) -> dict:
+    """All calls start at the orchestrator; specialists never call each other."""
+    return {'from': 'orchestrator', 'to': to, 'message': message}
+
+
+def _return_handoff(key: str, message: str, next_key: str | None = None) -> dict:
+    return {'from': key, 'to': 'orchestrator', 'message': message,
+            'status': 'needs_other' if next_key else 'done',
+            **({'next_specialist': next_key} if next_key else {})}
+
+
+def _validate_agent_finding(result: dict) -> None:
+    """Fail closed on malformed LLM output; never trust its decision authority."""
+    required_text = ('ai_explanation', 'likely_root_cause', 'recommended_next_step')
+    if not isinstance(result, dict) or any(not isinstance(result.get(k), str) or
+                                           not result[k].strip() for k in required_text):
+        raise ValueError('Incomplete or malformed specialist response')
+    if any(not isinstance(result.get(k), list) or
+           any(not isinstance(item, str) for item in result[k])
+           for k in ('missing_information', 'risk_notes')):
+        raise ValueError('Specialist lists must contain strings')
+    if result.get('finish_status') not in ('done', 'stopped'):
+        raise ValueError('Invalid specialist finish status')
+    if result['finish_status'] == 'stopped':
+        raise ValueError('Specialist stopped without completing the investigation')
+    if result.get('execution_authorized') is True:
+        raise ValueError('Specialist attempted to authorise execution')
+    draft = result.get('decision_draft')
+    if draft is not None and (not isinstance(draft, dict) or
+                              draft.get('recommended_decision') not in DECISIONS):
+        raise ValueError('Specialist requested an unauthorised decision')
+
+
 def run_orchestration(case: dict, deterministic: dict, use_qwen: bool = True) -> dict:
-    """Return {'ai_report': ..., 'orchestration': ...}. Advisory only; never authorises execution."""
-    rule_key = ROUTE_BY_TYPE.get(case.get('type'), 'missing_or_duplicate')
-    budget = {'used': 0, 'calls': [], 'exceeded': False}
-    fallback_decision = rule_based_decision(case)
+    """Investigate one case with up to two specialists. ADVISORY; never executes.
+
+    Routing is derived from actual fields, not an LLM assertion or a case label.
+    A shared lookup budget prevents a two-agent investigation doubling tool spend.
+    """
+    evidence = inspect_case(case)
+    route = evidence['specialists'][:2]
+    rule_key = route[0]
+    budget = {'used': 0, 'calls': [], 'exceeded': False, 'trace': [], 'agent': None}
+    fallback_decision = mixed_decision(case, evidence) or rule_based_decision(case)
+    human_review = evidence['human_review_required']
+
     orchestration = {
         'mode': 'rule-based',
-        'orchestrator': {'choice': rule_key, 'reason': 'Routed by the fixed rules for this case type.',
-                         'rules_check': 'rules only'},
-        'specialist': {'key': rule_key, **{k: SPECIALISTS[rule_key][k] for k in ('name', 'job', 'never', 'finish')}},
-        'tools_available': SPECIALISTS[rule_key]['tools'],
+        'orchestrator': {
+            'choice': rule_key,
+            'reason': 'Specialists selected from the actual case evidence and fixed routing rules.',
+            'rules_check': 'rules only',
+        },
+        # Legacy field kept for the frontend and old Node integration.
+        'specialist': {'key': rule_key, **{k: SPECIALISTS[rule_key][k]
+                                           for k in ('name', 'job', 'never', 'finish')}},
+        'specialists': route,
+        'evidence_signals': evidence['signals'],
+        'evidence_warnings': evidence['warnings'],
+        'human_review_required': human_review,
+        'tools_available': list(dict.fromkeys(tool for key in route
+                                                for tool in SPECIALISTS[key]['tools'])),
         'tools_used': [],
+        'lookups_used': 0,
         'lookup_budget': LOOKUP_BUDGET,
-        'finish_status': 'stopped' if case.get('type') in ('Amount mismatch', 'Ambiguous match', 'Unmatched transaction') else 'done',
+        'handoffs': [],
+        'trace': [],
+        'findings': [],
+        'finish_status': 'stopped' if human_review else 'done',
         'decision_draft': fallback_decision,
         'execution_authorized': False,
     }
@@ -337,57 +404,122 @@ def run_orchestration(case: dict, deterministic: dict, use_qwen: bool = True) ->
         'ai_enabled': False,
         'ai_explanation': deterministic.get('explanation', ''),
         'recommended_next_step': deterministic.get('proposed_action', 'ESCALATE_ANALYST'),
-        'limitations': 'Qwen not used for this request.',
+        'limitations': 'Deterministic evidence review; Qwen was not used.',
     }
 
+    def deterministic_pass():
+        """Actual offline evidence checks—not fabricated LLM tool invocations."""
+        for i, key in enumerate(route):
+            observation = specialist_finding(key, evidence)
+            orchestration['handoffs'].append(_handoff(key, 'Inspect this case using recorded evidence.'))
+            orchestration['trace'].append({'agent': key, **observation})
+            orchestration['findings'].append({'specialist': key, 'status': 'rule-based',
+                                             'summary': observation['saw']})
+            next_key = route[i + 1] if i + 1 < len(route) else None
+            orchestration['handoffs'].append(_return_handoff(key, observation['saw'], next_key))
+
     llm_small, llm = _llm_cfg(200), _llm_cfg(900)
-    if not use_qwen or not llm:
-        if use_qwen:
-            report['limitations'] = 'Qwen API is not configured.'
-        return {'ai_report': report, 'orchestration': orchestration}
+    qwen_ready = use_qwen and llm is not None
+    if qwen_ready:
+        try:
+            import qwen_agent  # noqa: F401
+        except ImportError:
+            qwen_ready = False
+            report['limitations'] = 'Qwen-Agent is not installed; deterministic evidence checks used.'
+    elif use_qwen:
+        report['limitations'] = 'Qwen API is not configured; deterministic evidence checks used.'
 
-    try:
-        import qwen_agent  # noqa: F401  (Qwen-Agent must be installed)
-    except ImportError:
-        report['limitations'] = 'Qwen-Agent is not installed (pip install qwen-agent).'
-        return {'ai_report': report, 'orchestration': orchestration}
-
-    # 1. Orchestrator agent picks a specialist; fixed rules check the hand-off.
-    try:
-        pick = _orchestrate_with_qwen(case, llm_small)
-        choice = pick.get('specialist')
-        agreed = choice == rule_key
-        orchestration['orchestrator'] = {
-            'choice': choice,
-            'reason': str(pick.get('reason', ''))[:300],
-            'rules_check': 'agreed' if agreed else f'overridden: rules require {SPECIALISTS[rule_key]["name"]}',
-            'ai': True,
-        }
-    except Exception as error:  # Keep going on the rule route.
-        orchestration['orchestrator']['reason'] = f'Orchestrator unavailable ({type(error).__name__}); rules routed it.'
-
-    # 2. The specialist investigates with its read-only tools.
-    try:
-        result = _specialist_with_qwen(case, rule_key, llm, budget)
-        required = {'ai_explanation', 'likely_root_cause', 'recommended_next_step', 'missing_information', 'risk_notes'}
-        if not required.issubset(result):
-            raise ValueError('Incomplete specialist response')
-        report = {'ai_enabled': True, **{k: result[k] for k in required}}
-        draft = result.get('decision_draft')
-        if isinstance(draft, dict) and draft.get('recommended_decision') in DECISIONS and fallback_decision:
-            orchestration['decision_draft'] = {
-                'recommended_decision': draft['recommended_decision'],
-                'reason': str(draft.get('reason') or fallback_decision['reason'])[:400],
-                'draft_query': str(draft.get('draft_query') or fallback_decision['draft_query'])[:900],
+    if not qwen_ready:
+        deterministic_pass()
+    else:
+        try:
+            pick = _orchestrate_with_qwen(case, llm_small)
+            choice = pick.get('specialist')
+            agreed = choice == rule_key
+            orchestration['orchestrator'] = {
+                'choice': choice,
+                'reason': str(pick.get('reason', ''))[:300],
+                'rules_check': 'agreed' if agreed else f'overridden: evidence requires {rule_key}',
+                'ai': True,
             }
-        orchestration['finish_status'] = 'stopped' if budget['exceeded'] else str(result.get('finish_status') or 'done')
-        orchestration['mode'] = 'qwen-agent'
-    except Exception as error:
-        report['limitations'] = f'Specialist agent unavailable ({type(error).__name__}); rule-based result shown.'
+        except Exception as error:
+            orchestration['orchestrator']['reason'] = (
+                f'Orchestrator unavailable ({type(error).__name__}); evidence rules routed it.')
 
+        successful = []
+        for i, key in enumerate(route):
+            next_key = route[i + 1] if i + 1 < len(route) else None
+            orchestration['handoffs'].append(_handoff(key, 'Investigate using read-only evidence tools.'))
+            budget['agent'] = key
+            if budget['exceeded'] or budget['used'] >= LOOKUP_BUDGET:
+                orchestration['handoffs'].append({
+                    'from': key, 'to': 'orchestrator', 'status': 'not_mine',
+                    'message': 'Shared evidence lookup budget exhausted; no further investigation.',
+                })
+                orchestration['findings'].append({'specialist': key, 'status': 'failed',
+                                                 'summary': 'Lookup budget exhausted'})
+                break
+            try:
+                finding = _specialist_with_qwen(case, key, llm, budget)
+                _validate_agent_finding(finding)
+                if budget['exceeded']:
+                    raise ValueError('Shared lookup budget exceeded')
+                # The human decision is deterministic. Never accept the LLM's
+                # decision_draft or free-form action as an execution instruction.
+                successful.append(finding)
+                orchestration['findings'].append({
+                    'specialist': key, 'status': 'qwen-agent',
+                    'summary': finding['ai_explanation'][:600],
+                    'missing_information': finding['missing_information'],
+                    'risk_notes': finding['risk_notes'],
+                })
+                orchestration['handoffs'].append(_return_handoff(key, 'Evidence findings returned.', next_key))
+            except Exception as error:
+                reason = f'Specialist unavailable ({type(error).__name__}); investigation not complete.'
+                orchestration['findings'].append({'specialist': key, 'status': 'failed', 'summary': reason})
+                orchestration['handoffs'].append({
+                    'from': key, 'to': 'orchestrator', 'status': 'not_mine', 'message': reason,
+                })
+                report['limitations'] = reason + ' Deterministic findings shown instead.'
+                # The second specialist can still gather evidence when there is budget.
+                if budget['exceeded']:
+                    break
+
+        if len(successful) == len(route) and not budget['exceeded']:
+            report = {
+                'ai_enabled': True,
+                'ai_explanation': ' '.join(item['ai_explanation'] for item in successful),
+                'likely_root_cause': ' + '.join(item['likely_root_cause'] for item in successful),
+                # Backend classification remains the source of permitted next action.
+                'recommended_next_step': deterministic.get('proposed_action', 'ESCALATE_ANALYST'),
+                'risk_notes': [note for item in successful for note in item['risk_notes']],
+                'missing_information': [gap for item in successful for gap in item['missing_information']],
+            }
+            orchestration['mode'] = 'qwen-agent'
+        else:
+            report['ai_enabled'] = False
+            # Never claim Qwen was not called: one or both specialists may have
+            # consumed lookups before an error or budget stop.
+            existing = report.get('limitations', '')
+            report['limitations'] = ('AI investigation incomplete; deterministic result shown.'
+                                     + (' ' + existing if existing.startswith('Specialist unavailable') else ''))
+            orchestration['mode'] = 'partial-fallback'
+            # Show deterministic findings too so users see what is known without
+            # pretending that the AI specialists successfully completed.
+            for key in route:
+                observation = specialist_finding(key, evidence)
+                orchestration['trace'].append({'agent': key, **observation})
+                orchestration['findings'].append({'specialist': key, 'status': 'rule-based-fallback',
+                                                 'summary': observation['saw']})
+
+    # All eventual human handoffs occur through the orchestrator.
+    if human_review or orchestration['mode'] == 'partial-fallback':
+        orchestration['handoffs'].append(_handoff('person',
+            'Human review required; agent observations are advisory, not reconciliation authority.'))
     orchestration['tools_used'] = budget['calls'][:LOOKUP_BUDGET]
     orchestration['lookups_used'] = min(budget['used'], LOOKUP_BUDGET)
+    orchestration['trace'].extend(budget['trace'])
     if budget['exceeded']:
         orchestration['finish_status'] = 'stopped'
-        report.setdefault('risk_notes', []).append('Lookup budget used up; the case goes to a person.')
+        report.setdefault('risk_notes', []).append('Shared lookup budget exhausted; human review required.')
     return {'ai_report': report, 'orchestration': orchestration}

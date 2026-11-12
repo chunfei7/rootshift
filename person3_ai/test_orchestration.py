@@ -19,8 +19,14 @@ DETERMINISTIC = {'explanation': 'rule-based', 'proposed_action': 'ESCALATE_ANALY
 
 class RuleRouteTests(unittest.TestCase):
     def test_every_case_type_has_one_specialist(self):
+        # Construct a coherent example for each label. A new evidence-aware
+        # router correctly overrides a *contradictory* case label (e.g. a
+        # "Prefix mismatch" case whose only real discrepancy is the amount).
         for ctype, key in ROUTE_BY_TYPE.items():
-            out = run_orchestration(case(ctype), DETERMINISTIC, use_qwen=False)['orchestration']
+            count = 0 if ctype in ('Delayed settlement', 'Unmatched transaction') else (2 if ctype == 'Ambiguous match' else 1)
+            amount = 194782 if ctype == 'Prefix mismatch' else 199782
+            out = run_orchestration(case(ctype, settlement_minor=amount, settlements=count),
+                                    DETERMINISTIC, use_qwen=False)['orchestration']
             self.assertEqual(out['specialist']['key'], key)
             self.assertEqual(out['lookup_budget'], LOOKUP_BUDGET)
             self.assertFalse(out['execution_authorized'])
