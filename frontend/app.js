@@ -89,7 +89,25 @@ function aiPanel(c){
  ${risks.length?`<h3>Risk notes</h3><ul class="ai-list">${risks.map(x=>`<li>${escape(x)}</li>`).join('')}</ul>`:''}
  ${asList(d.evidence_used).length||missing.length||risks.length?'</details>':''}
  <div class="ai-meta"><span class="badge plain ai-note ${live?'live':''}">${live?'Explained by AI (Qwen)':'Standard explanation'}</span><span>Advisory only: ROOTSHIFT's checks decide what can be done.</span>${d.saved_at?`<span>Saved ${escape(d.saved_at)} SGT</span>`:''}<button class="ghost" id="ai-rerun">Re-run investigation</button></div>
- ${!live&&r.limitations?`<p class="footer">${escape(r.limitations)}</p>`:''}`;
+ ${!live&&r.limitations?`<p class="footer">${escape(r.limitations)}</p>`:''}${orchestrationPanel(d.orchestration)}`;
+}
+function orchestrationPanel(o){
+ if(!o)return '';
+ const sp=o.specialist||{},or=o.orchestrator||{},agreed=String(or.rules_check||'').startsWith('agreed');
+ return `<div class="orch"><h3>How the agents handled it</h3><ol class="orch-steps">
+  <li><strong>Orchestrator agent</strong> picked the <strong>${escape(AGENT_NAMES[or.choice]||or.choice||sp.name)}</strong>. ${escape(or.reason||'')} <span class="rules-check ${agreed?'ok':''}">Rules check: ${escape(or.rules_check||'rules only')}</span></li>
+  <li><strong>${escape(sp.name||'Specialist')}</strong>: ${escape(sp.job||'')} <span class="never">Never: ${escape(sp.never||'')}</span></li>
+  <li><strong>Read-only tools</strong>: ${(o.tools_used||[]).length?o.tools_used.map(t=>`<code>${escape(t)}</code>`).join(' '):'none used'} · ${o.lookups_used||0} of ${o.lookup_budget||10} lookups</li>
+  <li><strong>Finish</strong>: ${o.finish_status==='done'?'done':'stopped, handed to a person'}. ${escape(sp.finish||'')}</li></ol>
+ <p class="footer">${o.mode==='qwen-agent'?'Qwen-Agent · Qwen models via Alibaba Cloud. Agents only read and suggest.':'Rule-based route · Qwen not used. Agents only read and suggest.'}</p></div>`;
+}
+// The agent's prepared decision for a person: accept in one click, or edit it under Human review options.
+function decisionCard(c){
+ const d=investigations[c.id]?.data?.orchestration?.decision_draft;
+ if(!d||c.status==='Resolved'||c.status==='Escalated')return '';
+ return `<div class="decision-card"><h3>Prepared decision</h3><p>The agent recommends <strong>${escape(DECISION_LABEL[d.recommended_decision]||d.recommended_decision)}</strong>. ${escape(d.reason||'')}</p>
+ ${d.draft_query?`<details><summary>Draft query to the settlement team</summary><p class="draft">${escape(d.draft_query)}</p></details>`:''}
+ <div class="actions"><button class="primary" id="accept-draft">Accept: ${escape(DECISION_LABEL[d.recommended_decision]||d.recommended_decision)}</button><span class="footer">Or record a different decision below.</span></div></div>`;
 }
 let latestTestReport=null;
 let challengeStory=null,challengeError='';
@@ -123,7 +141,7 @@ function event(c,text){c.events.push({time:clock,text});audit.push({case:c.id,ti
 const STATUS_TEXT={New:'Needs action',Pending:'Waiting for data','Ready for review':'Ready to confirm',Escalated:'With a reviewer',Resolved:'Done'};
 const SYS_NAME={SETTLEMENT_A:'Settlement system A',SETTLEMENT_B:'Settlement system B'};
 const OPT_NAME={...SYS_NAME,'1':'Version 1 (old format)','2':'Version 2 (new format)'};
-const ACTOR_NAME={'DEMO-ANALYST':'Analyst','DEMO-APPROVER':'Approver','DEMO-REVIEWER':'Reviewer',SYSTEM:'System',ROOTSHIFT_RECHECK:'Automatic recheck','ROOTSHIFT-AGENT':'ROOTSHIFT AI',VALIDATION:'Test runner'};
+const ACTOR_NAME={'ROOTSHIFT-AUTO':'Automatic (known fix)','DEMO-ANALYST':'Analyst','DEMO-APPROVER':'Approver','DEMO-REVIEWER':'Reviewer',SYSTEM:'System',ROOTSHIFT_RECHECK:'Automatic recheck','ROOTSHIFT-AGENT':'ROOTSHIFT AI',VALIDATION:'Test runner'};
 const actorText=a=>ACTOR_NAME[a]||(/^ROOTSHIFT-AI/.test(a||'')?'AI (Qwen)':a);
 const advanceLabel=()=>clock==='09:00'?'Simulate 15 minutes passing':'Simulate time to 10:00';
 
@@ -165,6 +183,10 @@ function bindGuide(){
 }
 
 const badge=c=>`<span class="badge ${c.status.toLowerCase()}">${escape(STATUS_TEXT[c.status]||c.status)}</span>`;
+// Risk decides who acts: low = the system, medium = a manager signs off once, high = a person every time.
+const riskBadge=c=>{const r=c.raw?.risk;return r?`<span class="risk risk-${escape(r.level.toLowerCase())}" title="${escape(r.reason)}">${escape(r.level)} risk</span>`:''};
+const AGENT_NAMES={reference:'Reference agent',late_payment:'Late-payment agent',amount:'Amount agent',missing_or_duplicate:'Missing or duplicate agent'};
+const DECISION_LABEL={ESCALATE:'Send for review',KEEP_OPEN:'Keep open for investigation'};
 const counts=()=>({resolved:cases.filter(c=>c.status==='Resolved').length,pending:cases.filter(c=>c.status==='Pending').length,escalated:cases.filter(c=>c.status==='Escalated').length});
 const prefixCases=()=>cases.filter(c=>c.type==='Prefix mismatch');
 const prefixRef=r=>r.startsWith(PREFIX)?`<mark>${PREFIX}</mark>${escape(r.slice(PREFIX.length))}`:escape(r);
@@ -287,7 +309,7 @@ function rows(){
  const list=cases.filter(c=>(filter==='All statuses'||c.status===filter)&&(type==='All types'||c.type===type)&&(c.id+' '+c.l.reference).toLowerCase().includes(query.toLowerCase()));
  const pages=Math.max(1,Math.ceil(list.length/PAGE_SIZE));page=Math.min(Math.max(page,1),pages);
  const start=(page-1)*PAGE_SIZE,shown=list.slice(start,start+PAGE_SIZE);
- document.querySelector('#rows').innerHTML=shown.map(c=>`<tr><td><button class="case-link" data-case="${c.id}">${c.id}</button><span class="sub-ref">${escape(c.l.reference)}</span></td><td><span class="type"><span class="swatch k-${TYPES[c.type]}"></span>${c.type}</span></td><td class="num">${money(c.l)}</td><td>${badge(c)}</td><td><button class="next queue-action" data-next-case="${escape(c.id)}" aria-label="${escape(nextAction(c))} for ${escape(c.id)}">${nextAction(c)}${icon('chevron')}</button></td></tr>`).join('')||'<tr><td colspan="5" class="empty">No cases match these filters. Clear the search or choose another status.</td></tr>';
+ document.querySelector('#rows').innerHTML=shown.map(c=>`<tr><td><button class="case-link" data-case="${c.id}">${c.id}</button><span class="sub-ref">${escape(c.l.reference)}</span></td><td><span class="type"><span class="swatch k-${TYPES[c.type]}"></span>${c.type}</span>${riskBadge(c)}</td><td class="num">${money(c.l)}</td><td>${badge(c)}</td><td><button class="next queue-action" data-next-case="${escape(c.id)}" aria-label="${escape(nextAction(c))} for ${escape(c.id)}">${nextAction(c)}${icon('chevron')}</button></td></tr>`).join('')||'<tr><td colspan="5" class="empty">No cases match these filters. Clear the search or choose another status.</td></tr>';
  document.querySelector('#result-count').textContent=list.length?`Showing ${start+1}–${start+shown.length} of ${list.length}${list.length<cases.length?` (filtered from ${cases.length})`:''} exceptions`:`0 of ${cases.length} exceptions`;
  const pager=document.querySelector('#pager');
  pager.innerHTML=pages<2?'':`<button data-page="${page-1}" ${page===1?'disabled':''}>Previous</button><span class="pages">${Array.from({length:pages},(_,i)=>`<button data-page="${i+1}" class="${i+1===page?'current':''}" ${i+1===page?'aria-current="page"':''} aria-label="Page ${i+1}">${i+1}</button>`).join('')}</span><button data-page="${page+1}" ${page===pages?'disabled':''}>Next</button>`;
@@ -337,11 +359,11 @@ function detail(){
  const decision=resolved
   ?`<div class="notice ok">${icon('check')}<p><strong>Matched and verified.</strong> Saved resolution: <span class="mono">${escape(c.raw.resolution)}</span>.</p></div><p class="footer">Approved comparison: <span class="rule-id">${c.type==='Prefix mismatch'?RULE:'EXACT-V1'}</span>. Verification passed; the full record is in the action history.</p>`
   :`${hold}${c.status==='Escalated'?'<p class="decision-state">Sent for review. The discrepancy is still unresolved.</p>':''}<p class="decision-next">${next}</p>
-   ${needsFix?`<button class="primary block" id="go-rules">Review proposed fix</button>`:ready?`<button class="primary block" id="resolve">${icon('shield')}${c.type==='Delayed settlement'?'Confirm match':'Match these records'}</button>`:''}
+   ${decisionCard(c)}${needsFix?`<button class="primary block" id="go-rules">Review proposed fix</button>`:ready?`<button class="primary block" id="resolve">${icon('shield')}${c.type==='Delayed settlement'?'Confirm match':'Match these records'}</button>`:''}
    ${reviewForm}
    <h3>Matching checks</h3>${checksList}<p class="footer">Before linking, ROOTSHIFT also checks that neither record is already linked and that the settlement matches only this bank record.</p>`;
  app.innerHTML=`<button class="back ghost" id="back">${icon('back')}Back to queue</button>`
- +`<div class="heading"><div><h1>${c.id} · ${c.type}</h1><div class="heading-meta"><span class="mono">${escape(c.l.reference)}</span><span>${money(c.l)}</span>${badge(c)}</div></div></div>`
+ +`<div class="heading"><div><h1>${c.id} · ${c.type}</h1><div class="heading-meta"><span class="mono">${escape(c.l.reference)}</span><span>${money(c.l)}</span>${badge(c)}${riskBadge(c)}</div>${c.raw.risk?`<p class="risk-reason">${escape(c.raw.risk.reason)}</p>`:''}</div></div>`
  +`<div class="case-layout">
  <div class="case-main">
  <section class="panel ai-summary"><h2>What happened</h2>${aiPanel(c)}<p class="footer">${autoInvestigate?'Investigations load automatically for opened cases; saved results are reused.':'Qwen runs only when you ask. Turn on Auto run under More to investigate cases as you open them.'}</p></section>
@@ -361,6 +383,7 @@ function detail(){
  document.querySelector('#ai-rerun')?.addEventListener('click',()=>ensureInvestigation(c,true));
  document.querySelector('#resolve')?.addEventListener('click',()=>resolve(c));
  document.querySelector('#go-rules')?.addEventListener('click',()=>openSuggestedFix(c));
+ document.querySelector('#accept-draft')?.addEventListener('click',()=>{const d=investigations[c.id]?.data?.orchestration?.decision_draft;if(!d)return;act(()=>api('/cases/'+encodeURIComponent(c.id)+'/review',{decision:d.recommended_decision,reason:`Accepted the agent's prepared decision: ${d.reason}`,actor:'DEMO-ANALYST'}),'Decision recorded in one click.');});
  document.querySelectorAll('[data-decision]').forEach(b=>b.onclick=()=>{const reason=document.querySelector('#reason').value.trim();if(!reason)return toast('Add a reason before recording a decision.');act(()=>api('/cases/'+encodeURIComponent(c.id)+'/review',{decision:b.dataset.decision,reason,actor:'DEMO-ANALYST',override:document.querySelector('#override-ai')?.checked===true,expected_report:JSON.stringify(Object.fromEntries(Object.entries(investigations[c.id]?.data||{}).filter(([key])=>key!=='saved_at')))}),'Review saved by the backend.');});
 }
 
@@ -537,7 +560,7 @@ function rules(){
 const actorKind=a=>/^DEMO-/i.test(a||'')?'person':/^ROOTSHIFT-(AI|AGENT)/i.test(a||'')?'ai':'system';
 const KIND_LABEL={person:'Person',ai:'AI (advisory)',system:'Automatic'};
 const toMin=t=>{const m=/(\d{1,2}):(\d{2})/.exec(String(t||''));return m?+m[1]*60+ +m[2]:null};
-const EVENT_LABEL={CASE_CREATED:'Case created',AUTOMATIC_RESOLUTION:'Records linked',VERIFICATION_PASSED:'Verification passed',VERIFICATION_FAILED:'Verification failed',MATCH_READY:'Match ready for manual confirmation',RECHECK_STARTED:'Recheck run',HUMAN_REVIEW:'Reviewer decision',AI_INVESTIGATION:'AI investigation',ESCALATED:'Escalated',PROPOSED:'Fix proposed',TESTED_PASS:'Fix tests passed',TESTED_FAIL:'Fix tests failed',APPROVED:'Fix approved',REVOKED:'Approval revoked',WITHDRAWN:'Proposal withdrawn',SUPERSEDED:'Fix replaced',REJECTED:'Fix rejected',BASELINE_REGISTERED:'Baseline rule'};
+const EVENT_LABEL={CASE_CREATED:'Case created',AUTOMATIC_RESOLUTION:'Records linked',VERIFICATION_PASSED:'Verification passed',VERIFICATION_FAILED:'Verification failed',MATCH_READY:'Match ready for manual confirmation',RECHECK_STARTED:'Recheck run',HUMAN_REVIEW:'Reviewer decision',AI_INVESTIGATION:'AI investigation',KNOWN_FIX_APPLIED:'Known fix applied automatically',KNOWN_FIX_BLOCKED:'Known fix blocked',ESCALATED:'Escalated',PROPOSED:'Fix proposed',TESTED_PASS:'Fix tests passed',TESTED_FAIL:'Fix tests failed',APPROVED:'Fix approved',REVOKED:'Approval revoked',WITHDRAWN:'Proposal withdrawn',SUPERSEDED:'Fix replaced',REJECTED:'Fix rejected',BASELINE_REGISTERED:'Baseline rule'};
 const evLabel=t=>EVENT_LABEL[t]||String(t||'Event').replaceAll('_',' ').toLowerCase().replace(/^./,c=>c.toUpperCase());
 function allEvents(){
  const caseEvents=cases.flatMap(c=>c.events.map((e,i)=>({time:e.time,actor:e.actor,type:e.type,text:e.text,case:c.id,caseType:c.type,order:i})));

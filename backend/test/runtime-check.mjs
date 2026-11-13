@@ -23,7 +23,7 @@ assert.equal(getCaseById(next).controls.automatic_resolution_allowed,false);
 // A test result cannot authorise a new snapshot.
 v.propose(null,'PROPOSER');v.testRule(id);advanceSimulation('09:15');syncValidation();
 assert.throws(()=>v.approve(id,{approver:'REVIEWER',reason:'old result'}),/Data changed/);
-const replay=v.testRule(id);assert.equal(replay.replay.candidate.matched,176);
+const replay=v.testRule(id);assert.equal(replay.replay.candidate.matched,175);
 assert.equal(v.settlements.length,201);v.approve(id,{approver:'REVIEWER',reason:'Retested current snapshot'});
 // Self-healing: at 09:15 the recheck links, verifies and closes every delayed case whose settlement arrived.
 const arrivals=getCases().filter(c=>c.type==='Delayed settlement');

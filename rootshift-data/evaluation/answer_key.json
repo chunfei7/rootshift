@@ -1429,15 +1429,20 @@
   },
   {
     "ledger_id": "L0120",
-    "scenario": "exact_match",
+    "scenario": "mixed_reference_amount",
     "candidate_settlement_ids": [
       "S0120"
     ],
-    "initial_expected_action": "MATCH",
-    "after_rule_expected_action": "MATCH",
-    "after_replay_expected_action": "MATCH",
-    "expected_match_id": "S0120",
-    "root_cause_group": null
+    "initial_expected_action": "ESCALATE_MIXED",
+    "after_rule_expected_action": "ESCALATE_MIXED",
+    "after_replay_expected_action": "ESCALATE_MIXED",
+    "expected_match_id": null,
+    "root_cause_group": null,
+    "expected_specialists": [
+      "reference",
+      "amount"
+    ],
+    "expected_risk_level": "high"
   },
   {
     "ledger_id": "L0121",

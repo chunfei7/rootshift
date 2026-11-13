@@ -322,6 +322,70 @@ function validateRuleApproval(caseRecord) {
 
 /*
   =========================================================
+  KNOWN FIX ("FIXED THIS BEFORE?")
+  =========================================================
+*/
+
+function applyKnownFix(caseRecord) {
+  const rule = activeRule();
+
+  try {
+    resolveCase(caseRecord.id, { actor: "ROOTSHIFT-AUTO" });
+
+    addAuditEvent(
+      caseRecord.id,
+      "ROOTSHIFT-AUTO",
+      "KNOWN_FIX_APPLIED",
+      `Fixed this before: the approved ${rule.id} v${rule.version || 1} fix covers this pattern, so it was applied automatically with no person involved.`
+    );
+  } catch (error) {
+    addAuditEvent(
+      caseRecord.id,
+      "SYSTEM",
+      "KNOWN_FIX_BLOCKED",
+      `The approved fix was not applied automatically: ${error.message}`
+    );
+  }
+}
+
+
+/*
+  =========================================================
+  RISK LEVEL
+  =========================================================
+
+  Who decides depends on the risk:
+  low = the system, medium = a manager signs off once,
+  high = a person decides every time.
+*/
+
+export function riskOf(caseRecord) {
+  if (caseRecord.type === "Delayed settlement") {
+    return caseRecord.status === "Escalated"
+      ? { level: "High", reason: "Past the 10:00 deadline, so a person decides" }
+      : { level: "Low", reason: "Closes by itself when the settlement record arrives" };
+  }
+
+  if (caseRecord.type === "Prefix mismatch") {
+    return validateRuleApproval(caseRecord)
+      ? { level: "Low", reason: "Fixed this before: an approved fix covers this pattern" }
+      : { level: "Medium", reason: "New pattern: a manager signs off the fix once" };
+  }
+
+  return {
+    level: "High",
+    reason:
+      caseRecord.type === "Amount mismatch"
+        ? "Money differs, so a person decides"
+        : caseRecord.type === "Ambiguous match"
+          ? "More than one record could match, so a person decides"
+          : "No approved rule covers it, so a person decides"
+  };
+}
+
+
+/*
+  =========================================================
   MAIN RECONCILIATION ENGINE
   =========================================================
 */
@@ -543,13 +607,24 @@ export function runReconciliation() {
     if (
       prefixCandidates.length === 1
     ) {
-      createCase(
-        ledger,
-        "Prefix mismatch",
-        "New",
-        "NORMALISE_APPROVED_PREFIX",
-        "Review proposed fix"
-      );
+      const created =
+        createCase(
+          ledger,
+          "Prefix mismatch",
+          "New",
+          "NORMALISE_APPROVED_PREFIX",
+          "Review proposed fix"
+        );
+
+      /*
+        "Fixed this before?" A person already approved a
+        fix for this pattern, so a new case with the same
+        pattern is resolved with no person involved. The
+        usual controls in resolveCase still run.
+      */
+      if (validateRuleApproval(created)) {
+        applyKnownFix(created);
+      }
 
       continue;
     }
@@ -683,7 +758,10 @@ export function getCases() {
         row.next_action,
 
       resolution:
-        row.resolution
+        row.resolution,
+
+      risk:
+        riskOf(row)
     })
   );
 }
@@ -871,6 +949,9 @@ export function getCaseById(
 
     resolution:
       caseRecord.resolution,
+
+    risk:
+      riskOf(caseRecord),
 
     reviewer: {
       decision:
