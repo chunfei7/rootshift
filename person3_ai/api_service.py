@@ -4,7 +4,7 @@ Start from the repository root. Synthetic records only.
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 from typing import Any
-from .backend_adapter import investigate_backend_case
+from .backend_adapter import BatchProgress, investigate_backend_case, investigate_batch
 from .group_investigation import investigate_groups
 
 app = FastAPI(title='ROOTSHIFT Person 3 Investigation API')
@@ -34,3 +34,66 @@ class GroupInvestigationRequest(BaseModel):
 def investigate_group(payload: GroupInvestigationRequest, use_qwen: bool = True):
     """Shared root cause across many cases (workflow step 5). Advisory only."""
     return investigate_groups(payload.cases, payload.system_logs, use_qwen=use_qwen)
+
+class BatchRequest(BaseModel):
+    cases: list[dict[str, Any]] = Field(default_factory=list)
+
+@app.post('/orchestrate-batch')
+def orchestrate_batch(payload: BatchRequest, use_qwen: bool = False):
+    """The orchestrator's morning run over every mismatch. Advisory only."""
+    return investigate_batch(payload.cases, use_qwen=use_qwen)
+
+
+# Background morning runs, so the desk can show the agents working. One job at a time.
+import threading
+import uuid
+
+JOBS: dict[str, dict] = {}
+
+
+@app.post('/orchestrate-batch/start')
+def orchestrate_batch_start(payload: BatchRequest, use_qwen: bool = True, full: bool = False):
+    job_id = uuid.uuid4().hex[:12]
+    progress = BatchProgress(len(payload.cases))
+    job = {'status': 'running', 'progress': progress, 'result': None, 'error': None}
+    JOBS.clear()
+    JOBS[job_id] = job
+
+    def run():
+        try:
+            # Small runs (the late-payment recheck) go all at once; a full investigation 16 at a time; otherwise 8.
+            workers = len(payload.cases) if 0 < len(payload.cases) <= 20 else (16 if full else 8)
+            job['result'] = investigate_batch(payload.cases, use_qwen=use_qwen, progress=progress, full=full,
+                                              workers=workers)
+            job['status'] = 'done'
+        except Exception as error:
+            job['error'], job['status'] = f'{type(error).__name__}: {error}', 'failed'
+
+    threading.Thread(target=run, daemon=True).start()
+    return {'job_id': job_id, 'status': 'running', 'total': len(payload.cases)}
+
+
+@app.get('/orchestrate-batch/jobs/{job_id}')
+def orchestrate_batch_job(job_id: str):
+    job = JOBS.get(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail='No such morning run')
+    out = {'status': job['status'], 'error': job['error'], **job['progress'].snapshot()}
+    if job['status'] == 'done':
+        out['result'] = job['result']
+    return out
+
+
+class FixRequest(BaseModel):
+    examples: list[dict[str, Any]] = Field(default_factory=list)
+    attempts: list[dict[str, Any]] = Field(default_factory=list)
+
+
+@app.post('/suggest-fix')
+def suggest_fix_route(payload: FixRequest, use_qwen: bool = True):
+    """The Reference agent suggests one narrow fix, or narrows it after failed tests. Advisory only."""
+    from .fix_agent import suggest_fix
+    try:
+        return suggest_fix(payload.examples, payload.attempts, use_qwen=use_qwen)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
