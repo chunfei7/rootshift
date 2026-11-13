@@ -1,6 +1,8 @@
 """Two-way hand-offs, the orchestrator's review of each report, and the fix agent. Qwen is replaced by stand-ins.
 Run from the repository root: python -m unittest person3_ai.test_handoffs
 """
+import sys
+import types
 import unittest
 from unittest import mock
 
@@ -32,7 +34,9 @@ def run(case, pick, reports):
         if isinstance(report, Exception):
             raise report
         return report
-    with mock.patch.object(o, '_llm_cfg', return_value={'model': 'stand-in'}), \
+    # The test replaces the provider calls, but the readiness check still imports the package.
+    with mock.patch.dict(sys.modules, {'qwen_agent': types.ModuleType('qwen_agent')}), \
+         mock.patch.object(o, '_llm_cfg', return_value={'model': 'stand-in'}), \
          mock.patch.object(o, '_orchestrate_with_qwen', return_value={'specialist': pick, 'reason': 'Picked it.'}), \
          mock.patch.object(o, '_specialist_with_qwen', side_effect=specialist):
         return o.run_orchestration(case, DETERMINISTIC, use_qwen=True)['orchestration']

@@ -229,19 +229,42 @@ export async function beginOrchestratorRun({ useQwen = true, full = false, reche
 }
 
 export async function getOrchestratorProgress() {
-  if (!currentJob) {
-    return { status: "idle" };
+  const active = currentJob;
+  if (!active) return { status: "idle" };
+  // Do not poll the AI service again after a terminal result.
+  if (active.terminal) return active.terminal;
+
+  try {
+    const job = await callAi(`/orchestrate-batch/jobs/${active.id}`);
+    // A reset or retry may have replaced this run while the request was in flight.
+    if (currentJob !== active) return { status: "idle" };
+    if (active.terminal) return active.terminal;
+
+    if (job.status === "failed") {
+      throw new Error(job.error || "The morning run failed.");
+    }
+    if (job.status !== "running" && job.status !== "done") {
+      throw new Error("The AI service returned an invalid morning run status.");
+    }
+
+    const { result, ...progress } = job;
+    const response = { ...progress, recheck: active.recheck };
+    if (job.status === "done") {
+      saveRun(result, { recheck: active.recheck });
+      active.saved = true;
+      active.terminal = response;
+    }
+    return response;
+  } catch (error) {
+    if (currentJob !== active) return { status: "idle" };
+    if (active.terminal) return active.terminal;
+
+    // Release the active slot so an outage or a lost job cannot block a retry.
+    // Leave the last successful run in SQLite for the desk to keep showing.
+    active.failed = true;
+    active.terminal = { status: "failed", error: error.message, recheck: active.recheck };
+    return active.terminal;
   }
-  const job = await callAi(`/orchestrate-batch/jobs/${currentJob.id}`);
-  if (job.status === "failed") {
-    currentJob.failed = true;
-  }
-  if (job.status === "done" && !currentJob.saved) {
-    currentJob.saved = true;
-    saveRun(job.result, { recheck: currentJob.recheck });
-  }
-  const { result, ...progress } = job;
-  return { ...progress, recheck: currentJob.recheck };
 }
 
 export function forgetOrchestratorJob() {
