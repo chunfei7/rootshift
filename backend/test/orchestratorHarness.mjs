@@ -45,7 +45,7 @@ export async function requestJson(url, { method = 'GET', body } = {}) {
  * Start the ACTUAL Node.js backend with a throwaway database.
  * Unlike an ordinary demo run, this will not reset or overwrite backend/rootshift.db.
  */
-export async function startIsolatedBackend({ aiServiceUrl } = {}) {
+export async function startIsolatedBackend({ aiServiceUrl, env = {} } = {}) {
   const tempDir = mkdtempSync(join(tmpdir(), 'rootshift-orchestrator-e2e-'));
   const port = await findFreePort();
   const base = `http://127.0.0.1:${port}`;
@@ -54,6 +54,7 @@ export async function startIsolatedBackend({ aiServiceUrl } = {}) {
     cwd: root,
     env: {
       ...process.env,
+      ...env,
       PORT: String(port),
       ROOTSHIFT_DB_PATH: join(tempDir, 'demo-test.db'),
       ...(aiServiceUrl ? { AI_SERVICE_URL: aiServiceUrl } : {}),

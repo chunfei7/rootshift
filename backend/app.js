@@ -40,7 +40,8 @@ import {
 
 import {
   getSavedRootCause,
-  investigateRootCause
+  investigateRootCause,
+  forgetCaseInvestigationJobs
 } from "./services/aiInvestigationService.js";
 
 import {
@@ -288,6 +289,7 @@ function demoResetHandler(
 ) {
   try {
     seedDemoData();
+    forgetCaseInvestigationJobs();
     resetRuntime();
     clearOrchestratorRun();
     forgetOrchestratorJob();

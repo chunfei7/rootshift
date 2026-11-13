@@ -2,6 +2,7 @@ import {mountEvaluation} from './ai-evaluation.mjs';
 import {proposalDraft} from './proposal-draft.mjs';
 import {renderTestReport,renderCaseDistribution} from './report-view.mjs';
 import {createApi,loadWorkspace} from './api.mjs';
+import {readCaseInvestigation} from './case-investigation.mjs';
 import {fields,normalise,candidates,classify,canLink} from './engine.mjs';
 const app=document.querySelector('#app');
 const escape=s=>String(s??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -17,7 +18,7 @@ async function refreshData(){
  const state=await loadWorkspace(api);
  cases=state.cases;backendMetrics=state.metrics;clock=state.metrics.simulation_time;arrived=clock!=='09:00';
  const newState=JSON.stringify(cases.map(c=>[c.id,c.status,c.raw.related_settlements,c.raw.controls,c.raw.reviewer]));
- if(oldState!==newState||oldClock!==clock){for(const k in investigations)delete investigations[k];}
+ if(oldState!==newState||oldClock!==clock){for(const k in investigations)if(!investigations[k].active)delete investigations[k];}
  ledger=cases.map(c=>c.l);settlements=[...new Map(cases.flatMap(c=>c.settlements).map(s=>[s.settlement_id,s])).values()];
  logs=cases.flatMap(c=>(c.raw.evidence?.processing_logs||[]).map(l=>({...l,event_id:l.id,timestamp:l.event_time,reference:c.l.reference})));
  audit.splice(0,audit.length,...cases.flatMap(c=>c.events));
@@ -44,23 +45,41 @@ let autoInvestigate=false; // Opt-in for this page session; off on reload.
 const ACTION_LABEL={PROPOSE_REFERENCE_LINK:'Link the matching records, after the backend checks pass',RECHECK_LATER:'Wait and recheck when the settlement arrives',ESCALATE_ANALYST:'Send to an analyst for review',NO_ACTION:'No action needed',REQUEST_EVIDENCE:'Request the missing evidence'};
 const asList=v=>v==null||v===''?[]:Array.isArray(v)?v.map(x=>typeof x==='string'?x:JSON.stringify(x)):[typeof v==='string'?v:JSON.stringify(v)];
 async function ensureInvestigation(c,force=false){
- const id=c.id;if(investigations[id]?.state==='loading'||(!force&&investigations[id]))return;
- const requestState={state:'loading'};investigations[id]=requestState;paint(id);
+ const id=c.id,previous=investigations[id];
+ if(previous?.active||(!force&&previous))return;
+ const requestState={state:force?'loading':'checking',active:true,data:previous?.data};
+ const current=()=>investigations[id]===requestState;
+ investigations[id]=requestState;
+ if(force)paint(id);
  try{
-  let data=force?null:(await api('/cases/'+encodeURIComponent(id)+'/investigation')).investigation;
-  if(!data)data=(await api('/cases/'+encodeURIComponent(id)+'/investigate',{})).investigation;
-  if(investigations[id]!==requestState)return;investigations[id]={state:'done',data};
-  try{await refreshData();}catch(_){}
- }catch(e){if(investigations[id]===requestState)investigations[id]={state:'error',error:e.message};}
+  const result=await readCaseInvestigation(api,id,{force,auto:autoInvestigate,isCurrent:current,onStatus:({job,investigation})=>{
+   requestState.data=investigation;
+   if(job?.status==='running'&&requestState.state!=='loading'){
+    requestState.state='loading';
+    paint(id);
+   }
+  }});
+  if(!current()||!result)return;
+  if(result.job?.status==='done'){
+   // Update the audit trail even if the user navigated away during the job.
+   try{await refreshData();}catch(_){}
+   if(!current())return;
+  }
+  investigations[id]=result.job?.status==='failed'
+   ?{state:'error',error:result.job.error,data:result.investigation}
+   :result.investigation?{state:'done',data:result.investigation}:{state:'idle'};
+  if(result.job?.status==='done'&&!busy&&view==='audit'&&!selected)render();
+ }catch(e){if(current())investigations[id]={state:'error',error:e.message,data:requestState.data};}
  paint(id);
 }
 // Re-render only if the person is still looking at that case.
 function paint(id){if(!busy&&(selected?.id===id||(!selected&&view==='desk')))render();}
 function aiPanel(c){
  const inv=investigations[c.id]||{state:'idle'};
- if(inv.state==='idle')return `<p>${escape(explanation(c))}</p><p class="footer">Rule-based summary. Qwen has not been asked about this case yet.</p><button id="ai-rerun">Ask Qwen to investigate</button>${orchestrationPanel(runCase(c.id))}`;
- if(inv.state==='loading')return `<div class="ai-box loading"><span class="spinner" aria-hidden="true"></span><p>ROOTSHIFT AI is investigating this case. This can take up to 90 seconds.</p></div><p class="footer">Rule-based summary while you wait: ${escape(explanation(c))}</p>`;
- if(inv.state==='error')return `<p>${explanation(c)}</p><div class="notice warn">${icon('alert')}<p><strong>AI investigation unavailable.</strong> ${escape(inv.error)}</p></div><span class="badge plain ai-note">Rule-based explanation</span> <button class="ghost" id="ai-rerun">Retry AI investigation</button>`;
+ if(inv.state==='idle'||inv.state==='checking')return `<p>${escape(explanation(c))}</p><p class="footer">Qwen is optional. Run an investigation for an advisory explanation.</p><button id="ai-rerun" ${inv.state==='checking'?'disabled':''}>Ask Qwen to investigate</button>${orchestrationPanel(runCase(c.id))}`;
+ const previous=inv.data?`<p class="footer">Previous saved explanation: ${escape(inv.data.ai_report?.ai_enabled?inv.data.ai_report.ai_explanation:inv.data.explanation)}</p>`:'';
+ if(inv.state==='loading')return `<div class="ai-box loading" role="status"><span class="spinner" aria-hidden="true"></span><p>ROOTSHIFT AI is investigating in the background. You can leave this case and come back.</p></div><p class="footer">Rule-based summary while you wait: ${escape(explanation(c))}</p>${previous}`;
+ if(inv.state==='error')return `<p>${escape(explanation(c))}</p><div class="notice warn">${icon('alert')}<p><strong>AI investigation unavailable.</strong> ${escape(inv.error||'Please try again.')}</p></div>${previous}<span class="badge plain ai-note">Rule-based explanation</span> <button class="ghost" id="ai-rerun">Retry AI investigation</button>`;
  const d=inv.data,r=d.ai_report||{},live=r.ai_enabled===true;
  const text=live?r.ai_explanation:(d.explanation||explanation(c));
  const missing=[...new Set([...asList(live?r.missing_information:null),...asList(d.missing_information)])];
@@ -122,7 +141,7 @@ const STATUS_TEXT={New:'Needs action',Pending:'Waiting for data','Ready for revi
 const SYS_NAME={SETTLEMENT_A:'Settlement system A',SETTLEMENT_B:'Settlement system B'};
 const OPT_NAME={...SYS_NAME,'1':'Version 1 (old format)','2':'Version 2 (new format)'};
 const ACTOR_NAME={'ROOTSHIFT-AUTO':'Automatic (known fix)','DEMO-ANALYST':'Analyst','DEMO-APPROVER':'Approver','DEMO-REVIEWER':'Reviewer',SYSTEM:'System',ROOTSHIFT_RECHECK:'Automatic recheck','ROOTSHIFT-AGENT':'ROOTSHIFT AI',VALIDATION:'Test runner'};
-const actorText=a=>ACTOR_NAME[a]||(/^ROOTSHIFT-AI/.test(a||'')?'AI (Qwen)':a);
+const actorText=a=>ACTOR_NAME[a]||({'ROOTSHIFT-AI (Qwen)':'AI (Qwen)','ROOTSHIFT-AI (rules)':'Rule-based investigation'}[a]??a);
 const advanceLabel=()=>clock==='09:00'?'Advance clock to 09:15':'Advance clock to 10:00';
 
 // ---------- Orchestrator desk: Mei Ling's morning run ----------
@@ -234,8 +253,8 @@ function deskRow(r){
   !decided&&readyToResolve(c)&&c.type!=='Prefix mismatch'?`<button class="primary" data-confirm="${escape(c.id)}">Confirm match</button>`:'',
   `<button data-why="${escape(c.id)}" aria-expanded="${open}">${open?'Hide reasoning':'Show reasoning'}</button>`,
   `<button class="ghost" data-open="${escape(c.id)}">Open case${icon('chevron')}</button>`].join('');
- const qwen=inv?.state==='loading'?`<p class="footer"><span class="spinner sm" aria-hidden="true"></span>Qwen is investigating this case. This can take up to 90 seconds.</p>`
-  :inv?.state==='error'?`<p class="footer">Qwen unavailable: ${escape(inv.error)}</p>`
+ const qwen=inv?.state==='loading'?`<p class="footer"><span class="spinner sm" aria-hidden="true"></span>Qwen is investigating this case in the background.</p>`
+  :inv?.state==='error'?`<p class="footer">Qwen unavailable: ${escape(inv.error)}</p><button class="ghost" data-ask-qwen="${escape(c.id)}">Retry AI investigation</button>`
   :inv?.state==='done'?'':`<button class="ghost" data-ask-qwen="${escape(c.id)}">Ask Qwen to investigate this case</button>`;
  return `<article class="desk-case"><div class="dc-head"><div class="dc-id"><button class="case-link" data-open="${escape(c.id)}">${escape(c.id)}</button><span class="type"><span class="swatch k-${TYPES[c.type]}"></span>${escape(c.type)}</span>${riskBadge(c)}<span class="mono">${money(c.l)}</span></div><div class="dc-actions">${actions}</div></div>
   <div class="dc-route">${route}</div>${(inv?.state==='done'&&inv.data.ai_report?.ai_enabled?inv.data.ai_report.ai_explanation:r.ai_explanation)?`<p class="dc-ai"><b>What the agents found (Qwen):</b> ${escape(inv?.state==='done'&&inv.data.ai_report?.ai_enabled?inv.data.ai_report.ai_explanation:r.ai_explanation)}</p>`:''}${rec}
@@ -373,7 +392,7 @@ function render(){
  // Open each new screen at the top; re-renders of the same screen keep their place.
  const screen=selected?'case:'+selected.id:view;if(screen!==render.screen){render.screen=screen;window.scrollTo(0,0)}
  if(!backendMetrics.total_ledger_transactions){selected=null;return emptyState();}
- if(selected){detail();if(autoInvestigate)ensureInvestigation(selected);return;}if(view==='rules')return rules();if(view==='metrics')return metrics();if(view==='audit')return auditView();if(view==='evaluation')return mountEvaluation(app,{cases,api});if(view==='demo')return demoView();if(view==='queue')return queue();deskView();
+ if(selected){const c=selected;if(!investigations[c.id])void ensureInvestigation(c);detail();return;}if(view==='rules')return rules();if(view==='metrics')return metrics();if(view==='audit')return auditView();if(view==='evaluation')return mountEvaluation(app,{cases,api});if(view==='demo')return demoView();if(view==='queue')return queue();deskView();
 }
 
 function nextAction(c){return c.status==='Resolved'?'View receipt':c.status==='Escalated'?'With a reviewer':c.type==='Delayed settlement'?(readyToResolve(c)?'Confirm match':related(c).length?'Review evidence':'Wait for settlement'):c.type==='Prefix mismatch'?(approved?'Match records':'Approve the fix first'):'Review evidence'}
@@ -449,6 +468,11 @@ function relatedCaseEvidence(current){
 
 function detail(){
  const c=selected,rs=related(c),s=rs[0],found=candidates(c.l,settlements,approved);
+ const sameCase=app.querySelector('[data-review-case]')?.dataset.reviewCase===c.id;
+ const reviewReason=sameCase?app.querySelector('#reason')?.value??'':'';
+ const reviewOverride=sameCase&&app.querySelector('#override-ai')?.checked;
+ const focusedField=sameCase&&['reason','override-ai'].includes(document.activeElement?.id)?document.activeElement.id:null;
+ const selection=focusedField==='reason'?[document.activeElement.selectionStart,document.activeElement.selectionEnd]:null;
  const resolved=c.status==='Resolved',ready=readyToResolve(c);
  const needsFix=c.type==='Prefix mismatch'&&!approved;
  const waiting=c.type==='Delayed settlement'&&!rs.length&&c.status==='Pending';
@@ -456,7 +480,7 @@ function detail(){
  const next=resolved?'No further action is needed.':needsFix?'Review the proposed fix first. Once approved, return here to check and match this transaction.':ready?'Matching checks passed. This case is still open. Review the evidence, then confirm the match to link the records and close it.':waiting?'Wait for the settlement record. Use the demo time controls in the queue to simulate its arrival.':'Send this case for human review. It cannot be matched automatically.';
  const hold=c.raw.reviewer?.decision==='OVERRIDE_KEEP_OPEN'?'<div class="notice warn"><p><strong>Reviewer hold active.</strong> Automatic delayed-settlement matching is paused. Record a normal review decision to release the hold, or match it manually when eligible.</p></div>':'';
  const checksList=`<ul class="checks">${checks.map(([label,ok])=>`<li class="${ok?'pass':'fail'}">${icon(ok?'check':'circle')}<span>${label}</span></li>`).join('')}</ul>`;
- const reviewForm=`<details class="review-form" ${!ready&&!needsFix&&!waiting?'open':''}><summary>Record a review decision</summary><p>The case stays open for follow-up. Transaction amounts are never changed.</p>${investigations[c.id]?.data?.ai_report?.recommended_next_step?`<label class="inline-check"><input type="checkbox" id="override-ai"> Override the saved AI recommendation</label><p class="footer">Original recommendation: ${escape(ACTION_LABEL[investigations[c.id].data.ai_report.recommended_next_step]||investigations[c.id].data.ai_report.recommended_next_step)}. Keeping an override open pauses automatic delayed-settlement matching until you record a normal review decision or match it manually.</p>`:''}<label for="reason">Reason</label><textarea id="reason" placeholder="What did you find, and what should happen next?"></textarea><div class="actions"><button data-decision="ESCALATE" class="${!ready&&!needsFix?'primary':''}">Send for review</button><button data-decision="KEEP_OPEN" class="ghost">Keep open</button></div></details>`;
+ const reviewForm=`<details class="review-form" data-review-case="${escape(c.id)}" ${!ready&&!needsFix&&!waiting?'open':''}><summary>Record a review decision</summary><p>The case stays open for follow-up. Transaction amounts are never changed.</p>${investigations[c.id]?.data?.ai_report?.recommended_next_step?`<label class="inline-check"><input type="checkbox" id="override-ai" ${reviewOverride?'checked':''}> Override the saved AI recommendation</label><p class="footer">Original recommendation: ${escape(ACTION_LABEL[investigations[c.id].data.ai_report.recommended_next_step]||investigations[c.id].data.ai_report.recommended_next_step)}. Keeping an override open pauses automatic delayed-settlement matching until you record a normal review decision or match it manually.</p>`:''}<label for="reason">Reason</label><textarea id="reason" placeholder="What did you find, and what should happen next?">${escape(reviewReason)}</textarea><div class="actions"><button data-decision="ESCALATE" class="${!ready&&!needsFix?'primary':''}">Send for review</button><button data-decision="KEEP_OPEN" class="ghost">Keep open</button></div></details>`;
  const decision=resolved
   ?`<div class="notice ok">${icon('check')}<p><strong>Matched and verified.</strong> Saved resolution: <span class="mono">${escape(c.raw.resolution)}</span>.</p></div><p class="footer">Approved comparison: <span class="rule-id">${c.type==='Prefix mismatch'?RULE:'EXACT-V1'}</span>. Verification passed; the full record is in the action history.</p>`
   :`${hold}${c.status==='Escalated'?'<p class="decision-state">Sent for review. The discrepancy is still unresolved.</p>':''}<p class="decision-next">${next}</p>
@@ -479,6 +503,11 @@ function detail(){
  <section class="panel decision"><h2>${resolved?'Result':'Your decision'}</h2>${decision}</section>
  </aside>
  </div>`;
+ if(focusedField){
+  const field=document.getElementById(focusedField);
+  field?.focus({preventScroll:true});
+  if(selection)field?.setSelectionRange(...selection);
+ }
  document.querySelectorAll('[data-evidence-case]').forEach(b=>b.onclick=()=>{selected=cases.find(item=>item.id===b.dataset.evidenceCase);render();document.querySelector('#case-record-evidence')?.scrollIntoView({block:'start'});});
  document.querySelector('#back').onclick=()=>{selected=null;render()};
  document.querySelector('#ai-rerun')?.addEventListener('click',()=>ensureInvestigation(c,true));
@@ -769,6 +798,7 @@ document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{view=b.datase
 
 document.querySelector('#nav-auto').addEventListener('change',event=>{
  autoInvestigate=event.target.checked;
+ if(autoInvestigate&&selected&&investigations[selected.id]?.state==='idle')delete investigations[selected.id];
  render();
 });
 document.addEventListener('click',event=>{const menu=document.querySelector('#nav-more');if(!menu.contains(event.target))menu.open=false;});
