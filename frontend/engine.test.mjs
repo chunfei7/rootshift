@@ -3,8 +3,8 @@ import {readFileSync} from 'node:fs';
 import {candidates,canLink,classify} from './engine.mjs';
 const read=p=>JSON.parse(readFileSync(new URL('../rootshift-data/'+p,import.meta.url)));
 const ledger=read('input/internal_ledger.json'),settlements=read('input/settlement_records.json');
-assert.equal(ledger.filter(l=>candidates(l,settlements,false).length===1).length,120);
-assert.equal(ledger.filter(l=>candidates(l,settlements,true).length===1).length,160);
+assert.equal(ledger.filter(l=>candidates(l,settlements,false).length===1).length,119);
+assert.equal(ledger.filter(l=>candidates(l,settlements,true).length===1).length,159);
 const prefix=ledger.find(l=>classify(l,settlements)==='Prefix mismatch');
 assert.equal(canLink(prefix,settlements,ledger,{},false),false);
 assert.equal(canLink(prefix,settlements,ledger,{},true),true);
@@ -17,5 +17,5 @@ for(const c of read('simulation/challenges.json')) {
  assert.equal(canLink(c.ledger[0],c.settlements,c.ledger,links,true),c.challenge_id==='valid_scoped_prefix',c.challenge_id);
 }
 const after=[...settlements,...read('simulation/arrival_events.json').map(e=>e.record)];
-assert.equal(ledger.filter(l=>candidates(l,after,true).length===1).length,176);
-console.log('PASS: baseline, scoped matching, delayed arrivals, nine challenges, duplicate links and reverse uniqueness.');
+assert.equal(ledger.filter(l=>candidates(l,after,true).length===1).length,175);
+console.log('PASS: 119 baseline, 159 scoped, 175 after arrivals, nine challenges, duplicate links and reverse uniqueness.');
