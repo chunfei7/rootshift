@@ -151,7 +151,7 @@ function reasoning(o){
  const hs=o.handoffs||[],trace=o.trace||[];
  const flow=hs.map(h=>{const dir=h.to==='orchestrator'?'back':h.to==='person'?'person':'out';
   const status=dir==='back'&&h.status?`<span class="ho-status s-${escape(h.status)}">${escape(h.status==='needs_other'&&h.next_specialist?'Needs the '+agentName(h.next_specialist):RETURN_TEXT[h.status]||h.status)}</span>`:'';
-  return `<li class="ho ${dir}"><span class="ho-path"><b>${escape(agentName(h.from))}</b>${icon('arrow')}<b>${escape(agentName(h.to))}</b>${dir==='back'?'<span class="ho-tag">reports back</span>':''}${status}</span><span class="ho-msg">${escape(h.message)}</span></li>`;}).join('');
+  return `<li class="ho ${dir}"><span class="ho-path"><b>${escape(agentName(h.from))}</b>${icon('arrow')}<b>${escape(agentName(h.to))}</b>${dir==='back'?'<span class="ho-tag">reports back</span>':''}${status}</span><span class="ho-msg">${escape(h.message)}</span>${h.review?`<span class="ho-review ${h.review.verdict==='accepted'?'ok':'bad'}">${icon(h.review.verdict==='accepted'?'check':'alert')}<b>Orchestrator ${h.review.verdict==='accepted'?'accepted the report':'rejected the report'}.</b> ${escape(h.review.reason)}</span>`:''}</li>`;}).join('');
  const steps=trace.map(t=>`<li><b>${escape(agentName(t.agent))}</b> · ${escape(STEP_TEXT[t.step]||String(t.step).replaceAll('_',' '))}<span>${escape(String(t.saw||'').slice(0,220))}</span></li>`).join('');
  const ins=Object.entries(o.instructions||{}).map(([,i])=>`<div class="ik-item"><b>${escape(i.name)}</b><dl><dt>Job</dt><dd>${escape(i.job)}</dd><dt>Never</dt><dd>${escape(i.never)}</dd><dt>Done when</dt><dd>${escape(i.finish)}</dd></dl></div>`).join('');
  const kn=Object.entries(o.knowledge||{}).map(([k,v])=>`<div class="ik-item"><b>${escape(agentName(k))} · ${escape(v.title)}</b><ul>${(v.facts||[]).map(f=>`<li>${escape(f)}</li>`).join('')}</ul></div>`).join('');
@@ -186,11 +186,11 @@ function deskGuide(){
 function deskIntro(){
  return `<section class="panel desk-intro"><h2>Today's batch: ${backendMetrics.total_ledger_transactions} payments</h2>
  <ol class="intro-steps"><li><b>Rules</b><span>Match every payment whose two records agree exactly.</span></li><li><b>Orchestrator</b><span>Sends each mismatch to the one specialist it needs, or two if it has two problems.</span></li><li><b>You</b><span>Approve fixes and decide the risky cases. Everything else is handled.</span></li></ol>
- <button class="primary big" id="run-start" ${runBusy?'disabled':''}>${runBusy?'<span class="spinner sm" aria-hidden="true"></span>The orchestrator is reading the batch…':'Start morning run'}</button></section>`;
+ <button class="primary big" id="run-start" ${runBusy?'disabled':''}>${runBusy?'<span class="spinner sm" aria-hidden="true"></span>The orchestrator is reading the batch…':'Start morning run'}</button>${fullToggle()}</section>`;
 }
 function deskSummary(){
  const s=run.summary,keys=['matched','known_fix','waiting','needs_person'];
- return `<section class="panel desk-summary" aria-label="Morning run summary"><div class="panel-head"><h2>${s.total} payments checked</h2><p>Run at ${escape(run.run_at)} SGT · ${run.ai?.qwen_routed?`Qwen routed ${run.ai.qwen_routed}, investigated ${run.ai.qwen_investigated}`:'rule-based route, Qwen not used'} · updates as you act <button class="ghost" id="run-again" ${runBusy?'disabled':''}>${icon('reset')}Run again</button></p></div>
+ return `<section class="panel desk-summary" aria-label="Morning run summary"><div class="panel-head"><h2>${s.total} payments checked</h2><p>Run at ${escape(run.run_at)} SGT · ${run.ai?.qwen_routed?`Qwen routed ${run.ai.qwen_routed}, investigated ${run.ai.qwen_investigated}`:'rule-based route, Qwen not used'} · updates as you act${run.rechecked_at?` · late payments rechecked at ${escape(run.rechecked_at)}`:''} <button class="ghost" id="run-again" ${runBusy?'disabled':''}>${icon('reset')}Run again</button></p></div>${fullToggle()}
  <div class="bar" role="img" aria-label="${keys.map(k=>`${OUTCOME[k][0]} ${s[k]}`).join(', ')}">${keys.map(k=>`<span class="o-${k}" style="flex-grow:${s[k]}"></span>`).join('')}</div>
  <div class="tiles">${keys.map(k=>`<div class="tile o-${k}"><span class="swatch"></span><b>${s[k]}</b><strong>${OUTCOME[k][0]}</strong><p>${OUTCOME[k][1]}</p></div>`).join('')}</div></section>`;
 }
@@ -205,15 +205,18 @@ function fixCard(){
  else{
   const tested=entry?.status==='TESTED_PASS',failed=entry?.status==='TESTED_FAIL';
   const result=report?`<p class="fix-result ${report.challenges?.pass&&report.replay?.safe?'ok':'bad'}">${icon(report.challenges?.pass&&report.replay?.safe?'check':'alert')}Passed ${escape(report.challenges?.passed)} of ${escape(report.challenges?.total)} tricky tests · ${escape(report.replay?.candidate?.wrong_matches??report.replay?.candidate?.score?.wrong_matches??0)} wrong matches in the replay</p>`:tested?`<p class="fix-result ok">${icon('check')}Tests passed</p>`:'';
-  side=`<ol class="fix-steps"><li class="${tested?'done':'current'}"><b>1. Test the fix</b><span>Runs 15 tricky cases and replays the batch. Nothing changes.</span>${tested?'':`<button id="fix-test" class="${failed?'':'primary'}">Test the fix</button>`}</li>
+  const tries=fixAttempts?.attempts||[];
+  const tryList=tries.length?`<ol class="fix-tries">${tries.map(a=>a.error?`<li class="bad"><b>Try ${a.try}</b> · ${escape(a.error)}</li>`:`<li class="${a.passed?'ok':'bad'}"><b>Try ${a.try}: ${a.passed?'passed':'rejected by the tests'}</b><span>Ignore <code>${escape(a.rule.prefix)}</code> for ${escape(a.rule.source_system?SYS_NAME[a.rule.source_system]||a.rule.source_system:'every system')}, ${escape(a.rule.format_version?'version '+a.rule.format_version:'every version')}.</span><span>${escape(a.reason)}</span><span>${a.passed?`Passed ${a.challenges.passed} of ${a.challenges.total} tricky tests · ${a.replay.wrong_matches} wrong matches in the replay`:`Failed ${a.challenges.total-a.challenges.passed} of ${a.challenges.total}: ${a.challenges.failed.map(f=>escape(f.challenge_id.replaceAll('_',' '))+': should be '+(f.expected==='MATCH'?'matched':'blocked')+', but it was '+(f.actual==='MATCH'?'matched':f.actual==='BLOCK'?'blocked':'left alone')).join('; ')}`}</span></li>`).join('')}</ol>`:'';
+  const handedOver=fixAttempts&&fixAttempts.handed_to_person;
+  side=`<ol class="fix-steps"><li class="${tested?'done':'current'}"><b>1. The Reference agent suggests a fix</b><span>The tests decide: 15 tricky cases and a replay of the batch. If it fails, the agent reads why and narrows it. At most 2 tries. Nothing changes yet.</span>${tryList}${tested||handedOver?'':`<button id="fix-agent" class="primary">Ask the Reference agent</button>`}${handedOver?`<div class="notice warn">${icon('alert')}<p>Two tries failed, so a person takes over. Change the scope on the Fixes page.</p></div>`:''}</li>
   <li class="${tested?'current':''}"><b>2. Approve it</b><span>A manager signs off once, with a reason.</span>${result}${tested?`<label for="fix-reason">Reason</label><textarea id="fix-reason" placeholder="e.g. Tests passed; the fix only covers Settlement B, version 2."></textarea><button class="primary" id="fix-approve">Approve fix</button>`:''}</li></ol>
-  ${failed?`<div class="notice warn">${icon('alert')}<p>This version failed its tests. Change its scope on the Fixes page.</p></div>`:''}`;
+  ${failed&&!fixAttempts?`<div class="notice warn">${icon('alert')}<p>This version failed its tests. Ask the Reference agent again, or change its scope on the Fixes page.</p></div>`:''}`;
  }
  return `<section class="cause" id="fix-card" aria-label="Shared cause"><div class="cause-main">
   <div class="cause-count"><span class="n">${total}</span><h2>payments, one cause</h2></div>
   <p>Settlement system B's new file format adds <code>${PREFIX}</code> to the start of every reference, so they no longer match the bank's records. Amount, currency, account and date all still agree.</p>
   ${s?`<div class="transform"><span class="ref">${prefixRef(s.reference)}</span>${icon('arrow')}<span class="ref">${escape(example.l.reference)}</span></div>`:''}
-  <p class="footer">Suggested by the Reference agent: ignore one leading <code>${PREFIX}</code>, for Settlement system B, file version 2 only. It cannot approve its own fix.</p>
+  <p class="footer">The Reference agent suggests the fix and the tests decide. It cannot approve its own fix: a manager does.</p>
   <button class="ghost" id="fix-details">See the full fix and test report</button></div>
   <div class="cause-side">${side}</div></section>`;
 }
@@ -221,7 +224,8 @@ function deskRow(r){
  const c=cases.find(x=>x.id===r.case_id);if(!c)return '';
  const inv=investigations[c.id],o=inv?.state==='done'&&inv.data.orchestration?{...inv.data.orchestration,mode:inv.data.orchestration.mode}:r;
  const draft=o.decision_draft||r.decision_draft,decided=c.raw.reviewer?.decision,open=openWhy.has(c.id);
- const route=['orchestrator',...(r.specialists||[]),...(r.outcome==='needs_person'?['person']:[])].map(k=>`<span class="chip">${escape(agentName(k))}</span>`).join(icon('arrow'));
+ const called=(o.handoffs||[]).filter(h=>h.from==='orchestrator'&&h.to!=='person').map(h=>h.to);
+ const route=['orchestrator',...(called.length?called:(r.specialists||[])),...(r.outcome==='needs_person'?['person']:[])].map(k=>`<span class="chip">${escape(agentName(k))}</span>`).join(icon('arrow'));
  const rec=decided?`<p class="dc-rec done">${icon('check')}Decided: ${escape(DECISION_LABEL[decided]||decided)}${c.raw.reviewer?.reason?` · ${escape(c.raw.reviewer.reason)}`:''}</p>`
   :draft?`<p class="dc-rec"><b>Recommendation:</b> ${escape(DECISION_LABEL[draft.recommended_decision]||draft.recommended_decision)}. ${escape(draft.reason)}</p>`
   :r.outcome==='needs_person'?`<p class="dc-rec">${escape(c.raw.risk?.reason||'A person decides')}.</p>`:'';
@@ -265,8 +269,9 @@ function deskView(){
  const current=deskSteps().find(s=>!s.done);
  on('#guide-go',()=>current?.go());on('#guide-results',()=>{view='metrics';render();});
  on('#run-start',startRun);on('#run-again',startRun);on('#advance',advance);
+ document.querySelector('#run-full')?.addEventListener('change',e=>{runFull=e.target.checked;});
  on('#reset-demo',e=>resetDemo(e.currentTarget));
- on('#fix-apply',resolveGroup);on('#fix-test',testFix);on('#fix-approve',approveFix);
+ on('#fix-apply',resolveGroup);on('#fix-agent',askFixAgent);on('#fix-approve',approveFix);
  on('#fix-details',()=>{view='rules';render();});on('#to-queue',()=>{view='queue';render();});
  document.querySelectorAll('[data-desk-tab]').forEach(b=>b.onclick=()=>{deskTab=b.dataset.deskTab;render();});
  document.querySelectorAll('[data-why]').forEach(b=>b.onclick=()=>{const id=b.dataset.why;openWhy.has(id)?openWhy.delete(id):openWhy.add(id);render();});
@@ -278,11 +283,12 @@ function deskView(){
   act(()=>api('/cases/'+encodeURIComponent(id)+'/review',{decision:d.recommended_decision,reason:`Accepted the agents' recommendation: ${d.reason}`,actor:'DEMO-ANALYST'}),`${id}: recommendation accepted and recorded.`);
  });
 }
-let runProgress=null;
+let runProgress=null,runFull=false;
+const fullToggle=()=>`<label class="inline-check full-toggle"><input type="checkbox" id="run-full" ${runFull?'checked':''}> Investigate every case with Qwen, not only the ones you decide (slower: several minutes)</label>`;
 async function startRun(){
  if(runBusy||busy)return;
  runBusy=true;runProgress={done:0,total:cases.length,active:[],events:[]};render();
- try{await api('/orchestrator/start',{});await followRun();}
+ try{await api('/orchestrator/start'+(runFull?'?full=true':''),{});await followRun();}
  catch(e){toast(e.message);runBusy=false;runProgress=null;render();}
 }
 // Poll the background run and show the agents working, until it is saved.
@@ -296,18 +302,24 @@ async function followRun(){
    if(p.status!=='running')break;
    runProgress=p;if(view==='desk'&&!selected&&!busy)render();
   }
-  await refreshData();toast('Morning run finished. Here is what needs you.');
+  const recheck=runProgress?.recheck;
+  await refreshData();toast(recheck?'Late payments rechecked. The rules matched the safe ones.':'Morning run finished. Here is what needs you.');
  }catch(e){toast(e.message);}
  finally{runBusy=false;runProgress=null;render();}
 }
 function liveRun(){
  const p=runProgress||{done:0,total:0,active:[],events:[]},pct=p.total?Math.round(p.done/p.total*100):0;
  const line=e=>`<li><span class="mono">${escape(e.case_id)}</span><b>${escape(agentName(e.agent))}</b>${escape(e.text)}</li>`;
- return `<section class="panel run-live" aria-live="polite"><div class="panel-head"><h2><span class="spinner sm" aria-hidden="true"></span>The agents are working</h2><p>${p.done} of ${p.total} mismatches handled</p></div>
+ return `<section class="panel run-live" aria-live="polite"><div class="panel-head"><h2><span class="spinner sm" aria-hidden="true"></span>${p.recheck?'The Late-payment agent is rechecking the late payments':'The agents are working'}</h2><p>${p.done} of ${p.total} ${p.recheck?'late payments rechecked':'mismatches handled'}</p></div>
  <div class="progress"><span style="width:${pct}%"></span></div>
- <p class="footer">Qwen orchestrator routed ${p.qwen_routed||0} · Qwen specialists investigated ${p.qwen_investigated||0}. The ones a person must decide go first. This takes a couple of minutes; you can keep working.</p>
+ <p class="footer">${p.recheck?`The rules have already matched the safe arrivals. The Late-payment agent checks each one and reports back: ${p.qwen_investigated||0} reported so far. About a minute.`:`Qwen orchestrator routed ${p.qwen_routed||0} · Qwen specialists investigated ${p.qwen_investigated||0}. The ones a person must decide go first. This takes a few minutes; you can keep working.`}</p>
  <div class="live-grid"><div><h4>Working now</h4><ul class="live">${(p.active||[]).map(line).join('')||'<li>Starting…</li>'}</ul></div>
  <div><h4>Latest</h4><ul class="live">${(p.events||[]).slice().reverse().map(line).join('')||'<li>Waiting for the first report…</li>'}</ul></div></div></section>`;
+}
+let fixAttempts=null;
+function askFixAgent(){
+ const button=document.querySelector('#fix-agent');if(button){button.disabled=true;button.innerHTML='<span class="spinner sm" aria-hidden="true"></span>The Reference agent is working…';}
+ act(async()=>{fixAttempts=await api('/orchestrator/fix',{});},'The Reference agent finished. The tests decided.');
 }
 function testFix(){
  const entry=ruleEntries.filter(r=>r.rule_id===RULE).at(-1);
@@ -481,9 +493,16 @@ function resolveGroup(){
 function resetDemo(btn){
  if(!btn.classList.contains('confirm')){btn.classList.add('confirm');btn.innerHTML=`${icon('reset')}Click again to reset`;clearTimeout(resetDemo.t);resetDemo.t=setTimeout(()=>{if(btn.isConnected){btn.classList.remove('confirm');btn.innerHTML=`${icon('reset')}Reset demo`}},4000);return;}
  clearTimeout(resetDemo.t);
- act(async()=>{await api('/demo/reset',{});selected=null;returnCase=null;latestTestReport=null;ruleEditing=false;for(const k in investigations)delete investigations[k];run=null;runProgress=null;fixReport=null;openWhy.clear();deskTab='needs';view='desk';page=1;query='';filter='All statuses';type='All types';},'Demo reset. All cases, the clock and rule approvals are back to the start.');
+ act(async()=>{await api('/demo/reset',{});selected=null;returnCase=null;latestTestReport=null;ruleEditing=false;for(const k in investigations)delete investigations[k];run=null;runProgress=null;fixReport=null;fixAttempts=null;openWhy.clear();deskTab='needs';view='desk';page=1;query='';filter='All statuses';type='All types';},'Demo reset. All cases, the clock and rule approvals are back to the start.');
 }
-function advance(){if(clock==='10:00')return;act(()=>api('/simulation/advance',{to:clock==='09:00'?'09:15':'10:00'}),'Demo advanced. Arriving settlements are checked; safe unique matches resolve automatically.');}
+async function advance(){
+ if(clock==='10:00'||busy||runBusy)return;
+ await act(()=>api('/simulation/advance',{to:clock==='09:00'?'09:15':'10:00'}),'Clock advanced. Arriving records are checked by the rules; safe unique matches close on their own.');
+ if(!run)return;
+ // The orchestrator sends the late payments back to the Late-payment agent to recheck and explain.
+ try{const r=await api('/orchestrator/recheck',{});if(r.status==='running'){runProgress={...r,active:[],events:[]};render();await followRun();}}
+ catch(e){toast(e.message);}
+}
 
 // How the ledger splits into matched and each exception type under a comparison rule.
 function breakdown(approvedRule){

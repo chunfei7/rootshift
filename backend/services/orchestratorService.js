@@ -7,6 +7,8 @@ import {
   getMetrics
 } from "./reconciliationService.js";
 
+import { syncValidation } from "./operationalValidation.js";
+
 /*
   =========================================================
   ORCHESTRATOR DESK: Mei Ling's morning run
@@ -70,7 +72,10 @@ function personReason(caseRecord) {
 function buildCase(caseRecord, agents) {
   const outcome = outcomeOf(caseRecord);
   const failed = !agents || agents.error;
-  const handoffs = failed ? [] : [...agents.handoffs];
+  // A hand-off to a person only shows while the case still needs one.
+  const handoffs = failed
+    ? []
+    : agents.handoffs.filter((h) => h.to !== "person" || outcome === "needs_person");
 
   if (outcome === "needs_person" && !handoffs.some((h) => h.to === "person")) {
     handoffs.push({
@@ -128,6 +133,7 @@ function present(saved) {
 
   return {
     run_at: saved.run_at,
+    rechecked_at: saved.rechecked_at ?? null,
     clock: metrics.simulation_time,
     mode: saved.mode,
     ai: saved.ai ?? { qwen_routed: 0, qwen_investigated: 0 },
@@ -195,16 +201,31 @@ export async function startOrchestratorRun({ useQwen = false } = {}) {
   The Qwen run takes a couple of minutes, so it runs in the background:
   POST /api/orchestrator/start begins it, and the desk polls
   GET /api/orchestrator/progress to show the agents working.
+
+  full: Qwen specialists investigate every case, not only the ones a
+  person decides (slower). recheck: only the late payments, after the
+  clock moves; the result is merged into the saved run.
 */
 let currentJob = null;
 
-export async function beginOrchestratorRun({ useQwen = true } = {}) {
+export async function beginOrchestratorRun({ useQwen = true, full = false, recheck = false } = {}) {
+  if (currentJob && !currentJob.saved && !currentJob.failed) {
+    const error = new Error("A run is already in progress.");
+    error.status = 409;
+    throw error;
+  }
+  const cases = recheck
+    ? allCases().filter((c) => c.type === "Delayed settlement")
+    : allCases();
+  if (recheck && (!getSavedRun() || !cases.length)) {
+    return { status: "idle" };
+  }
   const started = await callAi(
-    `/orchestrate-batch/start?use_qwen=${useQwen ? "true" : "false"}`,
-    { body: { cases: allCases() } }
+    `/orchestrate-batch/start?use_qwen=${useQwen ? "true" : "false"}&full=${full || recheck ? "true" : "false"}`,
+    { body: { cases } }
   );
-  currentJob = { id: started.job_id, saved: false };
-  return { status: "running", total: started.total, done: 0 };
+  currentJob = { id: started.job_id, saved: false, recheck };
+  return { status: "running", recheck, total: started.total, done: 0 };
 }
 
 export async function getOrchestratorProgress() {
@@ -212,39 +233,65 @@ export async function getOrchestratorProgress() {
     return { status: "idle" };
   }
   const job = await callAi(`/orchestrate-batch/jobs/${currentJob.id}`);
+  if (job.status === "failed") {
+    currentJob.failed = true;
+  }
   if (job.status === "done" && !currentJob.saved) {
     currentJob.saved = true;
-    saveRun(job.result);
+    saveRun(job.result, { recheck: currentJob.recheck });
   }
   const { result, ...progress } = job;
-  return progress;
+  return { ...progress, recheck: currentJob.recheck };
 }
 
 export function forgetOrchestratorJob() {
   currentJob = null;
 }
 
-function saveRun(body) {
+function getSavedRun() {
+  const row = db.prepare(`SELECT * FROM orchestrator_runs WHERE id = 1`).get();
+  return row ? JSON.parse(row.result_json) : null;
+}
+
+function saveRun(body, { recheck = false } = {}) {
   if (!Array.isArray(body?.cases)) {
     const error = new Error("Orchestrator error: no cases returned");
     error.status = 502;
     throw error;
   }
 
-  const live = body.cases.some(
-    (c) => c.mode === "qwen-agent" || c.mode === "qwen-route"
-  );
-  const saved = {
-    run_at: getCurrentTime(),
-    mode: live ? "qwen-agent" : "rule-based",
-    ai: {
-      qwen_routed: body.qwen_routed ?? 0,
-      qwen_investigated: body.qwen_investigated ?? 0
-    },
-    cases: body.cases
-  };
+  const previous = recheck ? getSavedRun() : null;
+  let saved;
+  if (previous) {
+    // A recheck replaces only the late payments' agent work.
+    const fresh = new Map(body.cases.map((c) => [c.case_id, c]));
+    saved = {
+      ...previous,
+      rechecked_at: getCurrentTime(),
+      ai: {
+        qwen_routed: previous.ai?.qwen_routed ?? 0,
+        qwen_investigated: previous.ai?.qwen_investigated ?? 0,
+        late_payment_rechecked: body.qwen_investigated ?? 0
+      },
+      cases: previous.cases.map((c) => fresh.get(c.case_id) || c)
+    };
+  } else {
+    const live = body.cases.some(
+      (c) => c.mode === "qwen-agent" || c.mode === "qwen-route"
+    );
+    saved = {
+      run_at: getCurrentTime(),
+      mode: live ? "qwen-agent" : "rule-based",
+      ai: {
+        qwen_routed: body.qwen_routed ?? 0,
+        qwen_investigated: body.qwen_investigated ?? 0
+      },
+      cases: body.cases
+    };
+  }
 
   const result = present(saved);
+  const touched = new Set(body.cases.map((c) => c.case_id));
 
   // One audit entry per case, listing the hand-offs in order.
   const names = {
@@ -267,21 +314,124 @@ function saveRun(body) {
       ON CONFLICT(id) DO UPDATE SET
         result_json = excluded.result_json,
         created_at = excluded.created_at
-    `).run(JSON.stringify(saved), saved.run_at);
+    `).run(JSON.stringify(saved), getCurrentTime());
 
-    for (const c of result.cases) {
+    for (const c of result.cases.filter((x) => touched.has(x.case_id))) {
       const path = c.handoffs
         .map((h) => `${names[h.from] || h.from} → ${names[h.to] || h.to}`)
         .join("; ");
       audit.run(
         c.case_id,
-        saved.run_at,
+        getCurrentTime(),
         "ROOTSHIFT-AGENT",
         "ORCHESTRATOR_ROUTED",
-        `Morning run (${saved.mode}). ${path || "No agent hand-offs."} Outcome: ${c.outcome.replace("_", " ")}.`
+        `${recheck ? "Late-payment recheck" : "Morning run"} (${c.mode}). ${path || "No agent hand-offs."} Outcome: ${c.outcome.replace("_", " ")}.`
       );
     }
   })();
 
   return result;
+}
+
+/*
+  =========================================================
+  REFERENCE AGENT: SUGGEST A FIX, NARROW IT IF IT FAILS
+
+  The agent suggests a rule scope; the backend's 15 tricky
+  tests and replay decide. If a try fails, the agent reads
+  which tests failed and narrows it. At most 2 tries, never
+  the same fix twice; then a person takes over. The agent
+  never approves: a manager does, on the desk.
+  =========================================================
+*/
+
+const RULE_ID = "PREFIX-B-V2";
+const MAX_FIX_TRIES = 2;
+const OPEN = ["PROPOSED", "TESTED_PASS", "TESTED_FAIL"];
+
+export async function runFixAgent({ useQwen = true } = {}) {
+  const v = syncValidation();
+  if (v.registry.versions.some((x) => x.rule.id === RULE_ID && x.status === "APPROVED")) {
+    const error = new Error("A fix is already approved.");
+    error.status = 409;
+    throw error;
+  }
+
+  const examples = getCases()
+    .filter((c) => c.type === "Prefix mismatch" && c.status !== "Resolved")
+    .slice(0, 6)
+    .map((row) => {
+      const c = getCaseById(row.case_id);
+      const s = c.related_settlements?.[0];
+      return {
+        case_id: c.case_id,
+        ledger_reference: c.ledger?.reference,
+        settlement_reference: s?.reference,
+        source_system: s?.source_system,
+        format_version: s ? String(s.format_version) : null
+      };
+    });
+
+  const attempts = [];
+  for (let n = 1; n <= MAX_FIX_TRIES; n++) {
+    const suggestion = await callAi(
+      `/suggest-fix?use_qwen=${useQwen ? "true" : "false"}`,
+      { body: { examples, attempts }, timeout: 90000 }
+    ).catch((error) => ({ error: error.message }));
+    if (suggestion.error) {
+      attempts.push({ try: n, error: suggestion.error });
+      break;
+    }
+
+    const service = syncValidation();
+    const latest = service.registry.versions.filter((x) => x.rule.id === RULE_ID).at(-1);
+    if (latest && OPEN.includes(latest.status)) {
+      service.withdraw(RULE_ID, {
+        actor: "ROOTSHIFT-AGENT",
+        reason: n > 1 ? "Replaced by a narrower try after failed tests." : "Replaced by the Reference agent's suggestion."
+      });
+    }
+
+    const scope = suggestion.rule;
+    const rule = {
+      id: RULE_ID,
+      reference_transform: "REMOVE_ONE_LEADING_LITERAL_PREFIX",
+      prefix: scope.prefix,
+      ...(scope.source_system ? { source_system: scope.source_system } : {}),
+      ...(scope.format_version ? { format_version: scope.format_version } : {})
+    };
+    service.propose(rule, "ROOTSHIFT-AGENT", `Reference agent, try ${n}: ${suggestion.reason}`);
+    const result = service.testRule(RULE_ID);
+    const passed = Boolean(result.challenges.pass && result.replay.safe);
+
+    attempts.push({
+      try: n,
+      rule: scope,
+      reason: suggestion.reason,
+      mode: suggestion.mode,
+      passed,
+      challenges: {
+        passed: result.challenges.passed,
+        total: result.challenges.total,
+        failed: result.challenges.results
+          .filter((r) => !r.pass)
+          .map((r) => ({ challenge_id: r.challenge_id, expected: r.expected, actual: r.actual, reason: r.reason }))
+      },
+      replay: {
+        safe: result.replay.safe,
+        newly_matched: result.replay.newly_matched,
+        wrong_matches: result.replay.candidate?.wrong_matches ?? 0
+      }
+    });
+    if (passed) {
+      break;
+    }
+  }
+
+  const last = attempts.at(-1);
+  return {
+    attempts,
+    passed: Boolean(last?.passed),
+    handed_to_person: !last?.passed
+  };
 }

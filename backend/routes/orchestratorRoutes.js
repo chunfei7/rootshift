@@ -4,6 +4,7 @@ import {
   beginOrchestratorRun,
   getOrchestratorProgress,
   getOrchestratorRun,
+  runFixAgent,
   startOrchestratorRun
 } from "../services/orchestratorService.js";
 
@@ -50,7 +51,10 @@ router.get("/run", (req, res) => {
 router.post("/start", async (req, res) => {
   try {
     res.json(
-      await beginOrchestratorRun({ useQwen: req.query.use_qwen !== "false" })
+      await beginOrchestratorRun({
+        useQwen: req.query.use_qwen !== "false",
+        full: req.query.full === "true"
+      })
     );
   } catch (error) {
     console.error(error.message);
@@ -61,6 +65,26 @@ router.post("/start", async (req, res) => {
 router.get("/progress", async (req, res) => {
   try {
     res.json(await getOrchestratorProgress());
+  } catch (error) {
+    console.error(error.message);
+    res.status(error.status || 500).json({ error: error.message });
+  }
+});
+
+// The Late-payment agent rechecks the late payments after the clock moves.
+router.post("/recheck", async (req, res) => {
+  try {
+    res.json(await beginOrchestratorRun({ recheck: true, useQwen: req.query.use_qwen !== "false" }));
+  } catch (error) {
+    console.error(error.message);
+    res.status(error.status || 500).json({ error: error.message });
+  }
+});
+
+// The Reference agent suggests a fix; the tests decide; at most two tries.
+router.post("/fix", async (req, res) => {
+  try {
+    res.json(await runFixAgent({ useQwen: req.query.use_qwen !== "false" }));
   } catch (error) {
     console.error(error.message);
     res.status(error.status || 500).json({ error: error.message });

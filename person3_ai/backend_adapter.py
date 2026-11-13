@@ -172,7 +172,7 @@ def _batch_row(full):
     }
 
 
-def investigate_batch(cases, use_qwen=False, progress=None, workers=8):
+def investigate_batch(cases, use_qwen=False, progress=None, workers=8, full=False):
     """The orchestrator's morning run over every mismatch. Advisory only.
 
     With Qwen, the Qwen orchestrator routes every case and Qwen specialists investigate
@@ -187,7 +187,7 @@ def investigate_batch(cases, use_qwen=False, progress=None, workers=8):
     plan = []
     for case in cases:
         try:
-            deep = bool(use_qwen) and _needs_deep_look(case, seen_reference)
+            deep = bool(use_qwen) and (full or _needs_deep_look(case, seen_reference))
         except Exception:
             deep = False
         plan.append((case, deep))

@@ -52,7 +52,7 @@ JOBS: dict[str, dict] = {}
 
 
 @app.post('/orchestrate-batch/start')
-def orchestrate_batch_start(payload: BatchRequest, use_qwen: bool = True):
+def orchestrate_batch_start(payload: BatchRequest, use_qwen: bool = True, full: bool = False):
     job_id = uuid.uuid4().hex[:12]
     progress = BatchProgress(len(payload.cases))
     job = {'status': 'running', 'progress': progress, 'result': None, 'error': None}
@@ -61,7 +61,10 @@ def orchestrate_batch_start(payload: BatchRequest, use_qwen: bool = True):
 
     def run():
         try:
-            job['result'] = investigate_batch(payload.cases, use_qwen=use_qwen, progress=progress)
+            # Small runs (the late-payment recheck) go all at once; a full investigation 16 at a time; otherwise 8.
+            workers = len(payload.cases) if 0 < len(payload.cases) <= 20 else (16 if full else 8)
+            job['result'] = investigate_batch(payload.cases, use_qwen=use_qwen, progress=progress, full=full,
+                                              workers=workers)
             job['status'] = 'done'
         except Exception as error:
             job['error'], job['status'] = f'{type(error).__name__}: {error}', 'failed'
@@ -79,3 +82,18 @@ def orchestrate_batch_job(job_id: str):
     if job['status'] == 'done':
         out['result'] = job['result']
     return out
+
+
+class FixRequest(BaseModel):
+    examples: list[dict[str, Any]] = Field(default_factory=list)
+    attempts: list[dict[str, Any]] = Field(default_factory=list)
+
+
+@app.post('/suggest-fix')
+def suggest_fix_route(payload: FixRequest, use_qwen: bool = True):
+    """The Reference agent suggests one narrow fix, or narrows it after failed tests. Advisory only."""
+    from .fix_agent import suggest_fix
+    try:
+        return suggest_fix(payload.examples, payload.attempts, use_qwen=use_qwen)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error

@@ -613,3 +613,11 @@ button.big{font-size:15px;padding:12px 22px;min-height:46px}
 .dc-ai{margin:8px 0 0;padding:8px 12px;background:var(--info-tint);border-left:3px solid var(--info);border-radius:var(--radius-sm);font-size:13px}
 .orch-pick{margin:0 0 12px;padding:8px 12px;background:var(--brand-tint);border-radius:var(--radius-sm);font-size:13px}
 @media (max-width:900px){.live-grid{grid-template-columns:1fr}}
+.ho-review{display:flex;gap:6px;align-items:flex-start;margin-top:4px;font-size:12px}
+.ho-review.ok{color:var(--ok)}.ho-review.bad{color:var(--danger)}
+.fix-tries{list-style:none;margin:4px 0;padding:0;display:grid;gap:8px}
+.fix-tries li{display:grid;gap:2px;padding:8px 10px;border-radius:var(--radius-sm);font-size:13px;border-left:3px solid var(--line-strong);background:var(--surface-2)}
+.fix-tries li.ok{border-left-color:var(--ok)}.fix-tries li.bad{border-left-color:var(--danger)}
+.fix-tries span{color:var(--ink-2)}
+.full-toggle{display:flex;gap:8px;align-items:center;margin-top:12px;font-size:13px;color:var(--ink-2)}
+.full-toggle input{width:16px;height:16px;margin:0}
