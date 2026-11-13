@@ -15,7 +15,7 @@ def save(name, value):
 
 
 ledger, settlements, events, logs, truth = [], [], [], [], []
-groups = [('exact_match', 120), ('prefix_mismatch', 40),
+groups = [('exact_match', 119), ('mixed_reference_amount', 1), ('prefix_mismatch', 40),
           ('delayed_settlement', 20), ('amount_mismatch', 15), ('ambiguous_match', 5)]
 index = 0
 for scenario, count in groups:
@@ -24,7 +24,7 @@ for scenario, count in groups:
         ref = f'TRX{RNG.sample(range(10000000, 99999999), 1)[0]}'
         lid, sid = f'L{index:04}', f'S{index:04}'
         currency = RNG.choice(['SGD', 'USD', 'AUD'])
-        source = 'SETTLEMENT_B' if scenario == 'prefix_mismatch' else 'SETTLEMENT_A'
+        source = 'SETTLEMENT_B' if scenario in ('prefix_mismatch', 'mixed_reference_amount') else 'SETTLEMENT_A'
         common = dict(reference=ref, amount_minor=RNG.randint(1000, 500000),
                       currency=currency, account_token=f'DEMO-ACCT-{RNG.randint(1, 25):03}',
                       business_date='2026-10-19', direction='OUTBOUND')
@@ -41,6 +41,12 @@ for scenario, count in groups:
         if scenario == 'prefix_mismatch':
             settlement['reference'] = 'OCBC-' + ref
             action = 'REVIEW_RULE_PROPOSAL'
+        elif scenario == 'mixed_reference_amount':
+            # One existing clean case (L0120) becomes a two-problem exception.
+            # The format-only correction must NEVER hide or resolve the amount gap.
+            settlement['reference'] = 'OCBC-' + ref
+            settlement['amount_minor'] += 5000
+            action = after_rule = final = 'ESCALATE_MIXED'
         elif scenario == 'amount_mismatch':
             settlement['amount_minor'] += 5000
             action = after_rule = final = 'ESCALATE_AMOUNT'
@@ -70,7 +76,9 @@ for scenario, count in groups:
                           initial_expected_action=action, after_rule_expected_action=after_rule,
                           after_replay_expected_action=final,
                           expected_match_id=sid if final == 'MATCH' else None,
-                          root_cause_group='EXPORT-B-V2-PREFIX' if scenario == 'prefix_mismatch' else None))
+                          root_cause_group='EXPORT-B-V2-PREFIX' if scenario == 'prefix_mismatch' else None,
+                          **({'expected_specialists': ['reference', 'amount'], 'expected_risk_level': 'high'}
+                             if scenario == 'mixed_reference_amount' else {})))
 
 logs.append(dict(event_id='LOG-EXPORT-B-CHANGE', timestamp='2026-10-19T07:30:00+08:00',
                  source_system='SETTLEMENT_B', event_type='EXPORT_CONFIG_CHANGE',
@@ -140,6 +148,11 @@ def matches(l, pool, scoped):
     return result
 
 assert len({l['reference'] for l in ledger}) == 200
+assert sum(t['scenario'] == 'mixed_reference_amount' for t in truth) == 1
+mixed = next(t for t in truth if t['scenario'] == 'mixed_reference_amount')
+assert mixed['ledger_id'] == 'L0120'
+assert mixed['initial_expected_action'] == mixed['after_rule_expected_action'] == mixed['after_replay_expected_action'] == 'ESCALATE_MIXED'
+assert mixed['expected_match_id'] is None
 assert len({s['settlement_id'] for s in settlements}) == len(settlements)
 assert len(settlements) == 185 and len(events) == 16
 lookup = {t['ledger_id']: t for t in truth}
@@ -159,8 +172,8 @@ for c, answer in zip(challenges, challenge_truth):
     assert outcome == answer['expected'], c['challenge_id']
 summary = dict(synthetic=True, seed=20261019, ledger_records=len(ledger),
                initial_settlement_records=len(settlements), delayed_arrivals=len(events),
-               scenarios=dict(groups), initial_exact_matches=120,
-               matches_after_approved_prefix_rule=160, matches_after_all_arrivals=176,
-               final_unresolved=24, challenge_cases=len(challenges), validation='PASS')
+               scenarios=dict(groups), initial_exact_matches=119,
+               matches_after_approved_prefix_rule=159, matches_after_all_arrivals=175,
+               final_unresolved=25, challenge_cases=len(challenges), validation='PASS')
 save('evaluation/validation_summary.json', summary)
 print(json.dumps(summary, indent=2))

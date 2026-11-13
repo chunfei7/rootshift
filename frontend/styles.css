@@ -1,7 +1,8 @@
 /* ROOTSHIFT operations workspace.
    A calm internal operations console: white surfaces on cool grey, Public Sans with tabular
    figures for all text and numbers, IBM Plex Mono only for transaction references and IDs.
-   Red is reserved for the brand mark, primary actions and the current step. */
+   OCBC red is the brand surface (the header) and marks primary actions and the current
+   step; the working area stays neutral so red always means "brand" or "do this". */
 
 :root{
   --brand:#c8102e; --brand-strong:#a60d26; --brand-deep:#7d0a1d; --brand-tint:#fbeef0; --brand-line:#efc9cf;
@@ -29,18 +30,19 @@ body{margin:0}
 code{background:var(--surface-2);border:1px solid var(--line);border-radius:3px;padding:1px 5px}
 svg.i{width:16px;height:16px;flex:none;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;vertical-align:-3px}
 
-/* ---------- header ---------- */
-.topbar{display:flex;align-items:stretch;gap:32px;padding:0 40px;min-height:56px;background:var(--surface);color:var(--ink);position:sticky;top:0;z-index:20;border-bottom:1px solid var(--line)}
-.brand{display:flex;align-items:center;gap:10px;color:var(--ink);text-decoration:none;font-weight:700;font-size:15px;letter-spacing:.04em;flex-shrink:0}
-.logo{display:grid;place-items:center;width:28px;height:28px;border-radius:var(--radius-sm);background:var(--brand);color:#fff}
+/* ---------- header: the brand surface ---------- */
+.topbar{display:flex;align-items:stretch;gap:32px;padding:0 40px;min-height:56px;background:var(--brand);color:#fff;position:sticky;top:0;z-index:20;border-bottom:1px solid var(--brand-strong)}
+.brand{display:flex;align-items:center;gap:10px;color:#fff;text-decoration:none;font-weight:700;font-size:15px;letter-spacing:.04em;flex-shrink:0}
+.logo{display:grid;place-items:center;width:28px;height:28px;border-radius:var(--radius-sm);background:#fff;color:var(--brand)}
 .logo svg{width:18px;height:18px}
 .topbar nav{display:flex;gap:4px}
-.topbar nav button{font:inherit;font-size:14px;font-weight:500;color:var(--ink-3);background:none;border:0;border-radius:0;padding:0 12px;cursor:pointer;position:relative;white-space:nowrap;transition:color .15s}
-.topbar nav button:hover{background:none;color:var(--ink)}
-.topbar nav button.active{color:var(--ink);font-weight:600}
-.topbar nav button.active::after{content:"";position:absolute;left:12px;right:12px;bottom:-1px;height:2px;background:var(--brand)}
-.side-note{margin-left:auto;align-self:center;font-size:12px;color:var(--ink-3);white-space:nowrap}
-.dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--c-amount);margin-right:8px;vertical-align:1px}
+.topbar nav button{font:inherit;font-size:14px;font-weight:500;color:rgb(255 255 255 / .78);background:none;border:0;border-radius:0;padding:0 12px;cursor:pointer;position:relative;white-space:nowrap;transition:color .15s,background-color .15s}
+.topbar nav button:hover{background:var(--brand-strong);color:#fff}
+.topbar nav button.active{color:#fff;font-weight:600}
+.topbar nav button.active::after{content:"";position:absolute;left:12px;right:12px;bottom:0;height:3px;background:#fff}
+.side-note{margin-left:auto;align-self:center;font-size:12px;color:rgb(255 255 255 / .82);white-space:nowrap}
+.dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#fff;margin-right:8px;vertical-align:1px}
+.topbar :is(button,a,summary):focus-visible{outline:2px solid #fff;outline-offset:-4px}
 
 /* ---------- context bar ---------- */
 .subbar{display:flex;justify-content:space-between;align-items:center;gap:16px;height:40px;padding:0 40px;background:var(--canvas);border-bottom:1px solid var(--line);font-size:12px;color:var(--ink-3)}
@@ -480,8 +482,8 @@ details.inject-panel>summary{cursor:pointer;font-weight:600}
 details.inject-panel[open]>summary{margin-bottom:10px}
 
 /* More menu sits in a white header now */
-.nav-more>summary{color:var(--ink-3);font-size:14px;padding:0 12px}
-.nav-more>summary:hover{background:none;color:var(--ink)}
+.nav-more>summary{color:rgb(255 255 255 / .78);font-size:14px;padding:0 12px}
+.nav-more>summary:hover{background:var(--brand-strong);color:#fff}
 
 @media (max-width:1050px){.topbar{gap:16px;padding:0 24px}.subbar{padding:0 24px}#app{padding:24px 24px 48px}}
 @media (max-width:760px){
@@ -494,3 +496,55 @@ details.inject-panel[open]>summary{margin-bottom:10px}
 th.num{font-size:12px;font-weight:600;color:var(--ink-3)}
 td{padding:11px 16px}.sub-ref{margin-top:1px}
 .case-link{min-height:0;line-height:1.35}
+/* Case page: evidence on the left, summary and decision on the right (stays in view) */
+.case-layout{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:16px;align-items:start}
+.case-main>.panel,.case-side>.panel{margin:0 0 12px}
+.case-side{position:sticky;top:72px;max-height:calc(100vh - 88px);overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
+.case-side .panel{padding:18px 20px}
+.case-side .ai-text{font-size:14px}
+.case-side .ai-facts{grid-template-columns:1fr}
+.decision h3{margin:18px 0 0;font-size:13px}
+.decision .checks{margin:6px 0 4px}
+.decision-next{color:var(--ink);margin:0 0 14px}
+.decision-state{font-weight:600;color:var(--ink);margin:0 0 6px}
+button.block{width:100%;justify-content:center}
+.review-form textarea{min-height:72px}
+.inline-check{display:flex;align-items:center;gap:8px;font-weight:500;margin:8px 0 4px}.inline-check input{width:16px;height:16px;min-width:0;padding:0;min-height:0}
+details.fold{padding:16px 24px;border-top:1px solid var(--line)}details.fold>summary{font-size:14px;color:var(--ink)}details.fold[open]>summary{margin-bottom:12px}details.fold .issue-kpis{margin-top:0;padding-top:0;border-top:0}
+.heading-meta{gap:14px}
+@media (max-width:1050px){.case-layout{grid-template-columns:minmax(0,1fr)}.case-side{position:static;max-height:none;overflow:visible;order:-1}}
+/* The decision panel leads the right column */
+.case-side .decision{border-top:3px solid var(--brand)}
+.decision .review-form{margin-top:14px}
+.decision .review-form .actions button{flex:1;justify-content:center}
+/* Right column: AI explanation, then the decision, in one panel */
+.decision-block{margin-top:16px;padding-top:16px;border-top:1px solid var(--line)}
+.decision .ai-text{margin-bottom:10px}
+.decision .ai-facts{gap:8px;margin:10px 0}.decision .ai-facts div{padding:8px 10px}
+.decision .ai-meta{margin-top:8px}
+.decision details.ai-more{margin-top:10px;padding-top:8px}
+.decision>.footer{margin-top:14px}
+/* AI explanation leads the evidence column */
+.ai-summary{border-top:3px solid var(--ink)}
+.ai-summary .ai-text{font-size:15px;max-width:70ch}
+.ai-summary .ai-facts{grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}
+.ai-summary details.ai-more{margin-top:10px}
+.ai-summary>.footer{margin-top:10px}
+@media (max-width:650px){.ai-summary .ai-facts{grid-template-columns:1fr}}
+
+
+/* Risk level: who decides. */
+.risk{display:inline-flex;align-items:center;margin-left:8px;font-size:12px;font-weight:600;border-radius:999px;padding:1px 8px;border:1px solid currentColor;white-space:nowrap}
+.risk-low{color:var(--c-matched)}
+.risk-medium{color:#8a5a12}
+.risk-high{color:var(--brand)}
+.risk-reason{margin:6px 0 0;font-size:14px;color:var(--ink-2)}
+/* Agent orchestration trace and the prepared decision. */
+.orch{margin-top:18px;padding-top:14px;border-top:1px solid var(--line)}
+.orch-steps{margin:8px 0;padding-left:20px;display:grid;gap:8px}
+.orch-steps .never{display:block;color:var(--brand);font-size:13px}
+.rules-check{display:inline-block;margin-left:6px;font-size:12px;color:var(--ink-3)}
+.rules-check.ok{color:var(--c-matched)}
+.decision-card{border:1px solid var(--line);border-left:4px solid var(--c-delayed);border-radius:10px;padding:14px 16px;margin:10px 0 14px;display:grid;gap:8px}
+.decision-card h3{margin:0}
+.decision-card .draft{white-space:pre-wrap;font-size:14px;color:var(--ink-2)}

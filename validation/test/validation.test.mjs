@@ -63,20 +63,20 @@ test('challenge story: broad rejected, scoped recommended', () => {
   assert.equal(story.recommended_rule_id, 'PREFIX-B-V2');
 });
 
-test('replay: 120 baseline, 160 with rule, no wrong matches or regressions', () => {
+test('replay: 119 baseline, 159 with rule, no wrong matches or regressions', () => {
   const c = compareRules(BASELINE_RULE, scoped, snapshot(), d.answerKey);
-  assert.equal(c.baseline.matched, 120);
-  assert.equal(c.candidate.matched, 160);
+  assert.equal(c.baseline.matched, 119);
+  assert.equal(c.candidate.matched, 159);
   assert.equal(c.newly_matched, 40);
   assert.equal(c.candidate.score.wrong_matches, 0);
   assert.equal(c.regressions.length, 0);
   assert.equal(c.safe, true);
 });
 
-test('replay after arrivals: 176 matched, 24 unresolved, all scored correct', () => {
+test('replay after arrivals: 175 matched, 25 unresolved, all scored correct', () => {
   const run = replay(scoped, snapshot({ settlements: [...d.settlements, ...d.arrivals.map(a => a.record)], clock: '2026-10-19T10:00:00+08:00' }));
   const s = score(run, d.answerKey, 'after_replay');
-  assert.equal(s.correct_matches, 176);
+  assert.equal(s.correct_matches, 175);
   assert.equal(s.wrong_matches + s.missed_matches, 0);
   assert.equal(run.outcomes.filter(o => o.category === 'OVERDUE_SETTLEMENT').length, 4);
 });
@@ -125,7 +125,7 @@ test('service: full flow and simulated clock', () => {
   assert.throws(() => s.advance('2026-10-19T08:00:00+08:00'), /backwards/);
   assert.equal(s.advance('2026-10-19T09:15:00+08:00').released.length, 16);
   assert.equal(s.advance('2026-10-19T09:30:00+08:00').released.length, 0);
-  assert.equal(s.currentReplay().score.correct_matches, 176);
+  assert.equal(s.currentReplay().score.correct_matches, 175);
 });
 
 test('service: injections behave as designed', () => {
