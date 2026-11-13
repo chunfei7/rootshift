@@ -1,0 +1,70 @@
+import express from "express";
+
+import {
+  beginOrchestratorRun,
+  getOrchestratorProgress,
+  getOrchestratorRun,
+  startOrchestratorRun
+} from "../services/orchestratorService.js";
+
+const router = express.Router();
+
+/*
+  =========================================================
+  ORCHESTRATOR DESK
+
+  POST /run   start Mei Ling's morning run (?use_qwen=true to
+              let Qwen route every case; slow, off by default)
+  GET  /run   re-read the last run with live case outcomes
+  =========================================================
+*/
+
+router.post("/run", async (req, res) => {
+  try {
+    res.json(
+      await startOrchestratorRun({
+        useQwen: req.query.use_qwen === "true"
+      })
+    );
+  } catch (error) {
+    console.error(error.message);
+    res.status(error.status || 500).json({ error: error.message });
+  }
+});
+
+router.get("/run", (req, res) => {
+  try {
+    const run = getOrchestratorRun();
+    if (!run) {
+      return res.status(404).json({ error: "No morning run yet." });
+    }
+    res.json(run);
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: "Failed to load the morning run." });
+  }
+});
+
+// Qwen morning run in the background (orchestrator routes every case,
+// specialists investigate the ones a person decides). ?use_qwen=false for rules only.
+router.post("/start", async (req, res) => {
+  try {
+    res.json(
+      await beginOrchestratorRun({ useQwen: req.query.use_qwen !== "false" })
+    );
+  } catch (error) {
+    console.error(error.message);
+    res.status(error.status || 500).json({ error: error.message });
+  }
+});
+
+router.get("/progress", async (req, res) => {
+  try {
+    res.json(await getOrchestratorProgress());
+  } catch (error) {
+    console.error(error.message);
+    res.status(error.status || 500).json({ error: error.message });
+  }
+});
+
+export default router;

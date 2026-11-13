@@ -36,57 +36,74 @@ ROUTE_BY_TYPE = {
     'Unmatched transaction': 'missing_or_duplicate',
 }
 
-SPECIALISTS = {
-    'reference': {
-        'name': 'Reference agent',
-        'job': 'Find why references differ and suggest one narrow fix.',
-        'never': 'Approve or apply its own fix.',
-        'finish': 'Done when one narrow fix is suggested with evidence. Stop after 2 failed tries.',
-        'knowledge': (
-            'Settlement file layouts (synthetic): SETTLEMENT_A version 1 and SETTLEMENT_B version 1 write '
-            'references as TRX followed by 8 digits. SETTLEMENT_B version 2 adds "OCBC-" to the start of '
-            'every reference. Reference comparison is case-sensitive. A fix must be limited to the settlement '
-            'system and file version where the pattern appears, and must be tested and approved before use.'
-        ),
-        'tools': ['look_up_records', 'read_export_logs'],
-    },
-    'late_payment': {
-        'name': 'Late-payment agent',
-        'job': 'Recheck when the settlement record arrives; hand over once the deadline passes.',
-        'never': 'Close a case without a matching record.',
-        'finish': 'Done when the record has arrived and matched. Stop at the 10:00 deadline.',
-        'knowledge': (
-            'Cut-off times (synthetic): settlement records normally arrive within 15 minutes of the 09:00 '
-            'batch. A PROCESSING log means the network still has the payment in progress. Anything not '
-            'received by 10:00 SGT is overdue and goes to a person.'
-        ),
-        'tools': ['check_arrivals', 'read_processing_logs'],
-    },
-    'amount': {
-        'name': 'Amount agent',
-        'job': 'Explain the gap between the two amounts and draft a query to the settlement team.',
-        'never': 'Change an amount or close the case.',
-        'finish': 'Done when a query is drafted. Stop if no fee or rate explains the gap.',
-        'knowledge': (
-            'Fee schedule (synthetic): SETTLEMENT_A charges no per-payment fee. SETTLEMENT_B may deduct a '
-            'flat 0.50 handling fee per payment. Differences above 5.00 are never explained by fees and must '
-            'be queried with the settlement team. Amounts are never corrected automatically.'
-        ),
-        'tools': ['look_up_records', 'read_fee_schedule', 'draft_query'],
-    },
-    'missing_or_duplicate': {
-        'name': 'Missing or duplicate agent',
-        'job': 'Find the missing side, a double entry, or rank the records that could match.',
-        'never': 'Pick a match on its own.',
-        'finish': 'Done when the evidence for each option is ready. Always hands the decision to a person.',
-        'knowledge': (
-            'Matching rules (synthetic): a match must be unique, one ledger entry to one settlement record, '
-            'with the same reference, amount, currency, account and date. If more than one record fits, one '
-            'side is missing, or the same payment appears twice, never choose: show the evidence for each.'
-        ),
-        'tools': ['search_both_files', 'read_past_decisions'],
-    },
+# Instructions (what an agent must do and never do) live in instructions/<key>.md.
+# Knowledge (the bank's facts it may rely on) lives in knowledge/<key>.json.
+# Keeping them apart means the team can update a fee schedule without touching an agent's limits.
+HERE = Path(__file__).resolve().parent
+TOOLS = {
+    'reference': ['look_up_records', 'read_export_logs'],
+    'late_payment': ['check_arrivals', 'read_processing_logs'],
+    'amount': ['look_up_records', 'read_fee_schedule', 'draft_query'],
+    'missing_or_duplicate': ['search_both_files', 'read_past_decisions'],
 }
+
+
+def load_instructions(key: str) -> dict:
+    """Read '# Name' and '## Job / ## Never / ## Finish' sections from instructions/<key>.md."""
+    text = (HERE / 'instructions' / f'{key}.md').read_text(encoding='utf-8')
+    out, section = {}, None
+    for line in text.splitlines():
+        if line.startswith('# '):
+            out['name'] = line[2:].strip()
+        elif line.startswith('## '):
+            section = line[3:].strip().lower()
+            out[section] = ''
+        elif section and line.strip():
+            out[section] = (out[section] + ' ' + line.strip()).strip()
+    return out
+
+
+def load_knowledge(key: str) -> dict:
+    return json.loads((HERE / 'knowledge' / f'{key}.json').read_text(encoding='utf-8'))
+
+
+ORCHESTRATOR = load_instructions('orchestrator')
+SPECIALISTS = {}
+for _key, _tools in TOOLS.items():
+    _ins, _kn = load_instructions(_key), load_knowledge(_key)
+    SPECIALISTS[_key] = {
+        'name': _ins['name'], 'job': _ins['job'], 'never': _ins['never'], 'finish': _ins['finish'],
+        'knowledge_title': _kn['title'], 'facts': _kn['facts'],
+        'knowledge': f"{_kn['title']} (synthetic): " + ' '.join(_kn['facts']),
+        'tools': _tools,
+    }
+
+
+def agent_cards(keys) -> tuple[dict, dict]:
+    """Instructions and knowledge for the agents used on a case, as two separate fields."""
+    instructions = {'orchestrator': {k: ORCHESTRATOR[k] for k in ('name', 'job', 'never', 'finish')}}
+    knowledge = {}
+    for key in keys:
+        spec = SPECIALISTS[key]
+        instructions[key] = {k: spec[k] for k in ('name', 'job', 'never', 'finish')}
+        knowledge[key] = {'title': spec['knowledge_title'], 'facts': list(spec['facts'])}
+    return instructions, knowledge
+
+
+# Why the orchestrator calls each specialist, in plain words, from the observed evidence.
+def _why(key: str, evidence: dict) -> str:
+    signals = evidence['signals']
+    if key == 'reference':
+        return ('The settlement reference has an extra "OCBC-" at the start.'
+                if 'scoped_reference_prefix' in signals else 'The two references do not agree.')
+    if key == 'amount':
+        return 'The two amounts differ.'
+    if key == 'late_payment':
+        return ('No settlement record has arrived for this payment yet.' if not evidence['candidate_count']
+                else 'The settlement record arrived late; recheck it before the 10:00 deadline.')
+    if 'multiple_candidates' in signals:
+        return f"{evidence['candidate_count']} settlement records could match this payment."
+    return 'No settlement record matches this payment under any approved rule.'
 
 
 # ---------------------------------------------------------------------------
@@ -167,6 +184,8 @@ def _make_tools(case: dict, budget: dict):
                                     'step': name, 'saw': 'Lookup budget exceeded; no data returned'})
             return json.dumps({'error': 'Lookup budget used up. Stop and hand the case to a person.'})
         observed = json.dumps(result, default=str)
+        if budget.get('on_event'):
+            budget['on_event'](budget.get('agent') or 'orchestrator', f'used {name.replace("_", " ")}')
         budget['trace'].append({'agent': budget.get('agent') or 'orchestrator',
                                 'step': name, 'saw': observed[:450]})
         return observed
@@ -361,16 +380,22 @@ def _validate_agent_finding(result: dict) -> None:
         raise ValueError('Specialist requested an unauthorised decision')
 
 
-def run_orchestration(case: dict, deterministic: dict, use_qwen: bool = True) -> dict:
+def run_orchestration(case: dict, deterministic: dict, use_qwen: bool = True,
+                      deep: bool = True, on_event=None) -> dict:
     """Investigate one case with up to two specialists. ADVISORY; never executes.
 
     Routing is derived from actual fields, not an LLM assertion or a case label.
     A shared lookup budget prevents a two-agent investigation doubling tool spend.
+    deep=False: Qwen (the orchestrator) only picks the specialists; their findings
+    come from the evidence rules. Used for low-risk cases in the morning run.
+    on_event(agent, text) reports progress for the desk; it never changes anything.
     """
+    emit = on_event or (lambda agent, text: None)
     evidence = inspect_case(case)
     route = evidence['specialists'][:2]
     rule_key = route[0]
-    budget = {'used': 0, 'calls': [], 'exceeded': False, 'trace': [], 'agent': None}
+    budget = {'used': 0, 'calls': [], 'exceeded': False, 'trace': [], 'agent': None, 'on_event': on_event}
+    why = {key: _why(key, evidence) for key in route}
     fallback_decision = mixed_decision(case, evidence) or rule_based_decision(case)
     human_review = evidence['human_review_required']
 
@@ -400,6 +425,7 @@ def run_orchestration(case: dict, deterministic: dict, use_qwen: bool = True) ->
         'decision_draft': fallback_decision,
         'execution_authorized': False,
     }
+    orchestration['instructions'], orchestration['knowledge'] = agent_cards(route)
     report = {
         'ai_enabled': False,
         'ai_explanation': deterministic.get('explanation', ''),
@@ -411,7 +437,7 @@ def run_orchestration(case: dict, deterministic: dict, use_qwen: bool = True) ->
         """Actual offline evidence checks—not fabricated LLM tool invocations."""
         for i, key in enumerate(route):
             observation = specialist_finding(key, evidence)
-            orchestration['handoffs'].append(_handoff(key, 'Inspect this case using recorded evidence.'))
+            orchestration['handoffs'].append(_handoff(key, why[key]))
             orchestration['trace'].append({'agent': key, **observation})
             orchestration['findings'].append({'specialist': key, 'status': 'rule-based',
                                              'summary': observation['saw']})
@@ -433,24 +459,38 @@ def run_orchestration(case: dict, deterministic: dict, use_qwen: bool = True) ->
         deterministic_pass()
     else:
         try:
+            emit('orchestrator', 'reading the case')
             pick = _orchestrate_with_qwen(case, llm_small)
             choice = pick.get('specialist')
-            agreed = choice == rule_key
+            reason = str(pick.get('reason', '')).strip()[:300]
+            agreed = choice in route
             orchestration['orchestrator'] = {
                 'choice': choice,
-                'reason': str(pick.get('reason', ''))[:300],
+                'reason': reason,
                 'rules_check': 'agreed' if agreed else f'overridden: evidence requires {rule_key}',
                 'ai': True,
             }
+            if agreed and reason:
+                why[choice] = reason
+            elif choice in SPECIALISTS:
+                why[rule_key] += f' (The orchestrator suggested the {SPECIALISTS[choice]["name"]}; the fixed rules overrode it.)'
+            emit('orchestrator', 'picked the ' + ' and '.join(SPECIALISTS[k]['name'] for k in route))
         except Exception as error:
             orchestration['orchestrator']['reason'] = (
                 f'Orchestrator unavailable ({type(error).__name__}); evidence rules routed it.')
+        if not deep:
+            deterministic_pass()
+            orchestration['mode'] = 'qwen-route' if orchestration['orchestrator'].get('ai') else 'rule-based'
+            if orchestration['orchestrator'].get('ai'):
+                report['limitations'] = ('Qwen picked the specialists; their findings come from the evidence '
+                                         'rules. Ask Qwen to investigate for a full AI investigation.')
 
         successful = []
-        for i, key in enumerate(route):
+        for i, key in enumerate(route if deep else []):
             next_key = route[i + 1] if i + 1 < len(route) else None
-            orchestration['handoffs'].append(_handoff(key, 'Investigate using read-only evidence tools.'))
+            orchestration['handoffs'].append(_handoff(key, why[key]))
             budget['agent'] = key
+            emit(key, 'investigating')
             if budget['exceeded'] or budget['used'] >= LOOKUP_BUDGET:
                 orchestration['handoffs'].append({
                     'from': key, 'to': 'orchestrator', 'status': 'not_mine',
@@ -473,7 +513,8 @@ def run_orchestration(case: dict, deterministic: dict, use_qwen: bool = True) ->
                     'missing_information': finding['missing_information'],
                     'risk_notes': finding['risk_notes'],
                 })
-                orchestration['handoffs'].append(_return_handoff(key, 'Evidence findings returned.', next_key))
+                orchestration['handoffs'].append(_return_handoff(key, finding['ai_explanation'][:400], next_key))
+                emit(key, 'reported back')
             except Exception as error:
                 reason = f'Specialist unavailable ({type(error).__name__}); investigation not complete.'
                 orchestration['findings'].append({'specialist': key, 'status': 'failed', 'summary': reason})
@@ -485,7 +526,9 @@ def run_orchestration(case: dict, deterministic: dict, use_qwen: bool = True) ->
                 if budget['exceeded']:
                     break
 
-        if len(successful) == len(route) and not budget['exceeded']:
+        if not deep:
+            pass
+        elif len(successful) == len(route) and not budget['exceeded']:
             report = {
                 'ai_enabled': True,
                 'ai_explanation': ' '.join(item['ai_explanation'] for item in successful),
@@ -515,7 +558,7 @@ def run_orchestration(case: dict, deterministic: dict, use_qwen: bool = True) ->
     # All eventual human handoffs occur through the orchestrator.
     if human_review or orchestration['mode'] == 'partial-fallback':
         orchestration['handoffs'].append(_handoff('person',
-            'Human review required; agent observations are advisory, not reconciliation authority.'))
+            'A person decides this one. The agents only read and suggest.'))
     orchestration['tools_used'] = budget['calls'][:LOOKUP_BUDGET]
     orchestration['lookups_used'] = min(budget['used'], LOOKUP_BUDGET)
     orchestration['trace'].extend(budget['trace'])

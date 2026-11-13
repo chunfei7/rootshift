@@ -1,0 +1,9 @@
+{
+  "title": "Fee schedule",
+  "facts": [
+    "SETTLEMENT_A charges no per-payment fee.",
+    "SETTLEMENT_B may deduct a flat 0.50 handling fee per payment.",
+    "Differences above 5.00 are never explained by fees and must be queried with the settlement team.",
+    "Amounts are never corrected automatically."
+  ]
+}

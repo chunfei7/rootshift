@@ -1,0 +1,9 @@
+{
+  "title": "Settlement file layouts",
+  "facts": [
+    "SETTLEMENT_A version 1 and SETTLEMENT_B version 1 write references as TRX followed by 8 digits.",
+    "SETTLEMENT_B version 2 adds \"OCBC-\" to the start of every reference.",
+    "Reference comparison is case-sensitive.",
+    "A fix must be limited to the settlement system and file version where the pattern appears, and must be tested and approved before use."
+  ]
+}

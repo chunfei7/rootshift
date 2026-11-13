@@ -124,7 +124,8 @@ class EvidenceRoutingTests(unittest.TestCase):
         case = fixture_case()
         draft = mixed_decision(case, inspect_case(case))
         self.assertEqual(draft['recommended_decision'], 'ESCALATE')
-        self.assertIn('+5000', draft['reason'])
+        self.assertIn('50.00 higher', draft['reason'])  # the +5000 minor-unit gap, in plain money
+        self.assertIn('OCBC-', draft['reason'])
         self.assertIn('OCBC-', draft['draft_query'])
         self.assertEqual(run_orchestration(case, DETERMINISTIC, False)['orchestration']['decision_draft'], draft)
 

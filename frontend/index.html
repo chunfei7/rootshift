@@ -7,22 +7,22 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Public+Sans:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="styles.css?v=split-6-agents-1">
+<link rel="stylesheet" href="styles.css?v=desk-3">
 </head>
 <body>
 <div class="topbar">
-  <a class="brand" href="#queue"><span class="logo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M4 20V4h8a5 5 0 0 1 0 10H4m8 0 7 6M16 4h4v4" stroke="currentColor" stroke-width="1.8"/></svg></span>ROOTSHIFT</a>
-  <nav aria-label="Primary navigation"><button data-view="queue" class="active">Exception queue</button><button data-view="rules">Proposed fixes</button><button data-view="metrics">Performance</button><button data-view="audit">Audit trail</button><button data-view="demo">Demo</button><details class="nav-more" id="nav-more"><summary>More <span aria-hidden="true">▾</span></summary><div class="more-panel"><label for="nav-auto"><span>Auto run</span><input type="checkbox" id="nav-auto" aria-label="Auto run Qwen on opening a case"></label></div></details></nav>
+  <a class="brand" href="#desk"><span class="logo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M4 20V4h8a5 5 0 0 1 0 10H4m8 0 7 6M16 4h4v4" stroke="currentColor" stroke-width="1.8"/></svg></span>ROOTSHIFT</a>
+  <nav aria-label="Primary navigation"><button data-view="desk" class="active">Orchestrator desk</button><button data-view="queue">All cases</button><button data-view="rules">Fixes</button><button data-view="metrics">Results</button><button data-view="audit">Audit trail</button><details class="nav-more" id="nav-more"><summary>More <span aria-hidden="true">▾</span></summary><div class="more-panel"><label for="nav-auto"><span>Ask Qwen on opening a case</span><input type="checkbox" id="nav-auto"></label><button class="more-link" data-view="demo">Demo tools</button></div></details></nav>
   <div class="side-note"><span class="dot"></span>Operations sandbox · synthetic data</div>
 </div>
 <main>
   <header class="subbar">
-    <span class="crumbs">Operations <span aria-hidden="true">/</span> <strong id="breadcrumb">Exception queue</strong></span>
+    <span class="crumbs">Operations <span aria-hidden="true">/</span> <strong id="breadcrumb">Orchestrator desk</strong></span>
     <span class="subbar-right"><span class="clock" id="clock" title="Simulation clock">09:00 SGT</span><span class="demo">Connecting…</span></span>
   </header>
   <div id="app" aria-live="polite"><p class="loading">Loading reconciliation records…</p></div>
 </main>
 <div id="toast" role="status"></div>
-<script type="module" src="app.js?integrated=17&v=split-6-agents-1"></script>
+<script type="module" src="app.js?integrated=17&v=desk-3"></script>
 </body>
 </html>

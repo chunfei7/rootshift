@@ -60,6 +60,7 @@ def inspect_case(case: dict) -> dict:
         'specialists': [default_route],
         'human_review_required': baseline_type in ('Amount mismatch', 'Ambiguous match', 'Unmatched transaction'),
         'amount_gap_minor': None,
+        'currency': ledger.get('currency'),
     }
     if len(candidates) != 1:
         signals.append('no_candidate' if not candidates else 'multiple_candidates')
@@ -139,23 +140,29 @@ def specialist_finding(key: str, evidence: dict) -> dict:
     signals = evidence['signals']
     if key == 'reference':
         if 'scoped_reference_prefix' in signals:
-            message = ('One settlement uses the literal OCBC- prefix in scoped '
-                       'SETTLEMENT_B version 2; original references remain unchanged.')
+            message = ('Settlement system B, file version 2, added "OCBC-" to the reference. '
+                       'Nothing else in the reference differs.')
         else:
-            message = 'Reference difference could not be verified under the scoped prefix policy.'
+            message = 'The references differ in a way the approved fix does not cover.'
         step = 'inspect_reference'
     elif key == 'amount':
         gap = evidence.get('amount_gap_minor')
-        message = (f'Settlement and ledger differ by {gap} minor currency units; '
-                   'human review is required and amounts must not be changed.') if gap is not None else (
-                   'Insufficient amount evidence; human review required.')
+        currency = evidence.get('currency') or ''
+        message = (f'The settlement amount is {currency} {abs(gap) / 100:,.2f} '
+                   f"{'higher' if gap > 0 else 'lower'} than the bank's. No fee explains it, "
+                   'so a person must review it. Amounts are never changed.').replace('  ', ' ') if gap is not None else (
+                   'The amounts could not be compared, so a person must review it.')
         step = 'inspect_amount'
     elif key == 'late_payment':
-        message = 'Check record arrival and simulation deadline before deciding the next action.'
+        message = ('No settlement record yet. Recheck when it arrives; hand to a person after 10:00.'
+                   if not evidence['candidate_count'] else
+                   'The settlement record has arrived. The rules re-check it before matching.')
         step = 'inspect_arrival'
     else:
-        message = (f"There are {evidence['candidate_count']} supplied settlement candidates; "
-                   'do not select a match without independent uniqueness checks.')
+        count = evidence['candidate_count']
+        message = (f'{count} settlement records could match. The evidence for each is ready; '
+                   'a person chooses.' if count > 1 else
+                   'No settlement record matches under any approved rule. A person must check it.')
         step = 'inspect_candidates'
     return {'step': step, 'saw': message}
 
@@ -170,10 +177,11 @@ def mixed_decision(case: dict, evidence: dict) -> dict | None:
     currency = str(ledger.get('currency') or 'currency unknown')
     return {
         'recommended_decision': 'ESCALATE',
-        'reason': (f'Scoped reference prefix AND amount mismatch ({gap:+d} minor units). '
-                   'A reference fix alone cannot safely match this payment.'),
-        'draft_query': (f"Please investigate payment {ledger.get('reference')}: ledger amount "
-                        f"{ledger.get('amount_minor')} minor units versus settlement amount "
-                        f"{settlement.get('amount_minor')} minor units ({currency}); "
-                        'settlement reference also has the OCBC- prefix. Confirm both discrepancies.'),
+        'reason': (f'Two problems: the reference has the extra "OCBC-" AND the settlement amount is '
+                   f"{currency} {abs(gap) / 100:,.2f} {'higher' if gap > 0 else 'lower'}. "
+                   'The reference fix alone cannot safely match this payment.'),
+        'draft_query': (f"Hello settlement team, for payment {ledger.get('reference')} our ledger shows "
+                        f"{currency} {ledger.get('amount_minor') / 100:,.2f} but your file shows "
+                        f"{currency} {settlement.get('amount_minor') / 100:,.2f}, and your reference has an "
+                        'extra "OCBC-" at the start. Could you confirm the correct amount and reference?'),
     }
