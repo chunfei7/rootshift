@@ -264,11 +264,11 @@ function whoDoesWhat(){
 function deskView(){
  const actions=`<div class="heading-actions"><button id="advance" ${clock==='10:00'?'disabled':''}>${icon('clock')}${advanceLabel()}</button><button id="reset-demo" class="ghost" title="Restore every case, the clock and fix approvals to 09:00">${icon('reset')}Reset demo</button></div>`;
  app.innerHTML=heading('Orchestrator desk','Good morning, Mei Ling. The orchestrator checks today\'s payments and brings you only the ones a person must decide.',actions)
-  +(runBusy&&runProgress?liveRun():'')+(run?deskGuide()+deskSummary()+fixCard()+deskList():runBusy&&runProgress?'':deskIntro())+whoDoesWhat();
+  +(runBusy&&runProgress?liveRun():'')+(runError&&!runBusy?runRecovery():'')+(run?deskGuide()+deskSummary()+fixCard()+deskList():runBusy&&runProgress?'':deskIntro())+whoDoesWhat();
  const on=(sel,fn)=>document.querySelector(sel)?.addEventListener('click',fn);
  const current=deskSteps().find(s=>!s.done);
  on('#guide-go',()=>current?.go());on('#guide-results',()=>{view='metrics';render();});
- on('#run-start',startRun);on('#run-again',startRun);on('#advance',advance);
+ on('#run-start',()=>startRun());on('#run-again',()=>startRun());on('#run-rules-only',()=>startRun(false));on('#advance',advance);
  document.querySelector('#run-full')?.addEventListener('change',e=>{runFull=e.target.checked;});
  on('#reset-demo',e=>resetDemo(e.currentTarget));
  on('#fix-apply',resolveGroup);on('#fix-agent',askFixAgent);on('#fix-approve',approveFix);
@@ -283,13 +283,20 @@ function deskView(){
   act(()=>api('/cases/'+encodeURIComponent(id)+'/review',{decision:d.recommended_decision,reason:`Accepted the agents' recommendation: ${d.reason}`,actor:'DEMO-ANALYST'}),`${id}: recommendation accepted and recorded.`);
  });
 }
-let runProgress=null,runFull=false;
+let runProgress=null,runFull=false,runError=null;
+function runRecovery(){
+ return `<section class="panel" role="alert"><h2>Morning run interrupted</h2>
+ <p>${escape(runError)}</p>
+ <p>${run?'The last completed results are still shown. ':''}If Qwen is unavailable but the local AI service is running, you can continue with rules.</p>
+ <button class="ghost" id="run-rules-only">Run without Qwen</button></section>`;
+}
 const fullToggle=()=>`<label class="inline-check full-toggle"><input type="checkbox" id="run-full" ${runFull?'checked':''}> Investigate every case with Qwen, not only the ones you decide (slower: several minutes)</label>`;
-async function startRun(){
+async function startRun(useQwen=true){
  if(runBusy||busy)return;
- runBusy=true;runProgress={done:0,total:cases.length,active:[],events:[]};render();
- try{await api('/orchestrator/start'+(runFull?'?full=true':''),{});await followRun();}
- catch(e){toast(e.message);runBusy=false;runProgress=null;render();}
+ runBusy=true;runError=null;runProgress={done:0,total:cases.length,active:[],events:[]};render();
+ const query=useQwen?(runFull?'?full=true':''):'?use_qwen=false';
+ try{await api('/orchestrator/start'+query,{});await followRun();}
+ catch(e){runError=e.message;runBusy=false;runProgress=null;render();}
 }
 // Poll the background run and show the agents working, until it is saved.
 async function followRun(){
@@ -299,12 +306,13 @@ async function followRun(){
    await new Promise(r=>setTimeout(r,1500));
    const p=await api('/orchestrator/progress');
    if(p.status==='failed')throw new Error(p.error||'The morning run failed.');
-   if(p.status!=='running')break;
+   if(p.status==='done')break;
+   if(p.status!=='running')throw new Error('The morning run is no longer active. Start it again.');
    runProgress=p;if(view==='desk'&&!selected&&!busy)render();
   }
   const recheck=runProgress?.recheck;
   await refreshData();toast(recheck?'Late payments rechecked. The rules matched the safe ones.':'Morning run finished. Here is what needs you.');
- }catch(e){toast(e.message);}
+ }catch(e){runError=e.message;}
  finally{runBusy=false;runProgress=null;render();}
 }
 function liveRun(){
@@ -493,14 +501,14 @@ function resolveGroup(){
 function resetDemo(btn){
  if(!btn.classList.contains('confirm')){btn.classList.add('confirm');btn.innerHTML=`${icon('reset')}Click again to reset`;clearTimeout(resetDemo.t);resetDemo.t=setTimeout(()=>{if(btn.isConnected){btn.classList.remove('confirm');btn.innerHTML=`${icon('reset')}Reset demo`}},4000);return;}
  clearTimeout(resetDemo.t);
- act(async()=>{await api('/demo/reset',{});selected=null;returnCase=null;latestTestReport=null;ruleEditing=false;for(const k in investigations)delete investigations[k];run=null;runProgress=null;fixReport=null;fixAttempts=null;openWhy.clear();deskTab='needs';view='desk';page=1;query='';filter='All statuses';type='All types';},'Demo reset. All cases, the clock and rule approvals are back to the start.');
+ act(async()=>{await api('/demo/reset',{});selected=null;returnCase=null;latestTestReport=null;ruleEditing=false;for(const k in investigations)delete investigations[k];run=null;runProgress=null;runError=null;fixReport=null;fixAttempts=null;openWhy.clear();deskTab='needs';view='desk';page=1;query='';filter='All statuses';type='All types';},'Demo reset. All cases, the clock and rule approvals are back to the start.');
 }
 async function advance(){
  if(clock==='10:00'||busy||runBusy)return;
  await act(()=>api('/simulation/advance',{to:clock==='09:00'?'09:15':'10:00'}),'Clock advanced. Arriving records are checked by the rules; safe unique matches close on their own.');
  if(!run)return;
  // The orchestrator sends the late payments back to the Late-payment agent to recheck and explain.
- try{const r=await api('/orchestrator/recheck',{});if(r.status==='running'){runProgress={...r,active:[],events:[]};render();await followRun();}}
+ try{const r=await api('/orchestrator/recheck',{});if(r.status==='running'){runError=null;runProgress={...r,active:[],events:[]};render();await followRun();}}
  catch(e){toast(e.message);}
 }
 
@@ -754,7 +762,7 @@ function emptyState(){
 async function init(){
  document.querySelector('.demo').textContent='Connecting…';
  app.innerHTML='<section class="panel"><p>Loading saved cases from the backend…</p></section>';
- try{await refreshData();render();api('/orchestrator/progress').then(p=>{if(p.status==='running'&&!runBusy){runProgress=p;followRun();render();}}).catch(()=>{});}
+ try{await refreshData();render();api('/orchestrator/progress').then(p=>{if(p.status==='running'&&!runBusy){runProgress=p;followRun();render();}else if(p.status==='failed'&&!runBusy){runError=p.error||'The morning run failed.';render();}}).catch(()=>{});}
  catch(e){document.querySelector('.demo').textContent='Backend offline';app.innerHTML=`<section class="panel"><h1>Backend unavailable</h1><p>${escape(e.message)}</p><p>Run <code>npm start</code> inside the backend folder, then retry. The website expects http://localhost:3000.</p><button id="retry">Retry connection</button></section>`;document.querySelector('#retry').onclick=init;}
 }
 document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{view=b.dataset.view;selected=null;returnCase=null;ruleEditing=false;render()});document.querySelector('.brand').onclick=e=>{e.preventDefault();view='desk';selected=null;render()};init();
