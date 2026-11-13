@@ -5,6 +5,9 @@ const read=p=>JSON.parse(readFileSync(new URL('../rootshift-data/'+p,import.meta
 const ledger=read('input/internal_ledger.json'),settlements=read('input/settlement_records.json');
 assert.equal(ledger.filter(l=>candidates(l,settlements,false).length===1).length,119);
 assert.equal(ledger.filter(l=>candidates(l,settlements,true).length===1).length,159);
+const mixed=ledger.find(l=>l.ledger_id==='L0120');
+assert.ok(mixed);
+assert.equal(canLink(mixed,settlements,ledger,{},true),false);
 const prefix=ledger.find(l=>classify(l,settlements)==='Prefix mismatch');
 assert.equal(canLink(prefix,settlements,ledger,{},false),false);
 assert.equal(canLink(prefix,settlements,ledger,{},true),true);
@@ -18,4 +21,4 @@ for(const c of read('simulation/challenges.json')) {
 }
 const after=[...settlements,...read('simulation/arrival_events.json').map(e=>e.record)];
 assert.equal(ledger.filter(l=>candidates(l,after,true).length===1).length,175);
-console.log('PASS: 119 baseline, 159 scoped, 175 after arrivals, nine challenges, duplicate links and reverse uniqueness.');
+console.log('PASS: baseline, scoped matching, delayed arrivals, nine challenges, duplicate links and reverse uniqueness.');

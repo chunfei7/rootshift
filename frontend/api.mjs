@@ -1,7 +1,7 @@
 export function createApi(base='http://localhost:3000/api', fetcher=globalThis.fetch) {
  return async function request(path,body) {
   const controller=new AbortController();
-  const timer=setTimeout(()=>controller.abort(),path.includes('/investigate')?105000:15000);
+  const timer=setTimeout(()=>controller.abort(),/\/investigate(?:[?]|$)/.test(path)||path.includes('/orchestrator/fix')?105000:15000);
   try {
    const response=await fetcher(base+path,{method:body===undefined?'GET':'POST',headers:body===undefined?{}:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body),signal:controller.signal});
    const data=await response.json();

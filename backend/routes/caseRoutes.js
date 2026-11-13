@@ -11,6 +11,8 @@ import {
 
 import {
   getSavedInvestigation,
+  getCaseInvestigationJob,
+  startCaseInvestigation,
   investigateCase
 } from "../services/aiInvestigationService.js";
 
@@ -90,17 +92,19 @@ router.get("/:id/audit", (req, res) => {
   =========================================================
   AI INVESTIGATION (advisory only)
 
-  GET  /cases/:id/investigation   saved result or null
-  POST /cases/:id/investigate     run (or re-run) it
+  GET  /cases/:id/investigation       saved result and latest job status
+  POST /cases/:id/investigate/start  start or join a background job (202)
+  POST /cases/:id/investigate        synchronous API for existing clients
                                   ?use_qwen=false for rules only
   =========================================================
 */
 
 router.get("/:id/investigation", (req, res) => {
   try {
-    res.json({
-      investigation:
-        getSavedInvestigation(req.params.id)
+    const investigation = getSavedInvestigation(req.params.id);
+    res.set("Cache-Control", "no-store").json({
+      investigation,
+      job: getCaseInvestigationJob(req.params.id, investigation)
     });
   } catch (error) {
     console.error(error);
@@ -108,6 +112,15 @@ router.get("/:id/investigation", (req, res) => {
     res.status(500).json({
       error: "Failed to load the AI investigation."
     });
+  }
+});
+
+router.post("/:id/investigate/start", (req, res) => {
+  try {
+    const job = startCaseInvestigation(req.params.id, { useQwen: req.query.use_qwen !== "false" });
+    res.status(202).json({ job });
+  } catch (error) {
+    res.status(error.status || 500).json({ error: error.message });
   }
 });
 

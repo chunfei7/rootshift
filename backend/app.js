@@ -11,6 +11,14 @@ import caseRoutes
 import simulationRoutes
   from "./routes/simulationRoutes.js";
 
+import orchestratorRoutes
+  from "./routes/orchestratorRoutes.js";
+
+import {
+  clearOrchestratorRun,
+  forgetOrchestratorJob
+} from "./services/orchestratorService.js";
+
 import {
   runReconciliation,
   getMetrics
@@ -32,7 +40,8 @@ import {
 
 import {
   getSavedRootCause,
-  investigateRootCause
+  investigateRootCause,
+  forgetCaseInvestigationJobs
 } from "./services/aiInvestigationService.js";
 
 import {
@@ -128,6 +137,11 @@ app.use(
 app.use(
   "/api/simulation",
   simulationRoutes
+);
+
+app.use(
+  "/api/orchestrator",
+  orchestratorRoutes
 );
 
 /*
@@ -275,7 +289,10 @@ function demoResetHandler(
 ) {
   try {
     seedDemoData();
+    forgetCaseInvestigationJobs();
     resetRuntime();
+    clearOrchestratorRun();
+    forgetOrchestratorJob();
 
     res.json({
       message:

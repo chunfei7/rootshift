@@ -1,0 +1,8 @@
+{
+  "title": "Cut-off times",
+  "facts": [
+    "Settlement records normally arrive within 15 minutes of the 09:00 batch.",
+    "A PROCESSING log means the network still has the payment in progress.",
+    "Anything not received by 10:00 SGT is overdue and goes to a person."
+  ]
+}

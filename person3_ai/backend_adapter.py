@@ -54,7 +54,7 @@ def adapt_backend_case(case):
     }
 
 
-def investigate_backend_case(case, use_qwen=True):
+def investigate_backend_case(case, use_qwen=True, deep=True, on_event=None):
     try:
         from .ai_investigation import investigate_case_verified
     except ImportError:
@@ -86,7 +86,7 @@ def investigate_backend_case(case, use_qwen=True):
         from .orchestration import run_orchestration
     except ImportError:
         from orchestration import run_orchestration
-    orchestrated = run_orchestration(case, deterministic, use_qwen=use_qwen)
+    orchestrated = run_orchestration(case, deterministic, use_qwen=use_qwen, deep=deep, on_event=on_event)
     ai = orchestrated['ai_report']
     return {
         'case_id': adapted['case_id'],
@@ -102,3 +102,113 @@ def investigate_backend_case(case, use_qwen=True):
         'backend_proposed_action': case.get('proposed_action'),
         'notice': 'Advisory only: backend validates eligibility and executes permitted actions independently.',
     }
+
+
+
+class BatchProgress:
+    """Live progress of a morning run, read by the desk while it works. Thread-safe."""
+
+    def __init__(self, total=0):
+        import threading
+        from collections import deque
+        self.lock = threading.Lock()
+        self.total, self.done = total, 0
+        self.active = {}
+        self.events = deque(maxlen=14)
+        self.qwen_routed = self.qwen_investigated = 0
+
+    def event(self, case_id, agent, text):
+        with self.lock:
+            self.active[case_id] = {'agent': agent, 'text': text}
+            self.events.append({'case_id': case_id, 'agent': agent, 'text': text})
+
+    def finish(self, case_id, row):
+        with self.lock:
+            self.active.pop(case_id, None)
+            self.done += 1
+            self.qwen_routed += bool((row.get('orchestrator') or {}).get('ai'))
+            self.qwen_investigated += row.get('mode') == 'qwen-agent'
+
+    def snapshot(self):
+        with self.lock:
+            return {'total': self.total, 'done': self.done,
+                    'active': [{'case_id': k, **v} for k, v in self.active.items()],
+                    'events': list(self.events), 'qwen_routed': self.qwen_routed,
+                    'qwen_investigated': self.qwen_investigated}
+
+
+def _needs_deep_look(case, seen_reference):
+    """Qwen specialists investigate every case a person must decide, plus ONE of the shared-cause
+    reference cases (they share one cause, so one investigation covers them)."""
+    try:
+        from .evidence_routing import inspect_case
+    except ImportError:
+        from evidence_routing import inspect_case
+    evidence = inspect_case(case)
+    if evidence['human_review_required']:
+        return True
+    if evidence['specialists'] == ['reference'] and not seen_reference:
+        seen_reference.append(case.get('case_id'))
+        return True
+    return False
+
+
+def _batch_row(full):
+    o, ai = full['orchestration'], full['ai_report']
+    return {
+        'case_id': full['case_id'],
+        'explanation': full['explanation'],
+        'ai_explanation': ai.get('ai_explanation') if ai.get('ai_enabled') else None,
+        'mode': o['mode'],
+        'orchestrator': o['orchestrator'],
+        'specialists': o['specialists'],
+        'handoffs': o['handoffs'],
+        'trace': o['trace'],
+        'instructions': o['instructions'],
+        'knowledge': o['knowledge'],
+        'decision_draft': o['decision_draft'],
+        'human_review_required': o['human_review_required'],
+        'execution_authorized': False,
+    }
+
+
+def investigate_batch(cases, use_qwen=False, progress=None, workers=8, full=False):
+    """The orchestrator's morning run over every mismatch. Advisory only.
+
+    With Qwen, the Qwen orchestrator routes every case and Qwen specialists investigate
+    the cases a person must decide (those start first). Cases run in parallel.
+    One bad case never stops the batch.
+    """
+    from concurrent.futures import ThreadPoolExecutor
+    cases = list(cases) if isinstance(cases, list) else []
+    progress = progress or BatchProgress()
+    progress.total = len(cases)
+    seen_reference = []
+    plan = []
+    for case in cases:
+        try:
+            deep = bool(use_qwen) and (full or _needs_deep_look(case, seen_reference))
+        except Exception:
+            deep = False
+        plan.append((case, deep))
+    order = sorted(range(len(plan)), key=lambda i: not plan[i][1])
+    results = [None] * len(plan)
+
+    def work(i):
+        case, deep = plan[i]
+        case_id = case.get('case_id') if isinstance(case, dict) else None
+        try:
+            full = investigate_backend_case(
+                case, use_qwen=use_qwen, deep=deep,
+                on_event=lambda agent, text: progress.event(case_id, agent, text))
+            row = _batch_row(full)
+        except Exception as error:  # reported; the backend sends the case to a person
+            row = {'case_id': case_id, 'error': f'{type(error).__name__}: {error}'}
+        results[i] = row
+        progress.finish(case_id, row)
+
+    with ThreadPoolExecutor(max_workers=workers if use_qwen else 1) as pool:
+        list(pool.map(work, order))
+    snap = progress.snapshot()
+    return {'cases': results, 'qwen_routed': snap['qwen_routed'],
+            'qwen_investigated': snap['qwen_investigated']}

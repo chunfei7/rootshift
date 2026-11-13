@@ -38,7 +38,7 @@ assert.equal(healed.audit_events.find(e=>e.event_type==='AUTOMATIC_RESOLUTION').
 const injected=injectOperational('AMOUNT_MISMATCH');runReconciliation();syncValidation();
 assert.equal(v.ledger.length,201);assert(getCases().some(c=>c.ledger_reference===injected.ledger[0].reference));
 // Deterministic fake AI transport proves cache invalidation without sending data or spending API credits.
-globalThis.fetch=async()=>({ok:true,json:async()=>({root_cause:'TEST',explanation:'test',proposed_action:'RECHECK_LATER',ai_report:{ai_enabled:false}})});
+globalThis.fetch=async(_url, options)=>({ok:true,json:async()=>({case_id:JSON.parse(options.body).case_id,root_cause:'TEST',explanation:'test',proposed_action:'RECHECK_LATER',ai_report:{ai_enabled:false}})});
 const delayed=getCases().find(c=>c.type==='Delayed settlement'&&getCaseById(c.case_id).related_settlements.length===0).case_id;
 await investigateCase(delayed,{useQwen:false});assert(getSavedInvestigation(delayed));
 await investigateRootCause({useQwen:false});assert(getSavedRootCause());

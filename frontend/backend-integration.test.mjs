@@ -4,7 +4,7 @@ import {createApi,loadWorkspace} from './api.mjs';
 if(process.env.ROOTSHIFT_DISPOSABLE_TEST!=='YES')throw new Error('Requires ROOTSHIFT_DISPOSABLE_TEST=YES and a disposable backend on port 3107.');
 const api=createApi('http://localhost:3107/api');
 let state=await loadWorkspace(api);
-assert.equal(state.cases.length,80);assert.equal(state.metrics.exact_matches_reconciled,120);
+assert.equal(state.cases.length,81);assert.equal(state.metrics.exact_matches_reconciled,119);
 const prefix=state.cases.find(c=>c.type==='Prefix mismatch');
 const amount=state.cases.find(c=>c.type==='Amount mismatch');
 await assert.rejects(()=>api(`/cases/${prefix.id}/resolve`,{}),/Approved prefix/);
@@ -28,9 +28,17 @@ await api(`/cases/${prefix.id}/resolve`,{rule_approved:true});
 assert.equal((await api(`/cases/${prefix.id}`)).audit_events.length,events);
 await api('/simulation/advance',{to:'09:15'});
 state=await loadWorkspace(api);
-const delayed=state.cases.find(c=>c.type==='Delayed settlement'&&c.raw.controls.automatic_resolution_allowed);
-assert(delayed);await api(`/cases/${delayed.id}/resolve`,{});
+const late=state.cases.filter(c=>c.type==='Delayed settlement');
+assert.equal(late.filter(c=>c.status==='Resolved').length,16);
+assert.equal(late.filter(c=>c.status==='Pending').length,4);
+assert.ok(late.filter(c=>c.status==='Resolved').every(c=>
+ c.events.some(e=>e.actor==='ROOTSHIFT_RECHECK'&&e.type==='AUTOMATIC_RESOLUTION')&&
+ c.events.some(e=>e.type==='VERIFICATION_PASSED')));
 await api('/simulation/advance',{to:'10:00'});
 state=await loadWorkspace(api);
 assert.equal(state.cases.filter(c=>c.type==='Delayed settlement'&&c.status==='Escalated').length,4);
+const mixed=state.cases.find(c=>c.l.reference==='TRX38304646');
+assert.equal(mixed.status,'New');
+assert.equal(mixed.raw.controls.automatic_resolution_allowed,false);
+assert.equal(mixed.settlements[0].amount_minor-mixed.l.amount_minor,5000);
 console.log('PASS: real API loading, approval gating, validation, resolution, review, fresh-load persistence, idempotency and delayed settlement.');

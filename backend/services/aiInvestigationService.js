@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import db from "../database.js";
 
 import {
@@ -29,6 +30,14 @@ const AI_TIMEOUT_MS =
   Number(process.env.AI_TIMEOUT_MS) ||
   90000;
 
+// Background work has its own deadline, independent of browser requests.
+const CASE_JOB_TIMEOUT_MS = Number(process.env.AI_CASE_JOB_TIMEOUT_MS) || 300000;
+const caseJobs = new Map();
+
+function statusError(message, status) {
+  return Object.assign(new Error(message), { status });
+}
+
 db.exec(`
   CREATE TABLE IF NOT EXISTS ai_investigations (
     case_id TEXT PRIMARY KEY,
@@ -59,66 +68,119 @@ export function getSavedInvestigation(caseId) {
   );
 }
 
+export function forgetCaseInvestigationJobs() {
+  for (const job of caseJobs.values()) job.controller.abort();
+  caseJobs.clear();
+}
+
 export function clearInvestigations() {
+  forgetCaseInvestigationJobs();
   db.exec(`DELETE FROM ai_investigations;`);
 }
 
-export async function investigateCase(
-  caseId,
-  { useQwen = true } = {}
-) {
-  const caseRecord =
-    getCaseById(caseId);
+function snapshot(caseRecord) {
+  // Audit events can be added independently without changing the evidence.
+  const { audit_events, ...evidence } = caseRecord;
+  return JSON.stringify(evidence);
+}
 
-  if (!caseRecord) {
-    const error = new Error("Case not found");
-    error.status = 404;
-    throw error;
+function publicJob(job) {
+  return {
+    job_id: job.id,
+    status: job.status,
+    ...(job.error ? { error: job.error } : {})
+  };
+}
+
+export function getCaseInvestigationJob(caseId, investigation) {
+  const job = caseJobs.get(caseId);
+  // Advancing the clock invalidates saved reports. Do not advertise a cleared
+  // result as a successful job when opening the case again.
+  if (!job || (job.status === "done" && !investigation)) return null;
+  return publicJob(job);
+}
+
+function launchCaseInvestigation(caseId, useQwen, timeout) {
+  const active = caseJobs.get(caseId);
+  if (active?.status === "running") {
+    if (active.useQwen !== useQwen) {
+      throw statusError("An investigation for this case is already running.", 409);
+    }
+    return active;
   }
 
-  const controller = new AbortController();
-  const timer = setTimeout(
-    () => controller.abort(),
-    AI_TIMEOUT_MS
+  const caseRecord = getCaseById(caseId);
+  if (!caseRecord) throw statusError("Case not found", 404);
+
+  const job = { id: randomUUID(), status: "running", useQwen, controller: new AbortController() };
+  caseJobs.set(caseId, job);
+  job.promise = runCaseInvestigation(caseRecord, job, timeout).then(
+    investigation => {
+      job.status = "done";
+      return investigation;
+    },
+    error => {
+      job.status = "failed";
+      job.error = error.status ? error.message : "The investigation could not be saved. Please try again.";
+      if (!error.status) console.error("Case investigation failed:", error);
+      throw error;
+    }
   );
+  // The job can finish or fail even if nobody is polling it.
+  void job.promise.catch(() => {});
+  return job;
+}
 
-  let response;
+export function startCaseInvestigation(caseId, { useQwen = true } = {}) {
+  return publicJob(launchCaseInvestigation(caseId, useQwen, CASE_JOB_TIMEOUT_MS));
+}
 
+// Retain the existing synchronous API for scripts and integrations.
+export async function investigateCase(caseId, { useQwen = true } = {}) {
+  return launchCaseInvestigation(caseId, useQwen, AI_TIMEOUT_MS).promise;
+}
+
+async function runCaseInvestigation(caseRecord, job, timeout) {
+  const caseId = caseRecord.case_id;
+  const originalEvidence = snapshot(caseRecord);
+  const timer = setTimeout(() => job.controller.abort(), timeout);
+  let response, body;
   try {
     response = await fetch(
-      `${AI_SERVICE_URL}/investigate?use_qwen=${useQwen ? "true" : "false"}`,
+      `${AI_SERVICE_URL}/investigate?use_qwen=${job.useQwen}`,
       {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json"
-        },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify(caseRecord),
-        signal: controller.signal
+        signal: job.controller.signal
       }
     );
+    // Keep the deadline active until the entire response has arrived.
+    body = await response.json();
   } catch (error) {
-    const wrapped = new Error(
-      error.name === "AbortError"
-        ? "The AI investigation service took too long to respond."
-        : `AI investigation service is not running at ${AI_SERVICE_URL}. Start it with: python -m uvicorn person3_ai.api_service:app --port 8001`
-    );
-    wrapped.status = 503;
-    throw wrapped;
+    if (job.controller.signal.aborted) {
+      throw statusError("The AI investigation service took too long to respond.", 503);
+    }
+    if (response) throw statusError("The AI investigation service returned an unreadable response.", 502);
+    throw statusError(`AI investigation service is not reachable at ${AI_SERVICE_URL}. Check that the local AI service is running.`, 503);
   } finally {
     clearTimeout(timer);
   }
 
-  const body =
-    await response.json().catch(() => ({}));
-
   if (!response.ok) {
-    const error = new Error(
-      `AI investigation service error: ${body.detail || response.status}`
-    );
-    error.status = 502;
-    throw error;
+    throw statusError(`AI investigation service error: ${body?.detail || response.status}`, 502);
   }
+  if (body?.case_id !== caseId || !body.ai_report || typeof body.ai_report.ai_enabled !== "boolean") {
+    throw statusError("The AI investigation service returned an invalid case report.", 502);
+  }
+  const current = getCaseById(caseId);
+  if (caseJobs.get(caseId) !== job || !current || snapshot(current) !== originalEvidence) {
+    throw statusError("Case evidence or the demo clock changed during investigation. Run it again for the current case.", 409);
+  }
+  return saveCaseInvestigation(caseId, body);
+}
 
+const saveCaseInvestigation = db.transaction((caseId, body) => {
   // Defence in depth: whatever the service returns, it cannot authorise execution.
   body.execution_authorized = false;
 
@@ -164,7 +226,7 @@ export async function investigateCase(
   );
 
   return getSavedInvestigation(caseId);
-}
+});
 
 /*
   =========================================================

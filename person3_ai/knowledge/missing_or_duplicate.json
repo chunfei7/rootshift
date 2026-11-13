@@ -1,0 +1,8 @@
+{
+  "title": "What makes a match unique",
+  "facts": [
+    "A match must be unique: one ledger entry to one settlement record.",
+    "The reference, amount, currency, account and date must all agree.",
+    "If more than one record fits, one side is missing, or the same payment appears twice, never choose: show the evidence for each."
+  ]
+}
