@@ -81,7 +81,7 @@ jobs:
         run: |
           node frontend/api.test.mjs
           node frontend/engine.test.mjs
-          node --test frontend/case-investigation.test.mjs
+          node --test frontend/case-investigation.test.mjs frontend/data-sources.test.mjs
 
   backend-http:
     name: Backend isolated HTTP + database checks

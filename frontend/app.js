@@ -4,6 +4,7 @@ import {renderTestReport,renderCaseDistribution} from './report-view.mjs';
 import {createApi,loadWorkspace} from './api.mjs';
 import {readCaseInvestigation} from './case-investigation.mjs';
 import {fields,normalise,candidates,classify,canLink} from './engine.mjs';
+import {dataSourcesUsed} from './data-sources.mjs';
 const app=document.querySelector('#app');
 const escape=s=>String(s??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money=l=>new Intl.NumberFormat('en-SG',{style:'currency',currency:l.currency}).format(l.amount_minor/100);
@@ -172,12 +173,14 @@ function reasoning(o){
   const status=dir==='back'&&h.status?`<span class="ho-status s-${escape(h.status)}">${escape(h.status==='needs_other'&&h.next_specialist?'Needs the '+agentName(h.next_specialist):RETURN_TEXT[h.status]||h.status)}</span>`:'';
   return `<li class="ho ${dir}"><span class="ho-path"><b>${escape(agentName(h.from))}</b>${icon('arrow')}<b>${escape(agentName(h.to))}</b>${dir==='back'?'<span class="ho-tag">reports back</span>':''}${status}</span><span class="ho-msg">${escape(h.message)}</span>${h.review?`<span class="ho-review ${h.review.verdict==='accepted'?'ok':'bad'}">${icon(h.review.verdict==='accepted'?'check':'alert')}<b>Orchestrator ${h.review.verdict==='accepted'?'accepted the report':'rejected the report'}.</b> ${escape(h.review.reason)}</span>`:''}</li>`;}).join('');
  const steps=trace.map(t=>`<li><b>${escape(agentName(t.agent))}</b> · ${escape(STEP_TEXT[t.step]||String(t.step).replaceAll('_',' '))}<span>${escape(String(t.saw||'').slice(0,220))}</span></li>`).join('');
+ const srcs=dataSourcesUsed(trace,o.knowledge).map(s=>`<li><b>${escape(s.label)}</b><span>${escape(s.detail)}</span><em>Read by ${escape(s.readBy.map(agentName).join(', '))}${s.lookups>1?` · ${s.lookups} lookups`:''}</em></li>`).join('');
  const ins=Object.entries(o.instructions||{}).map(([,i])=>`<div class="ik-item"><b>${escape(i.name)}</b><dl><dt>Job</dt><dd>${escape(i.job)}</dd><dt>Never</dt><dd>${escape(i.never)}</dd><dt>Done when</dt><dd>${escape(i.finish)}</dd></dl></div>`).join('');
  const kn=Object.entries(o.knowledge||{}).map(([k,v])=>`<div class="ik-item"><b>${escape(agentName(k))} · ${escape(v.title)}</b><ul>${(v.facts||[]).map(f=>`<li>${escape(f)}</li>`).join('')}</ul></div>`).join('');
  const pick=o.orchestrator?.ai?`<p class="orch-pick"><b>Orchestrator (Qwen)</b> picked the ${escape(agentName(o.orchestrator.choice))}. <span class="rules-check ${String(o.orchestrator.rules_check).startsWith('agreed')?'ok':''}">Rules check: ${escape(String(o.orchestrator.rules_check).startsWith('overridden')?'overridden, the evidence needs the '+agentName(o.specialists?.[0]||o.orchestrator.rules_check.split(' ').pop()):o.orchestrator.rules_check)}</span></p>`:'';
  return `<div class="why">${pick}
   <h4>How the agents handled it</h4><ol class="handoffs">${flow||'<li class="ho">No hand-offs recorded.</li>'}</ol>
   ${steps?`<h4>What they looked at</h4><ol class="trace">${steps}</ol>`:''}
+  ${srcs?`<h4>Data sources used</h4><p class="footer">Everything the agents read for this case came from these sources.</p><ul class="sources">${srcs}</ul>`:''}
   ${ins||kn?`<div class="ik"><section class="ik-box"><h4>Instructions</h4><p class="footer">What each agent must do, and must never do.</p>${ins}</section><section class="ik-box"><h4>Knowledge</h4><p class="footer">The bank's facts each agent may rely on.</p>${kn||'<p>None needed.</p>'}</section></div>`:''}
   <p class="footer">${escape(MODE_TEXT[o.mode]||o.mode||'')}. Agents only read and suggest; they never approve, match or change a record.</p></div>`;
 }
