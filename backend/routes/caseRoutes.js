@@ -117,7 +117,10 @@ router.get("/:id/investigation", (req, res) => {
 
 router.post("/:id/investigate/start", (req, res) => {
   try {
-    const job = startCaseInvestigation(req.params.id, { useQwen: req.query.use_qwen !== "false" });
+    const job = startCaseInvestigation(req.params.id, {
+      useQwen: req.query.use_qwen !== "false",
+      deskIntent: req.body?.desk_intent
+    });
     res.status(202).json({ job });
   } catch (error) {
     res.status(error.status || 500).json({ error: error.message });

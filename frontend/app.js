@@ -44,16 +44,17 @@ const investigations={};
 let autoInvestigate=false; // Opt-in for this page session; off on reload.
 const ACTION_LABEL={PROPOSE_REFERENCE_LINK:'Link the matching records, after the backend checks pass',RECHECK_LATER:'Wait and recheck when the settlement arrives',ESCALATE_ANALYST:'Send to an analyst for review',NO_ACTION:'No action needed',REQUEST_EVIDENCE:'Request the missing evidence'};
 const asList=v=>v==null||v===''?[]:Array.isArray(v)?v.map(x=>typeof x==='string'?x:JSON.stringify(x)):[typeof v==='string'?v:JSON.stringify(v)];
-async function ensureInvestigation(c,force=false){
+async function ensureInvestigation(c,force=false,deskIntent=null){
  const id=c.id,previous=investigations[id];
  if(previous?.active||(!force&&previous))return;
- const requestState={state:force?'loading':'checking',active:true,data:previous?.data};
+ const requestState={state:force?'loading':'checking',active:true,data:previous?.data,deskIntent};
  const current=()=>investigations[id]===requestState;
  investigations[id]=requestState;
  if(force)paint(id);
  try{
-  const result=await readCaseInvestigation(api,id,{force,auto:autoInvestigate,isCurrent:current,onStatus:({job,investigation})=>{
+  const result=await readCaseInvestigation(api,id,{force,auto:autoInvestigate,deskIntent,isCurrent:current,onStatus:({job,investigation})=>{
    requestState.data=investigation;
+   if(job?.status==='running')requestState.deskIntent=job.desk_intent||deskIntent;
    if(job?.status==='running'&&requestState.state!=='loading'){
     requestState.state='loading';
     paint(id);
@@ -66,10 +67,10 @@ async function ensureInvestigation(c,force=false){
    if(!current())return;
   }
   investigations[id]=result.job?.status==='failed'
-   ?{state:'error',error:result.job.error,data:result.investigation}
+   ?{state:'error',error:result.job.error,data:result.investigation,deskIntent:requestState.deskIntent}
    :result.investigation?{state:'done',data:result.investigation}:{state:'idle'};
   if(result.job?.status==='done'&&!busy&&view==='audit'&&!selected)render();
- }catch(e){if(current())investigations[id]={state:'error',error:e.message,data:requestState.data};}
+ }catch(e){if(current())investigations[id]={state:'error',error:e.message,data:requestState.data,deskIntent};}
  paint(id);
 }
 // Re-render only if the person is still looking at that case.
@@ -96,6 +97,32 @@ function aiPanel(c){
  ${asList(d.evidence_used).length||missing.length||risks.length?'</details>':''}
  <div class="ai-meta"><span class="badge plain ai-note ${live?'live':''}">${live?'Explained by AI (Qwen)':'Standard explanation'}</span><span>Advisory only: ROOTSHIFT's checks decide what can be done.</span>${d.saved_at?`<span>Saved ${escape(d.saved_at)} SGT</span>`:''}<button class="ghost" id="ai-rerun">Re-run investigation</button></div>
  ${!live&&r.limitations?`<p class="footer">${escape(r.limitations)}</p>`:''}${orchestrationPanel(d.orchestration)}`;
+}
+function deskConversation(c){
+ const inv=investigations[c.id]||{};
+ const exchange=inv.data?.desk_conversation;
+ const inFlight=inv.state==='loading'&&inv.deskIntent==='prefix_fix';
+ const error=inv.state==='error'&&inv.deskIntent==='prefix_fix';
+ const question='Can I clear '+c.id+' with the prefix fix?';
+ const tool=exchange?.evidence_tool;
+ const orchestration=inv.data?.orchestration;
+ const consulted=[...new Set((orchestration?.handoffs||[])
+  .filter(h=>h.from==='orchestrator'&&AGENT_NAMES[h.to]).map(h=>agentName(h.to)))];
+ const answer=exchange&&!inFlight&&!error?`
+ <div class="desk-turn"><strong>Mei Ling</strong><p>${escape(exchange.question)}</p></div>
+ <div class="desk-turn reply"><strong>ROOTSHIFT Orchestrator</strong><p>${escape(exchange.answer)}</p></div>
+ <div class="desk-provenance">
+  <span class="badge plain">${tool?.status==='read'?'MCP evidence read':'Backend evidence fallback'}</span>
+  <span>${tool?.status==='read'?`<code>${escape(tool.tool)}</code> · ${tool.candidate_count} settlement candidate(s)`:'MCP unavailable. Used the backend case evidence.'}</span>
+ </div>
+ <p class="footer">${consulted.length?`Consulted ${escape(consulted.join(' and '))}. `:''}${escape(MODE_TEXT[orchestration?.mode]||'')}.</p>
+ ${orchestrationPanel(orchestration)}`:'';
+ return `<section class="panel desk-conversation" aria-labelledby="desk-conversation-title">
+ <div class="panel-head"><h2 id="desk-conversation-title">Ask ROOTSHIFT</h2><p>Ask the orchestrator what you can do with this case.</p></div>
+ <div aria-live="polite">${inFlight?`<div class="desk-turn"><strong>Mei Ling</strong><p>${escape(question)}</p></div><p role="status">The orchestrator is checking the evidence and consulting specialists.</p>`:answer}
+ ${error?`<p role="alert">${escape(inv.error||'The orchestrator could not answer. Try again.')}</p>`:''}</div>
+ <button class="ghost desk-ask" id="desk-ask" ${inv.active?'disabled':''}>${exchange&&!error?'Ask again':escape(question)}</button>
+ <p class="footer">Read-only advice. Asking does not change the case or match any records.</p></section>`;
 }
 function orchestrationPanel(o){
  return o?`<details class="ai-more"><summary>Show reasoning: how the agents handled it</summary>${reasoning(o)}</details>`:'';
@@ -491,6 +518,7 @@ function detail(){
  +`<div class="heading"><div><h1>${c.id} · ${c.type}</h1><div class="heading-meta"><span class="mono">${escape(c.l.reference)}</span><span>${money(c.l)}</span>${badge(c)}${riskBadge(c)}</div>${c.raw.risk?`<p class="risk-reason">${escape(c.raw.risk.reason)}</p>`:''}</div></div>`
  +`<div class="case-layout">
  <div class="case-main">
+ ${deskConversation(c)}
  <section class="panel ai-summary"><h2>What happened</h2>${aiPanel(c)}<p class="footer">${autoInvestigate?'Investigations load automatically for opened cases; saved results are reused.':'Qwen runs only when you ask. To ask it every time you open a case, turn it on under More.'}</p></section>
  <section class="panel" id="case-record-evidence"><div class="panel-head"><h2>Evidence</h2><p>Bank record against settlement record, field by field.</p></div>${comparison(c.l,s)}
  ${rs.length>1?`<div class="notice warn">${icon('alert')}<p>There are ${rs.length} possible matches: <span class="mono">${rs.map(s=>escape(s.settlement_id)).join(', ')}</span>. A person must investigate which is correct.</p></div>`:''}
@@ -511,6 +539,7 @@ function detail(){
  document.querySelectorAll('[data-evidence-case]').forEach(b=>b.onclick=()=>{selected=cases.find(item=>item.id===b.dataset.evidenceCase);render();document.querySelector('#case-record-evidence')?.scrollIntoView({block:'start'});});
  document.querySelector('#back').onclick=()=>{selected=null;render()};
  document.querySelector('#ai-rerun')?.addEventListener('click',()=>ensureInvestigation(c,true));
+ document.querySelector('#desk-ask')?.addEventListener('click',()=>ensureInvestigation(c,true,'prefix_fix'));
  document.querySelector('#resolve')?.addEventListener('click',()=>resolve(c));
  document.querySelector('#go-rules')?.addEventListener('click',()=>openSuggestedFix(c));
  document.querySelector('#accept-draft')?.addEventListener('click',()=>{const d=investigations[c.id]?.data?.orchestration?.decision_draft||runCase(c.id)?.decision_draft;if(!d)return;act(()=>api('/cases/'+encodeURIComponent(c.id)+'/review',{decision:d.recommended_decision,reason:`Accepted the agents' recommendation: ${d.reason}`,actor:'DEMO-ANALYST'}),'Decision recorded in one click.');});
