@@ -10,7 +10,7 @@ export const SOURCES = {
   processing: {label: 'Processing logs', detail: 'What the payment network did with the payment'},
   fees: {label: 'Fee schedule', detail: 'Fees each settlement system may deduct'},
   past: {label: 'Past decisions', detail: 'Earlier reviewer decisions on this case'},
-  knowledge: {label: 'Bank knowledge', detail: 'Facts the agent was given before it started'},
+  knowledge: {label: 'Bank knowledge', detail: 'Facts the agent was given before it started', by: 'Provided to'},
 };
 
 // Which sources each tool step reads. Steps that only write a draft read nothing, so they are not listed.
@@ -33,13 +33,14 @@ const ORDER = Object.keys(SOURCES);
 /**
  * @param {Array<{agent: string, step: string}>} trace the agents' tool steps for one case
  * @param {Record<string, {title?: string}>} knowledge the knowledge given to each agent, by agent key
- * @returns {Array<{key: string, label: string, detail: string, readBy: string[], lookups: number}>}
+ * @returns {Array<{key: string, label: string, detail: string, by: string, readBy: string[], lookups: number}>}
+ * `by` is 'Read by' for lookups the agents ran, and 'Provided to' for knowledge handed to them.
  */
 export function dataSourcesUsed(trace = [], knowledge = {}) {
   const found = new Map();
   const add = (key, agent, lookups, detail) => {
     if (!SOURCES[key]) return;
-    const entry = found.get(key) || {key, ...SOURCES[key], readBy: [], lookups: 0};
+    const entry = found.get(key) || {key, by: 'Read by', ...SOURCES[key], readBy: [], lookups: 0};
     if (agent && !entry.readBy.includes(agent)) entry.readBy.push(agent);
     entry.lookups += lookups;
     if (detail) entry.detail = detail;

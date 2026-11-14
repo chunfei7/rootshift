@@ -19,6 +19,9 @@ test('the two-problem payment shows every source its two agents read, in a fixed
   assert.deepEqual(ledger.readBy, ['reference', 'amount']);
   assert.equal(ledger.lookups, 2);
   assert.deepEqual(found.find(s => s.key === 'knowledge').readBy, ['reference', 'amount']);
+  // Knowledge is handed to the agent; everything else is a lookup the agent ran.
+  assert.equal(found.find(s => s.key === 'knowledge').by, 'Provided to');
+  assert.deepEqual([...new Set(found.filter(s => s.key !== 'knowledge').map(s => s.by))], ['Read by']);
   assert.match(found.find(s => s.key === 'knowledge').detail, /Settlement file layouts, Fee schedule/);
 });
 
