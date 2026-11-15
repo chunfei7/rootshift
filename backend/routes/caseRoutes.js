@@ -6,7 +6,8 @@ import {
   getAuditEvents,
   resolveCase,
   reviewCase,
-  recheckCase
+  recheckCase,
+  recordSpotCheck
 } from "../services/reconciliationService.js";
 
 import {
@@ -244,6 +245,36 @@ router.post("/:id/review", (req, res) => {
         error:
           error.message ||
           "Failed to record review decision."
+      });
+  }
+});
+
+
+/*
+  =========================================================
+  SPOT-CHECK AN AUTOMATIC FIX
+
+  Example:
+  POST /cases/CASE-0010/spot-check
+  { "result": "confirmed", "actor": "Mei Ling" }
+  =========================================================
+*/
+
+router.post("/:id/spot-check", (req, res) => {
+  try {
+    const result = recordSpotCheck(req.params.id, req.body);
+
+    res.json({
+      message: "Spot-check recorded.",
+      case: result
+    });
+  } catch (error) {
+    console.error(error);
+
+    res
+      .status(error.status || 500)
+      .json({
+        error: error.message || "Failed to record the spot-check."
       });
   }
 });

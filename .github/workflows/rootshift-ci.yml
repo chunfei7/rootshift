@@ -111,5 +111,6 @@ jobs:
           backend/test/injection.test.mjs
           backend/test/integration.test.mjs
           backend/test/override.test.mjs
+          backend/test/riskStandard.test.mjs
           backend/test/orchestratorBackground.test.mjs
           backend/test/caseInvestigationBackground.test.mjs
