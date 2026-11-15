@@ -638,4 +638,10 @@ button.big{font-size:15px;padding:12px 22px;min-height:46px}
 .desk-case .dc-more>summary{font-size:13px;font-weight:600;color:var(--ink-2)}
 .desk-case .dc-more[open]>summary{margin-bottom:6px}
 .desk-case .dc-more .dc-ai{margin:8px 0 0}
+/* Demo tools: presenter controls in one collapsed menu */
+.demo-tools{position:relative;margin:0;padding:0;border:0}
+.demo-tools>summary{border:1px solid var(--line-strong);border-radius:var(--radius-sm);padding:7px 12px;background:var(--surface);font-weight:600;min-height:36px}
+.demo-tools-panel{position:absolute;right:0;top:calc(100% + 6px);z-index:15;width:300px;display:flex;flex-direction:column;align-items:stretch;gap:8px;padding:14px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:0 8px 24px rgb(22 25 29 / .12)}
+.demo-tools-panel .footer{margin:0}.demo-tools-panel button{justify-content:flex-start}.demo-tools-panel .full-toggle{font-weight:500;font-size:13px}
+@media (max-width:650px){.demo-tools-panel{right:auto;left:0;width:min(300px,calc(100vw - 32px))}}
 

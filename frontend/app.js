@@ -236,11 +236,11 @@ function deskGuide(){
 function deskIntro(){
  return `<section class="panel desk-intro"><h2>Today's batch: ${backendMetrics.total_ledger_transactions} payments</h2>
  <ol class="intro-steps"><li><b>Rules</b><span>Match every payment whose two records agree exactly.</span></li><li><b>Orchestrator</b><span>Sends each mismatch to the one specialist it needs, or two if it has two problems.</span></li><li><b>You</b><span>Approve fixes and decide the risky cases. Everything else is handled.</span></li></ol>
- <button class="primary big" id="run-start" ${runBusy?'disabled':''}>${runBusy?'<span class="spinner sm" aria-hidden="true"></span>The orchestrator is reading the batch…':'Start morning run'}</button>${fullToggle()}</section>`;
+ <button class="primary big" id="run-start" ${runBusy?'disabled':''}>${runBusy?'<span class="spinner sm" aria-hidden="true"></span>The orchestrator is reading the batch…':'Start morning run'}</button></section>`;
 }
 function deskSummary(){
  const s=run.summary,keys=['matched','known_fix','waiting','needs_person'];
- return `<section class="panel desk-summary" aria-label="Morning run summary"><div class="panel-head"><h2>${s.total} payments checked</h2><p>Run at ${escape(run.run_at)} SGT · ${run.ai?.qwen_routed?`Qwen routed ${run.ai.qwen_routed}, investigated ${run.ai.qwen_investigated}`:'rule-based route, Qwen not used'} · updates as you act${run.rechecked_at?` · late payments rechecked at ${escape(run.rechecked_at)}`:''} <button class="ghost" id="run-again" ${runBusy?'disabled':''}>${icon('reset')}Run again</button></p></div>${fullToggle()}
+ return `<section class="panel desk-summary" aria-label="Morning run summary"><div class="panel-head"><h2>${s.total} payments checked</h2><p>Run at ${escape(run.run_at)} SGT · ${run.ai?.qwen_routed?`Qwen routed ${run.ai.qwen_routed}, investigated ${run.ai.qwen_investigated}`:'rule-based route, Qwen not used'} · updates as you act${run.rechecked_at?` · late payments rechecked at ${escape(run.rechecked_at)}`:''} <button class="ghost" id="run-again" ${runBusy?'disabled':''}>${icon('reset')}Run again</button></p></div>
  <div class="bar" role="img" aria-label="${keys.map(k=>`${OUTCOME[k][0]} ${s[k]}`).join(', ')}">${keys.map(k=>`<span class="o-${k}" style="flex-grow:${s[k]}"></span>`).join('')}</div>
  <div class="tiles">${keys.map(k=>`<div class="tile o-${k}"><span class="swatch"></span><b>${s[k]}</b><strong>${OUTCOME[k][0]}</strong><p>${OUTCOME[k][1]}</p></div>`).join('')}</div></section>`;
 }
@@ -316,12 +316,13 @@ function deskList(){
  ${list.length>shown.length?`<p class="footer">Showing 25 of ${list.length}. <button class="ghost" id="to-queue">See all cases</button></p>`:''}</section>`;
 }
 function whoDoesWhat(){
- return `<details class="panel fold" ${run?'':'open'}><summary>Who does what: the agents and the risk levels</summary>
+ return `<details class="panel fold"><summary>Who does what: the agents and the risk levels</summary>
  <div class="roster">${Object.entries(AGENTS).map(([k,a])=>`<div class="agent ${k==='person'?'person':k==='orchestrator'?'lead':''}"><b>${escape(a.name)}</b><p>${escape(a.role)}</p></div>`).join('')}</div>
  <h3>Who decides depends on the risk</h3><div class="risk-legend"><div><span class="risk risk-low">Low risk</span><p>The system decides on its own: late records once they arrive, and any pattern with an approved fix.</p></div><div><span class="risk risk-medium">Medium risk</span><p>A manager signs off once: a new pattern, like the "OCBC-" prefix.</p></div><div><span class="risk risk-high">High risk</span><p>A person decides, every time: amounts differ, two records could match, or a payment is overdue.</p></div></div></details>`;
 }
 function deskView(){
- const actions=`<div class="heading-actions"><button id="advance" ${clock==='10:00'?'disabled':''}>${icon('clock')}${advanceLabel()}</button><button id="reset-demo" class="ghost" title="Restore every case, the clock and fix approvals to 09:00">${icon('reset')}Reset demo</button></div>`;
+ // Presenter-only controls stay available but out of Mei Ling's way.
+ const actions=`<details class="demo-tools"><summary>Demo tools</summary><div class="demo-tools-panel"><p class="footer">For presenting the demo. Not part of Mei Ling's work.</p><button id="advance" ${clock==='10:00'?'disabled':''}>${icon('clock')}${advanceLabel()}</button><button id="reset-demo" class="ghost" title="Restore every case, the clock and fix approvals to 09:00">${icon('reset')}Reset demo</button>${fullToggle()}</div></details>`;
  app.innerHTML=heading('Orchestrator desk','Good morning, Mei Ling. The orchestrator checks today\'s payments and brings you only the ones a person must decide.',actions)
   +(runBusy&&runProgress?liveRun():'')+(runError&&!runBusy?runRecovery():'')+(run?deskGuide()+deskSummary()+fixCard()+deskList():runBusy&&runProgress?'':deskIntro())+whoDoesWhat();
  const on=(sel,fn)=>document.querySelector(sel)?.addEventListener('click',fn);
