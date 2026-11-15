@@ -219,7 +219,8 @@ function deskSteps(){
   {title:'Start the morning run',done:!!run,text:'The orchestrator reads all of today\'s payments. Fixed rules match the clean ones; each mismatch goes only to the specialist it needs.',button:'Start morning run',go:startRun},
   {title:'Approve the fix',done:approved||!pc.length,text:`${pc.length} payments share one cause. Test the Reference agent's suggested fix, then approve it once.`,button:'Go to the fix',go:()=>document.querySelector('#fix-card')?.scrollIntoView({behavior:'smooth',block:'start'})},
   {title:`Apply it to ${pc.length} payments`,done:!open.length,text:'One click. The rules re-check every payment before linking it.',button:eligible?`Apply fix to ${eligible} payments`:null,go:resolveGroup},
-  {title:'Advance the clock',done:clock!=='09:00',text:'Late records arrive. The Late-payment agent rechecks them and the safe ones close on their own.',button:advanceLabel(),go:advance},
+  // Done at 10:00, or earlier only if no late payment is still waiting.
+  {title:'Advance the clock',done:clock==='10:00'||!cases.some(c=>c.type==='Delayed settlement'&&c.status==='Pending'),text:clock==='09:00'?'Late records arrive at 09:15. The Late-payment agent rechecks them and the safe ones close on their own.':'Some late payments are still missing. At 10:00 they become overdue and come to you to decide.',button:advanceLabel(),go:advance},
   {title:'Decide what needs you',done:!!run&&!needs.length,text:`${needs.length} payment${needs.length===1?'':'s'} need a person. Read the reasoning, then accept the recommendation or open the case.`,button:'Show what needs me',go:showNeeds},
  ];
 }
@@ -288,6 +289,8 @@ function deskRow(r){
  const actions=[
   !decided&&draft&&c.status!=='Resolved'?`<button class="primary" data-accept="${escape(c.id)}">Accept recommendation</button>`:'',
   !decided&&readyToResolve(c)&&c.type!=='Prefix mismatch'?`<button class="primary" data-confirm="${escape(c.id)}">Confirm match</button>`:'',
+  // No prepared recommendation (e.g. a late payment that went overdue): offer the case page's own decisions.
+  !decided&&!draft&&r.outcome==='needs_person'&&c.status!=='Resolved'&&!readyToResolve(c)?`<button class="primary" data-desk-decide="ESCALATE" data-case-id="${escape(c.id)}">Send for review</button><button data-desk-decide="KEEP_OPEN" data-case-id="${escape(c.id)}">Keep open</button>`:'',
   `<button data-why="${escape(c.id)}" aria-expanded="${open}">${open?'Hide reasoning':'Show reasoning'}</button>`,
   `<button class="ghost" data-open="${escape(c.id)}">Open case${icon('chevron')}</button>`].join('');
  const qwen=inv?.state==='loading'?`<p class="footer"><span class="spinner sm" aria-hidden="true"></span>Qwen is investigating this case in the background.</p>`
@@ -334,6 +337,11 @@ function deskView(){
  document.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>{selected=cases.find(c=>c.id===b.dataset.open);render();});
  document.querySelectorAll('[data-ask-qwen]').forEach(b=>b.onclick=()=>{const c=cases.find(x=>x.id===b.dataset.askQwen);if(c)ensureInvestigation(c,true);});
  document.querySelectorAll('[data-confirm]').forEach(b=>b.onclick=()=>{const c=cases.find(x=>x.id===b.dataset.confirm);if(c)resolve(c);});
+ document.querySelectorAll('[data-desk-decide]').forEach(b=>b.onclick=()=>{
+  const id=b.dataset.caseId,decision=b.dataset.deskDecide,c=cases.find(x=>x.id===id);if(!c)return;
+  const why=isOverdueLate(c)?'Past the 10:00 deadline and the settlement record is still missing.':(c.raw.risk?.reason||'A person must decide this case.');
+  act(()=>api('/cases/'+encodeURIComponent(id)+'/review',{decision,reason:`Decided from the desk: ${why}`,actor:'DEMO-ANALYST'}),`${id}: ${decision==='ESCALATE'?'sent for review':'kept open'}.`);
+ });
  document.querySelectorAll('[data-accept]').forEach(b=>b.onclick=()=>{
   const id=b.dataset.accept,inv=investigations[id]?.data?.orchestration?.decision_draft,d=inv||runCase(id)?.decision_draft;if(!d)return;
   act(()=>api('/cases/'+encodeURIComponent(id)+'/review',{decision:d.recommended_decision,reason:`Accepted the agents' recommendation: ${d.reason}`,actor:'DEMO-ANALYST'}),`${id}: recommendation accepted and recorded.`);
