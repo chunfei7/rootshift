@@ -303,6 +303,30 @@ function deskRow(r){
   ${rec}<details class="dc-more"><summary>${aiText?'Why (AI explanation)':'How it was routed'}</summary><div class="dc-route">${route}</div>${aiText?`<p class="dc-ai">${escape(aiText)}</p>`:''}</details>
   ${open?`<div class="dc-why">${reasoning(o)}${qwen}</div>`:''}</article>`;
 }
+// Amount mismatches: grouped in one panel, but every case still gets its own decision.
+// Approve = do what the agents suggest; Deny = the opposite, with a reason from the person.
+const denyOpen=new Set();
+const amtDraft=r=>{const inv=investigations[r.case_id];return (inv?.state==='done'&&inv.data.orchestration?.decision_draft)||r.decision_draft;};
+const otherDecision=d=>d==='ESCALATE'?'KEEP_OPEN':'ESCALATE';
+function amountGroup(rows){
+ const items=rows.map(r=>{const c=cases.find(x=>x.id===r.case_id);if(!c)return null;const s=c.settlements[0];
+  return {r,c,d:amtDraft(r),s,gap:s?s.amount_minor-c.l.amount_minor:null};}).filter(Boolean);
+ if(!items.length)return '';
+ const fmt=(cur,m)=>money({currency:cur,amount_minor:m});
+ const sameGap=new Map();
+ for(const it of items){if(it.gap==null||!it.d)continue;const k=it.c.l.currency+' '+it.gap;if(!sameGap.has(k))sameGap.set(k,[]);sameGap.get(k).push(it);}
+ const bulk=[...sameGap.values()].filter(g=>g.length>1).map(g=>{const it=g[0],diff=fmt(it.c.l.currency,Math.abs(it.gap));
+  return `<div class="notice amt-bulk"><p><strong>${g.length} cases differ by exactly ${escape(diff)}</strong> (${g.map(x=>escape(x.c.id)).join(', ')}). Check the rows below first.</p><button data-amt-approve="${escape(g.map(x=>x.c.id).join(','))}">Approve these ${g.length}</button></div>`;}).join('');
+ const row=({r,c,d,s,gap})=>{
+  const deny=denyOpen.has(c.id),ai=r.ai_explanation||'';
+  return `<article class="amt-row"><div class="amt-head"><button class="case-link" data-open="${escape(c.id)}">${escape(c.id)}</button>${riskBadge(c)}</div>
+  <div class="amt-figs"><span><small>Bank record</small><b class="mono">${money(c.l)}</b></span><span><small>Settlement</small><b class="mono">${s?money(s):'none'}</b></span><span><small>Difference</small><b class="mono">${gap==null?'n/a':(gap>0?'+':'−')+escape(fmt(c.l.currency,Math.abs(gap)))}</b></span></div>
+  <p class="dc-rec">${d?`<b>AI suggests:</b> ${escape(DECISION_LABEL[d.recommended_decision]||d.recommended_decision)}. ${escape(d.reason||'')}`:'No suggestion yet. Open the case to decide.'}</p>
+  ${d?`<div class="dc-actions"><button class="primary" data-amt-approve="${escape(c.id)}">Approve</button><button data-amt-deny="${escape(c.id)}" aria-expanded="${deny}">Deny</button></div>`:''}
+  ${deny?`<div class="amt-deny"><label for="deny-${escape(c.id)}">Why are you rejecting the suggestion? The case will be ${d.recommended_decision==='ESCALATE'?'kept open for you to investigate':'sent for review'}.</label><textarea id="deny-${escape(c.id)}" placeholder="e.g. The difference matches a known FX adjustment; I will check it myself."></textarea><button class="primary" data-amt-deny-confirm="${escape(c.id)}">Confirm deny</button></div>`:''}
+  ${ai||d?.draft_query?`<details class="dc-more"><summary>Why (AI explanation)</summary>${ai?`<p class="dc-ai">${escape(ai)}</p>`:''}${d?.draft_query?`<p class="draft">${escape(d.draft_query)}</p>`:''}</details>`:''}</article>`;};
+ return `<section class="amt-group" aria-label="Amount mismatches"><div class="panel-head"><h3>Amount mismatches (${items.length})</h3><p>The amounts differ, so a person decides each one. Read the AI's suggestion, then approve or deny it.</p></div>${bulk}${items.map(row).join('')}</section>`;
+}
 function deskList(){
  const all=run.cases,needs=deskNeeds();
  const groups={
@@ -312,11 +336,12 @@ function deskList(){
   done:['Done',all.filter(r=>r.outcome==='matched'||r.outcome==='known_fix'),'No mismatches have been cleared yet.'],
  };
  const [,list,empty]=groups[deskTab];
- const shown=list.slice(0,25);
+ const amt=deskTab==='needs'?list.filter(r=>r.type==='Amount mismatch'):[];
+ const shown=list.filter(r=>!amt.includes(r)).slice(0,25);
  return `<section class="panel" id="desk-list"><div class="desk-tabs" role="tablist">${Object.entries(groups).map(([k,[label,l]])=>`<button role="tab" aria-selected="${k===deskTab}" class="${k===deskTab?'current':''}" data-desk-tab="${k}">${label} <b>${l.length}</b></button>`).join('')}</div>
  ${deskTab==='needs'?'<p class="footer">The 40 reference cases are handled together by the fix above, so they are not listed one by one.</p>':''}
- ${shown.map(deskRow).join('')||`<p class="empty">${empty}</p>`}
- ${list.length>shown.length?`<p class="footer">Showing 25 of ${list.length}. <button class="ghost" id="to-queue">See all cases</button></p>`:''}</section>`;
+ ${amountGroup(amt)}${shown.map(deskRow).join('')||(amt.length?'':`<p class="empty">${empty}</p>`)}
+ ${list.length-amt.length>shown.length?`<p class="footer">Showing 25 of ${list.length}. <button class="ghost" id="to-queue">See all cases</button></p>`:''}</section>`;
 }
 function whoDoesWhat(){
  return `<details class="panel fold"><summary>Who does what: the agents and the risk levels</summary>
@@ -349,6 +374,20 @@ function deskView(){
  document.querySelectorAll('[data-accept]').forEach(b=>b.onclick=()=>{
   const id=b.dataset.accept,inv=investigations[id]?.data?.orchestration?.decision_draft,d=inv||runCase(id)?.decision_draft;if(!d)return;
   act(()=>api('/cases/'+encodeURIComponent(id)+'/review',{decision:d.recommended_decision,reason:`Accepted the agents' recommendation: ${d.reason}`,actor:'DEMO-ANALYST'}),`${id}: recommendation accepted and recorded.`);
+ });
+ document.querySelectorAll('[data-amt-approve]').forEach(b=>b.onclick=()=>{
+  const ids=b.dataset.amtApprove.split(','),todo=ids.map(id=>[id,amtDraft(runCase(id)||{case_id:id})]).filter(([,d])=>d);if(!todo.length)return;
+  act(async()=>{for(const [id,d] of todo)await api('/cases/'+encodeURIComponent(id)+'/review',{decision:d.recommended_decision,reason:`Approved the agents' suggestion: ${d.reason}`,actor:'DEMO-ANALYST'});},
+   todo.length>1?`${todo.length} suggestions approved and recorded.`:`${todo[0][0]}: suggestion approved and recorded.`);
+ });
+ document.querySelectorAll('[data-amt-deny]').forEach(b=>b.onclick=()=>{const id=b.dataset.amtDeny;denyOpen.has(id)?denyOpen.delete(id):denyOpen.add(id);render();document.getElementById('deny-'+id)?.focus();});
+ document.querySelectorAll('[data-amt-deny-confirm]').forEach(b=>b.onclick=()=>{
+  const id=b.dataset.amtDenyConfirm,d=amtDraft(runCase(id)||{case_id:id}),f=document.getElementById('deny-'+id),reason=f?.value.trim();if(!d||!f)return;
+  if(!reason){f.setAttribute('aria-invalid','true');f.setAttribute('aria-describedby','deny-err-'+id);
+   if(!document.getElementById('deny-err-'+id))f.insertAdjacentHTML('afterend',`<p class="field-error" id="deny-err-${escape(id)}">Give a reason for rejecting the suggestion.</p>`);
+   f.addEventListener('input',()=>{f.removeAttribute('aria-invalid');document.getElementById('deny-err-'+id)?.remove();},{once:true});f.focus();return;}
+  const decision=otherDecision(d.recommended_decision);denyOpen.delete(id);
+  act(()=>api('/cases/'+encodeURIComponent(id)+'/review',{decision,reason:`Rejected the agents' suggestion (${DECISION_LABEL[d.recommended_decision]||d.recommended_decision}): ${reason}`,actor:'DEMO-ANALYST'}),`${id}: suggestion rejected; ${decision==='KEEP_OPEN'?'kept open':'sent for review'}.`);
  });
 }
 let runProgress=null,runFull=false,runError=null;

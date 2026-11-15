@@ -647,4 +647,13 @@ button.big{font-size:15px;padding:12px 22px;min-height:46px}
 /* Inline field errors */
 textarea[aria-invalid=true],input[aria-invalid=true]{border-color:var(--brand);box-shadow:0 0 0 1px var(--brand)}
 .field-error{color:var(--brand-strong);font-size:13px;font-weight:600;margin:6px 0 10px}
-
+/* Amount mismatches: grouped panel, one decision per row */
+.amt-group{border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;margin:0 0 14px}
+.amt-group .panel-head h3{margin:0}
+.amt-row{border-top:1px solid var(--line);padding:12px 0}
+.amt-head{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.amt-figs{display:flex;gap:18px;flex-wrap:wrap;margin-top:6px}
+.amt-figs span{display:flex;flex-direction:column}.amt-figs small{color:var(--ink-2);font-size:12px}
+.amt-row .dc-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.amt-deny{margin-top:8px}.amt-deny textarea{width:100%;margin:6px 0}
+.amt-bulk{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin:8px 0}
