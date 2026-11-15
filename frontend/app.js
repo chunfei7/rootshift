@@ -305,15 +305,24 @@ function deskList(){
  ${shown.map(deskRow).join('')||`<p class="empty">${empty}</p>`}
  ${list.length>shown.length?`<p class="footer">Showing 25 of ${list.length}. <button class="ghost" id="to-queue">See all cases</button></p>`:''}</section>`;
 }
+function spotCheckPanel(){
+ const list=cases.filter(c=>c.raw?.spot_check);
+ if(!list.length)return '';
+ const pending=list.filter(c=>c.raw.spot_check.status==='pending');
+ const label={pending:'Waiting for you',confirmed:'Looks right',problem:'Problem reported'};
+ return `<section class="panel" id="spot-check"><div class="panel-head"><h2>Spot-check the automatic fixes</h2><p>Fixed rules applied these with no person involved. One in ${escape(list[0].raw.spot_check.every)} is flagged so you can check it afterwards. A reported problem suspends the approved fix.</p></div>
+ <ul class="spot-list">${list.map(c=>{const s=c.raw.spot_check;return `<li class="spot-row"><span class="mono">${escape(c.id)}</span><span class="mono">${escape(c.l.reference)}</span><span>${money(c.l)}</span><span class="spot-${escape(s.status)}">${label[s.status]||escape(s.status)}</span>${s.status==='pending'?`<span class="spot-actions"><button class="primary" data-spot="confirmed" data-case="${escape(c.id)}">Looks right</button><button data-spot="problem" data-case="${escape(c.id)}">Report a problem</button></span>`:''}</li>`;}).join('')}</ul>
+ ${pending.length?`<label for="spot-note">What looked wrong (needed to report a problem)</label><input id="spot-note" type="text" maxlength="200">`:''}</section>`;
+}
 function whoDoesWhat(){
  return `<details class="panel fold" ${run?'':'open'}><summary>Who does what: the agents and the risk levels</summary>
  <div class="roster">${Object.entries(AGENTS).map(([k,a])=>`<div class="agent ${k==='person'?'person':k==='orchestrator'?'lead':''}"><b>${escape(a.name)}</b><p>${escape(a.role)}</p></div>`).join('')}</div>
- <h3>Who decides depends on the risk</h3><div class="risk-legend"><div><span class="risk risk-low">Low risk</span><p>The system decides on its own: late records once they arrive, and any pattern with an approved fix.</p></div><div><span class="risk risk-medium">Medium risk</span><p>A manager signs off once: a new pattern, like the "OCBC-" prefix.</p></div><div><span class="risk risk-high">High risk</span><p>A person decides, every time: amounts differ, two records could match, or a payment is overdue.</p></div></div></details>`;
+ <h3>Who decides depends on the risk</h3><div class="risk-legend"><div><span class="risk risk-low">Low risk</span><p>The system acts: a late record still before 10:00, or a pattern with an approved fix. One in 10 automatic fixes is spot-checked afterwards.</p></div><div><span class="risk risk-medium">Medium risk</span><p>A manager signs off: a new pattern, like the "OCBC-" prefix, or an amount gap under 5% of the payment.</p></div><div><span class="risk risk-high">High risk</span><p>A person decides, every time: an amount gap of 5% or more, two records could match, nothing covers it, or a payment is overdue.</p></div></div></details>`;
 }
 function deskView(){
  const actions=`<div class="heading-actions"><button id="advance" ${clock==='10:00'?'disabled':''}>${icon('clock')}${advanceLabel()}</button><button id="reset-demo" class="ghost" title="Restore every case, the clock and fix approvals to 09:00">${icon('reset')}Reset demo</button></div>`;
  app.innerHTML=heading('Orchestrator desk','Good morning, Mei Ling. The orchestrator checks today\'s payments and brings you only the ones a person must decide.',actions)
-  +(runBusy&&runProgress?liveRun():'')+(runError&&!runBusy?runRecovery():'')+(run?deskGuide()+deskSummary()+fixCard()+deskList():runBusy&&runProgress?'':deskIntro())+whoDoesWhat();
+  +(runBusy&&runProgress?liveRun():'')+(runError&&!runBusy?runRecovery():'')+(run?deskGuide()+deskSummary()+fixCard()+spotCheckPanel()+deskList():runBusy&&runProgress?'':deskIntro())+whoDoesWhat();
  const on=(sel,fn)=>document.querySelector(sel)?.addEventListener('click',fn);
  const current=deskSteps().find(s=>!s.done);
  on('#guide-go',()=>current?.go());on('#guide-results',()=>{view='metrics';render();});
@@ -322,6 +331,11 @@ function deskView(){
  on('#reset-demo',e=>resetDemo(e.currentTarget));
  on('#fix-apply',resolveGroup);on('#fix-agent',askFixAgent);on('#fix-approve',approveFix);
  on('#fix-details',()=>{view='rules';render();});on('#to-queue',()=>{view='queue';render();});
+ document.querySelectorAll('[data-spot]').forEach(b=>b.onclick=()=>{
+  const id=b.dataset.case,result=b.dataset.spot,note=document.querySelector('#spot-note')?.value.trim()||'';
+  if(result==='problem'&&!note){toast('Say what looked wrong first.');return;}
+  act(()=>api('/cases/'+encodeURIComponent(id)+'/spot-check',{result,note,actor:'DEMO-ANALYST'}),result==='confirmed'?`${id}: spot-check confirmed.`:`${id}: problem reported. The approved fix is suspended.`);
+ });
  document.querySelectorAll('[data-desk-tab]').forEach(b=>b.onclick=()=>{deskTab=b.dataset.deskTab;render();});
  document.querySelectorAll('[data-why]').forEach(b=>b.onclick=()=>{const id=b.dataset.why;openWhy.has(id)?openWhy.delete(id):openWhy.add(id);render();});
  document.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>{selected=cases.find(c=>c.id===b.dataset.open);render();});
@@ -392,7 +406,7 @@ function approveFix(){
 }
 
 const badge=c=>`<span class="badge ${c.status.toLowerCase()}">${escape(STATUS_TEXT[c.status]||c.status)}</span>`;
-// Risk decides who acts: low = the system, medium = a manager signs off once, high = a person every time.
+// Risk decides who acts: low = the system (1 in 10 fixes is spot-checked), medium = a manager signs off, high = a person every time.
 const riskBadge=c=>{const r=c.raw?.risk;return r?`<span class="risk risk-${escape(r.level.toLowerCase())}" title="${escape(r.reason)}">${escape(r.level)} risk</span>`:''};
 const AGENT_NAMES={reference:'Reference agent',late_payment:'Late-payment agent',amount:'Amount agent',missing_or_duplicate:'Missing or duplicate agent'};
 const DECISION_LABEL={ESCALATE:'Send for review',KEEP_OPEN:'Keep open for investigation'};

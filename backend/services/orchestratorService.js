@@ -115,6 +115,7 @@ function buildCase(caseRecord, agents) {
     outcome,
     decision_draft:
       outcome === "needs_person" && !failed ? agents.decision_draft ?? null : null,
+    spot_check: caseRecord.spot_check ?? null,
     execution_authorized: false
   };
 }
