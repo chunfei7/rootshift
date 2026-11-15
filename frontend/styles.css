@@ -657,3 +657,4 @@ textarea[aria-invalid=true],input[aria-invalid=true]{border-color:var(--brand);b
 .amt-row .dc-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
 .amt-deny{margin-top:8px}.amt-deny textarea{width:100%;margin:6px 0}
 .amt-bulk{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin:8px 0}
+.spot-list{list-style:none;margin:10px 0;padding:0}.spot-row{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:8px 0;border-top:1px solid var(--line)}.spot-row .spot-actions{margin-left:auto;display:flex;gap:8px}.spot-pending{color:#8a5a12}.spot-confirmed{color:var(--c-matched)}.spot-problem{color:#b42318}#spot-note{display:block;width:100%;max-width:420px;margin-top:6px}

@@ -1,4 +1,4 @@
-import {executionDecision, activeRule} from "./operationalValidation.js";
+import {executionDecision, activeRule, syncValidation} from "./operationalValidation.js";
 import db from "../database.js";
 
 /*
@@ -364,10 +364,26 @@ function applyKnownFix(caseRecord) {
   RISK LEVEL
   =========================================================
 
-  Who decides depends on the risk:
-  low = the system, medium = a manager signs off once,
-  high = a person decides every time.
+  Risk standard: how bad is it if the system is wrong, and has a
+  person already approved this pattern? Checked in this order, and
+  the first match wins.
+
+  1. Could money move wrongly, or is the match unclear? That means a
+     material amount gap, more than one candidate, no rule that covers
+     it, or a late record past the deadline.
+     High: a person decides every time.
+  2. Is it a new pattern, or a small amount gap?
+     Medium: a manager signs off.
+  3. Otherwise: a late record still inside its deadline, or a pattern
+     a person already approved.
+     Low: the system acts. One in every SPOT_CHECK_EVERY automatic
+     fixes is also flagged for a person to spot-check afterwards.
+
+  The two numbers below are illustrative demo policy, not OCBC policy.
 */
+
+export const AMOUNT_MATERIAL_PCT = 5;
+export const SPOT_CHECK_EVERY = 10;
 
 export function riskOf(caseRecord) {
   if (caseRecord.type === "Delayed settlement") {
@@ -390,15 +406,203 @@ export function riskOf(caseRecord) {
     };
   }
 
+  if (caseRecord.type === "Amount mismatch") {
+    const gap = caseRecord.amount_gap_pct;
+
+    if (typeof gap === "number" && gap < AMOUNT_MATERIAL_PCT) {
+      return {
+        level: "Medium",
+        reason: `Small amount gap (${gap.toFixed(1)}% of the payment, under ${AMOUNT_MATERIAL_PCT}%): a manager checks it`
+      };
+    }
+
+    return {
+      level: "High",
+      reason:
+        typeof gap === "number"
+          ? `Money differs by ${gap.toFixed(1)}% of the payment, so a person decides`
+          : "Money differs, so a person decides"
+    };
+  }
+
   return {
     level: "High",
     reason:
-      caseRecord.type === "Amount mismatch"
-        ? "Money differs, so a person decides"
-        : caseRecord.type === "Ambiguous match"
-          ? "More than one record could match, so a person decides"
-          : "No approved rule covers it, so a person decides"
+      caseRecord.type === "Ambiguous match"
+        ? "More than one record could match, so a person decides"
+        : "No approved rule covers it, so a person decides"
   };
+}
+
+
+/*
+  The size of an amount gap, as a percentage of the ledger amount.
+  Only a case with exactly one candidate settlement has a gap.
+*/
+function amountGapPercent(ledgerId) {
+  const ledger = getLedger(ledgerId);
+
+  if (!ledger || !ledger.amount_minor) {
+    return null;
+  }
+
+  const candidates = getRelatedSettlements(ledger).filter(
+    (settlement) =>
+      nonAmountFieldsMatch(ledger, settlement) &&
+      settlement.amount_minor !== ledger.amount_minor
+  );
+
+  if (candidates.length !== 1) {
+    return null;
+  }
+
+  return (
+    (Math.abs(candidates[0].amount_minor - ledger.amount_minor) /
+      ledger.amount_minor) *
+    100
+  );
+}
+
+function riskInput(caseRecord) {
+  return {
+    ...caseRecord,
+    amount_gap_pct:
+      caseRecord.type === "Amount mismatch"
+        ? amountGapPercent(caseRecord.ledger_id)
+        : undefined
+  };
+}
+
+
+/*
+  =========================================================
+  SPOT-CHECK OF AUTOMATIC FIXES
+
+  Every SPOT_CHECK_EVERY-th prefix case (by case number, so the
+  choice never changes during a demo) is flagged. Once the case is
+  resolved, a person confirms it looks right, or reports a problem.
+  A problem suspends the approved fix until it is reviewed.
+  =========================================================
+*/
+
+const SPOT_CHECK_EVENTS = {
+  SPOT_CHECK_CONFIRMED: "confirmed",
+  SPOT_CHECK_PROBLEM: "problem"
+};
+
+function spotCheckIds() {
+  const ids = db
+    .prepare(
+      `SELECT id FROM reconciliation_cases WHERE type = 'Prefix mismatch' ORDER BY id`
+    )
+    .all()
+    .map((row) => row.id);
+
+  return new Set(ids.filter((_, index) => (index + 1) % SPOT_CHECK_EVERY === 0));
+}
+
+function spotCheckResults() {
+  const results = new Map();
+
+  for (const row of db
+    .prepare(
+      `SELECT case_id, event_type FROM audit_events
+       WHERE event_type IN ('SPOT_CHECK_CONFIRMED', 'SPOT_CHECK_PROBLEM')
+       ORDER BY id`
+    )
+    .all()) {
+    results.set(row.case_id, SPOT_CHECK_EVENTS[row.event_type]);
+  }
+
+  return results;
+}
+
+function spotCheckFor(caseRecord, flagged, results) {
+  const id = caseRecord.case_id ?? caseRecord.id;
+
+  if (!flagged.has(id) || caseRecord.status !== "Resolved") {
+    return null;
+  }
+
+  return {
+    status: results.get(id) ?? "pending",
+    every: SPOT_CHECK_EVERY
+  };
+}
+
+function spotCheckError(status, message) {
+  const error = new Error(message);
+  error.status = status;
+  return error;
+}
+
+export function recordSpotCheck(caseId, { result, actor, note } = {}) {
+  if (!["confirmed", "problem"].includes(result)) {
+    throw spotCheckError(400, "Result must be confirmed or problem.");
+  }
+
+  const person = String(actor ?? "").trim();
+
+  if (!person || person === "ROOTSHIFT-AUTO") {
+    throw spotCheckError(400, "A person must record a spot-check.");
+  }
+
+  const detail = String(note ?? "").trim();
+
+  if (result === "problem" && !detail) {
+    throw spotCheckError(400, "Say what looked wrong.");
+  }
+
+  const caseRecord = db
+    .prepare(`SELECT * FROM reconciliation_cases WHERE id = ?`)
+    .get(caseId);
+
+  if (!caseRecord) {
+    throw spotCheckError(404, "Case not found.");
+  }
+
+  const check = spotCheckFor(
+    caseRecord,
+    spotCheckIds(),
+    spotCheckResults()
+  );
+
+  if (!check) {
+    throw spotCheckError(409, "This case is not flagged for a spot-check.");
+  }
+
+  if (check.status !== "pending") {
+    throw spotCheckError(409, "This spot-check was already recorded.");
+  }
+
+  addAuditEvent(
+    caseId,
+    person,
+    result === "confirmed" ? "SPOT_CHECK_CONFIRMED" : "SPOT_CHECK_PROBLEM",
+    result === "confirmed"
+      ? `Spot-check: the automatic fix looks right.${detail ? ` ${detail}` : ""}`
+      : `Spot-check: problem reported. ${detail}`
+  );
+
+  if (result === "problem") {
+    const rule = activeRule();
+
+    if (rule.id !== "EXACT-V1") {
+      syncValidation().revoke(rule.id, {
+        reviewer: person,
+        reason: `Spot-check of ${caseId} found a problem: ${detail}`
+      });
+
+      addAuditEvent(
+        caseId,
+        "SYSTEM",
+        "APPROVED_FIX_SUSPENDED",
+        `The approved ${rule.id} fix was suspended until a manager reviews it. Records already linked keep their audit trail.`
+      );
+    }
+  }
+
+  return getCaseById(caseId);
 }
 
 
@@ -762,6 +966,7 @@ export function getCases() {
     db.prepare(`
       SELECT
         c.id,
+        c.ledger_id,
         c.type,
         c.status,
         c.proposed_action,
@@ -780,6 +985,9 @@ export function getCases() {
       ORDER BY c.id
     `).all();
 
+
+  const flagged = spotCheckIds();
+  const checked = spotCheckResults();
 
   return rows.map(
     (row) => ({
@@ -811,7 +1019,10 @@ export function getCases() {
         row.resolution,
 
       risk:
-        riskOf(row)
+        riskOf(riskInput(row)),
+
+      spot_check:
+        spotCheckFor(row, flagged, checked)
     })
   );
 }
@@ -1001,7 +1212,10 @@ export function getCaseById(
       caseRecord.resolution,
 
     risk:
-      riskOf(caseRecord),
+      riskOf(riskInput(caseRecord)),
+
+    spot_check:
+      spotCheckFor(caseRecord, spotCheckIds(), spotCheckResults()),
 
     reviewer: {
       decision:
