@@ -316,7 +316,7 @@ function saveRun(body, { recheck = false } = {}) {
   const result = present(saved);
   const touched = new Set(body.cases.map((c) => c.case_id));
 
-  // One audit entry per case, listing the hand-offs in order.
+  // One audit entry per hand-off, then one summary entry per case.
   const names = {
     orchestrator: "Orchestrator",
     reference: "Reference agent",
@@ -340,6 +340,17 @@ function saveRun(body, { recheck = false } = {}) {
     `).run(JSON.stringify(saved), getCurrentTime());
 
     for (const c of result.cases.filter((x) => touched.has(x.case_id))) {
+      for (const h of c.handoffs) {
+        audit.run(
+          c.case_id,
+          getCurrentTime(),
+          "ROOTSHIFT-AGENT",
+          "AGENT_HANDOFF",
+          `${names[h.from] || h.from} → ${names[h.to] || h.to}` +
+            `${h.status ? ` (${h.status})` : ""}: ${h.message || "No message."}`
+        );
+      }
+
       const path = c.handoffs
         .map((h) => `${names[h.from] || h.from} → ${names[h.to] || h.to}`)
         .join("; ");
