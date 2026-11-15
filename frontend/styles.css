@@ -624,3 +624,12 @@ button.big{font-size:15px;padding:12px 22px;min-height:46px}
 .fix-tries span{color:var(--ink-2)}
 .full-toggle{display:flex;gap:8px;align-items:center;margin-top:12px;font-size:13px;color:var(--ink-2)}
 .full-toggle input{width:16px;height:16px;margin:0}
+
+/* One conversation with the parent agent, backed by the existing case checks. */
+.desk-conversation .panel-head{margin-bottom:12px}
+.desk-turn{padding:10px 14px;margin:0 0 8px;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--surface-2)}
+.desk-turn strong{font-size:12px}
+.desk-turn p{margin:4px 0 0}
+.desk-turn.reply{background:var(--brand-tint);border-color:var(--brand-line)}
+.desk-provenance{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;margin-top:12px}
+.desk-ask{margin:10px 0 4px;border-color:var(--line-strong)}

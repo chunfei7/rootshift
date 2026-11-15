@@ -349,3 +349,29 @@ must be validated against available evidence.
 
 Production deployment would require additional security,
 governance, operational monitoring, and system testing.
+
+## Mei Ling’s case question
+
+Install the AI requirements and start the existing demo with `python run.py`.
+Open `CASE-0001` and click the suggested question in **Ask ROOTSHIFT**. The
+orchestrator checks the case in a background job, then gives one advisory reply.
+Open the handoff details to see which specialists it consulted and what they
+reported back. The extra `OCBC-` prefix does not explain the USD 50.00 amount
+gap. Compare that case to a **Prefix mismatch** case from the queue, which
+consults only the Reference agent and still requires the backend matching checks.
+
+On this path, the Python orchestrator reads a case-scoped snapshot of the
+backend’s ledger and settlement records through the `get_settlement_evidence`
+MCP tool over stdio. The tool cannot modify a record or fetch another case.
+If MCP is unavailable, the UI explicitly reports that it used backend evidence
+instead. Qwen use and MCP use are separate. The Qwen-Agent routing and
+specialist analysis remain advisory, while the concise answer uses verified
+evidence and matching guardrails. No Qwen key is needed to test the rules
+fallback and real MCP transport.
+
+Run the focused tests with `python -m unittest person3_ai.test_desk_conversation -v`
+and `node --test frontend/case-investigation.test.mjs` from the repo root.
+For the full background-job test on Windows PowerShell, use
+`$env:ROOTSHIFT_DESK_MCP_E2E = '1'` and run
+`node --test backend/test/deskConversation.test.mjs`. The test starts its own
+services with a disposable database and disables Qwen for those requests.
