@@ -33,6 +33,16 @@ const HUMAN_REVIEW_ONLY = [
   "Unmatched transaction"
 ];
 
+/*
+  Two-problem payment: the settlement has the scoped "OCBC-"
+  prefix AND a different amount. It stays an "Unmatched
+  transaction" (so the AI routing and frontend need no new
+  type), and this proposed action marks it for its own
+  risk reason. It is human-review-only, like every
+  Unmatched transaction.
+*/
+const MIXED_ACTION = "ESCALATE_MIXED";
+
 const ALLOWED_SIMULATION_TIMES = [
   "09:00",
   "09:15",
@@ -372,6 +382,14 @@ export function riskOf(caseRecord) {
       : { level: "Medium", reason: "New pattern: a manager signs off the fix once" };
   }
 
+  if (caseRecord.proposed_action === MIXED_ACTION) {
+    return {
+      level: "High",
+      reason:
+        "Two problems: the reference has an extra OCBC- and the amount differs, so a person decides"
+    };
+  }
+
   return {
     level: "High",
     reason:
@@ -554,6 +572,38 @@ export function runReconciliation() {
         "Review evidence"
       );
 
+      continue;
+    }
+
+
+    /*
+      ======================================================
+      2b. TWO PROBLEMS: REFERENCE AND AMOUNT
+      ======================================================
+      The settlement has the scoped "OCBC-" prefix AND a
+      different amount. Neither problem alone explains it,
+      so it is never linked: a person always decides, even
+      after the prefix fix is approved.
+    */
+    const mixedCandidates =
+      settlements.filter(
+        (settlement) =>
+          cleanReference(settlement.reference) !==
+            cleanReference(ledger.reference) &&
+          settlementComparisonReference(settlement) ===
+            cleanReference(ledger.reference) &&
+          nonAmountFieldsMatch(ledger, settlement) &&
+          settlement.amount_minor !== ledger.amount_minor
+      );
+
+    if (mixedCandidates.length === 1) {
+      createCase(
+        ledger,
+        "Unmatched transaction",
+        "New",
+        MIXED_ACTION,
+        "Review evidence"
+      );
       continue;
     }
 
