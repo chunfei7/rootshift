@@ -269,6 +269,7 @@ function fixCard(){
   <button class="ghost" id="fix-details">See the full fix and test report</button></div>
   <div class="cause-side">${side}</div></section>`;
 }
+const isOverdueLate=c=>c.type==='Delayed settlement'&&c.status!=='Resolved'&&(c.status==='Escalated'||clock==='10:00');
 function deskRow(r){
  const c=cases.find(x=>x.id===r.case_id);if(!c)return '';
  const inv=investigations[c.id],o=inv?.state==='done'&&inv.data.orchestration?{...inv.data.orchestration,mode:inv.data.orchestration.mode}:r;
@@ -276,8 +277,12 @@ function deskRow(r){
  const called=(o.handoffs||[]).filter(h=>h.from==='orchestrator'&&h.to!=='person').map(h=>h.to);
  const route=['orchestrator',...(called.length?called:(r.specialists||[])),...(r.outcome==='needs_person'?['person']:[])].map(k=>`<span class="chip">${escape(agentName(k))}</span>`).join(icon('arrow'));
  // Recommendation and buttons first; the agents' explanation is one click away.
- const aiText=inv?.state==='done'&&inv.data.ai_report?.ai_enabled?inv.data.ai_report.ai_explanation:r.ai_explanation;
+ // A late payment that is overdue (or already escalated) has moved past what its saved AI text
+ // described, so only the rule text is shown for it.
+ const overdue=isOverdueLate(c);
+ const aiText=overdue?'':inv?.state==='done'&&inv.data.ai_report?.ai_enabled?inv.data.ai_report.ai_explanation:r.ai_explanation;
  const rec=decided?`<p class="dc-rec done">${icon('check')}Decided: ${escape(DECISION_LABEL[decided]||decided)}${c.raw.reviewer?.reason?` · ${escape(c.raw.reviewer.reason)}`:''}</p>`
+  :overdue?`<p class="dc-rec">Past the 10:00 deadline, so a person decides.</p>`
   :draft?`<p class="dc-rec"><b>Recommendation:</b> ${escape(DECISION_LABEL[draft.recommended_decision]||draft.recommended_decision)}. ${escape(draft.reason)}</p>`
   :r.outcome==='needs_person'?`<p class="dc-rec">${escape(c.raw.risk?.reason||'A person decides')}.</p>`:'';
  const actions=[
