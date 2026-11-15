@@ -590,6 +590,9 @@ button.big{font-size:15px;padding:12px 22px;min-height:46px}
 .ho-status{font-size:12px;font-weight:600;border-radius:999px;padding:0 8px;border:1px solid currentColor;margin-left:4px}
 .ho-status.s-done{color:var(--ok)}.ho-status.s-needs_other{color:var(--info)}.ho-status.s-not_mine{color:var(--warn)}
 .trace li{font-size:13px}.trace li span{display:block;color:var(--ink-3);overflow-wrap:anywhere}
+.sources{list-style:none;margin:0 0 16px;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.sources li{border:1px solid var(--line);border-radius:var(--radius);padding:8px 12px;font-size:13px}
+.sources li span,.sources li em{display:block;color:var(--ink-3);font-style:normal;overflow-wrap:anywhere}
 .ik{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:0 0 12px}
 .ik-box{border:1px solid var(--line);border-radius:var(--radius);padding:12px 14px}
 .ik-box .footer{margin:0 0 8px}.ik-item{margin-top:10px}.ik-item ul{margin:4px 0 0;padding-left:18px;font-size:13px}
@@ -601,7 +604,7 @@ button.big{font-size:15px;padding:12px 22px;min-height:46px}
 .topbar .more-panel .more-link{color:var(--ink);background:none;border:0;padding:12px 0 0;min-height:0;font-weight:500}
 .topbar .more-panel .more-link:hover{background:none;color:var(--brand)}
 .topbar .more-panel{width:240px}
-@media (max-width:900px){.tiles{grid-template-columns:1fr 1fr}.ik,.roster,.risk-legend,.intro-steps{grid-template-columns:1fr}}
+@media (max-width:900px){.tiles{grid-template-columns:1fr 1fr}.sources,.ik,.roster,.risk-legend,.intro-steps{grid-template-columns:1fr}}
 .guide .guide-steps{grid-template-columns:repeat(5,1fr);margin-top:0}@media (max-width:760px){.guide .guide-steps{grid-template-columns:1fr 1fr}}
 .ho-tag{font-size:12px;color:var(--info)}
 .run-live h2{display:flex;align-items:center;gap:10px;margin:0}
