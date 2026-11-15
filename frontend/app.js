@@ -78,6 +78,9 @@ async function ensureInvestigation(c,force=false,deskIntent=null){
 function paint(id){if(!busy&&(selected?.id===id||(!selected&&view==='desk')))render();}
 function aiPanel(c){
  const inv=investigations[c.id]||{state:'idle'};
+ // Reuse the morning run's explanation instead of asking for it again, unless it is out of date.
+ const fromRun=!isOverdueLate(c)&&runCase(c.id)?.ai_explanation;
+ if((inv.state==='idle'||inv.state==='checking')&&fromRun)return `<p class="ai-text">${escape(fromRun)}</p><div class="ai-meta"><span class="badge plain ai-note">From the morning run</span><span>Advisory only: ROOTSHIFT's checks decide what can be done.</span><button class="ghost" id="ai-rerun" ${inv.state==='checking'?'disabled':''}>Ask Qwen again</button></div>${orchestrationPanel(runCase(c.id))}`;
  if(inv.state==='idle'||inv.state==='checking')return `<p>${escape(explanation(c))}</p><p class="footer">Qwen is optional. Run an investigation for an advisory explanation.</p><button id="ai-rerun" ${inv.state==='checking'?'disabled':''}>Ask Qwen to investigate</button>${orchestrationPanel(runCase(c.id))}`;
  const previous=inv.data?`<p class="footer">Previous saved explanation: ${escape(inv.data.ai_report?.ai_enabled?inv.data.ai_report.ai_explanation:inv.data.explanation)}</p>`:'';
  if(inv.state==='loading')return `<div class="ai-box loading" role="status"><span class="spinner" aria-hidden="true"></span><p>ROOTSHIFT AI is investigating in the background. You can leave this case and come back.</p></div><p class="footer">Rule-based summary while you wait: ${escape(explanation(c))}</p>${previous}`;
@@ -537,8 +540,8 @@ function detail(){
  +`<div class="heading"><div><h1>${c.id} · ${c.type}</h1><div class="heading-meta"><span class="mono">${escape(c.l.reference)}</span><span>${money(c.l)}</span>${badge(c)}${riskBadge(c)}</div>${c.raw.risk?`<p class="risk-reason">${escape(c.raw.risk.reason)}</p>`:''}</div></div>`
  +`<div class="case-layout">
  <div class="case-main">
- ${deskConversation(c)}
  <section class="panel ai-summary"><h2>What happened</h2>${aiPanel(c)}<p class="footer">${autoInvestigate?'Investigations load automatically for opened cases; saved results are reused.':'Qwen runs only when you ask. To ask it every time you open a case, turn it on under More.'}</p></section>
+ ${c.type==='Prefix mismatch'?deskConversation(c):''}
  <section class="panel" id="case-record-evidence"><div class="panel-head"><h2>Evidence</h2><p>Bank record against settlement record, field by field.</p></div>${comparison(c.l,s)}
  ${rs.length>1?`<div class="notice warn">${icon('alert')}<p>There are ${rs.length} possible matches: <span class="mono">${rs.map(s=>escape(s.settlement_id)).join(', ')}</span>. A person must investigate which is correct.</p></div>`:''}
  <details><summary>Supporting logs and record IDs</summary><p class="footer">Ledger <span class="mono">${escape(c.l.ledger_id)}</span>${rs.map(s=>`, settlement <span class="mono">${escape(s.settlement_id)}</span>`).join('')}</p>${logs.filter(l=>l.reference===c.l.reference||(c.type==='Prefix mismatch'&&l.event_type==='EXPORT_CONFIG_CHANGE')).map(l=>`<div class="notice">${icon('log')}<p><span class="mono">${escape(l.event_id)}</span>, ${escape(l.timestamp)}<br>${escape(l.message)}</p></div>`).join('')||'<p>No supporting log is available for this case.</p>'}</details></section>
