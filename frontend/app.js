@@ -275,6 +275,8 @@ function deskRow(r){
  const draft=o.decision_draft||r.decision_draft,decided=c.raw.reviewer?.decision,open=openWhy.has(c.id);
  const called=(o.handoffs||[]).filter(h=>h.from==='orchestrator'&&h.to!=='person').map(h=>h.to);
  const route=['orchestrator',...(called.length?called:(r.specialists||[])),...(r.outcome==='needs_person'?['person']:[])].map(k=>`<span class="chip">${escape(agentName(k))}</span>`).join(icon('arrow'));
+ // Recommendation and buttons first; the agents' explanation is one click away.
+ const aiText=inv?.state==='done'&&inv.data.ai_report?.ai_enabled?inv.data.ai_report.ai_explanation:r.ai_explanation;
  const rec=decided?`<p class="dc-rec done">${icon('check')}Decided: ${escape(DECISION_LABEL[decided]||decided)}${c.raw.reviewer?.reason?` · ${escape(c.raw.reviewer.reason)}`:''}</p>`
   :draft?`<p class="dc-rec"><b>Recommendation:</b> ${escape(DECISION_LABEL[draft.recommended_decision]||draft.recommended_decision)}. ${escape(draft.reason)}</p>`
   :r.outcome==='needs_person'?`<p class="dc-rec">${escape(c.raw.risk?.reason||'A person decides')}.</p>`:'';
@@ -287,7 +289,7 @@ function deskRow(r){
   :inv?.state==='error'?`<p class="footer">Qwen unavailable: ${escape(inv.error)}</p><button class="ghost" data-ask-qwen="${escape(c.id)}">Retry AI investigation</button>`
   :inv?.state==='done'?'':`<button class="ghost" data-ask-qwen="${escape(c.id)}">Ask Qwen to investigate this case</button>`;
  return `<article class="desk-case"><div class="dc-head"><div class="dc-id"><button class="case-link" data-open="${escape(c.id)}">${escape(c.id)}</button><span class="type"><span class="swatch k-${TYPES[c.type]}"></span>${escape(c.type)}</span>${riskBadge(c)}<span class="mono">${money(c.l)}</span></div><div class="dc-actions">${actions}</div></div>
-  <div class="dc-route">${route}</div>${(inv?.state==='done'&&inv.data.ai_report?.ai_enabled?inv.data.ai_report.ai_explanation:r.ai_explanation)?`<p class="dc-ai"><b>What the agents found (Qwen):</b> ${escape(inv?.state==='done'&&inv.data.ai_report?.ai_enabled?inv.data.ai_report.ai_explanation:r.ai_explanation)}</p>`:''}${rec}
+  ${rec}<details class="dc-more"><summary>${aiText?'Why (AI explanation)':'How it was routed'}</summary><div class="dc-route">${route}</div>${aiText?`<p class="dc-ai">${escape(aiText)}</p>`:''}</details>
   ${open?`<div class="dc-why">${reasoning(o)}${qwen}</div>`:''}</article>`;
 }
 function deskList(){

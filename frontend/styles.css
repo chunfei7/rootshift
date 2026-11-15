@@ -633,3 +633,9 @@ button.big{font-size:15px;padding:12px 22px;min-height:46px}
 .desk-turn.reply{background:var(--brand-tint);border-color:var(--brand-line)}
 .desk-provenance{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;margin-top:12px}
 .desk-ask{margin:10px 0 4px;border-color:var(--line-strong)}
+/* Desk cards: one recommendation line and buttons; the AI explanation folds away */
+.desk-case .dc-more{margin-top:8px;padding-top:6px;border-top:0}
+.desk-case .dc-more>summary{font-size:13px;font-weight:600;color:var(--ink-2)}
+.desk-case .dc-more[open]>summary{margin-bottom:6px}
+.desk-case .dc-more .dc-ai{margin:8px 0 0}
+
