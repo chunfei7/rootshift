@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field
 from typing import Any
 from .backend_adapter import BatchProgress, investigate_backend_case, investigate_batch
 from .group_investigation import investigate_groups
+from .desk_conversation import DeskIntent, answer_desk_question
 
 app = FastAPI(title='ROOTSHIFT Person 3 Investigation API')
 
@@ -13,6 +14,7 @@ class InvestigationRequest(BaseModel):
     case_id: str
     ledger: dict[str, Any] | None = None
     related_settlements: list[dict[str, Any]] = Field(default_factory=list)
+    desk_intent: DeskIntent | None = None
     model_config = {'extra': 'allow'}
 
 @app.get('/health')
@@ -22,7 +24,10 @@ def health():
 @app.post('/investigate')
 def investigate(payload: InvestigationRequest, use_qwen: bool = True):
     try:
-        return investigate_backend_case(payload.model_dump(), use_qwen=use_qwen)
+        case = payload.model_dump(exclude={'desk_intent'})
+        if payload.desk_intent:
+            return answer_desk_question(case, use_qwen=use_qwen)
+        return investigate_backend_case(case, use_qwen=use_qwen)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
 

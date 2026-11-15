@@ -65,3 +65,22 @@ test('invalidated client stops polling without touching the server job', async()
   assert.equal(result,undefined);
   assert.equal(calls.length,1);
 });
+
+test('desk question submits only a fixed intent and returns a saved conversation', async()=>{
+  const requests=[];
+  const deskRunning={...running,desk_intent:'prefix_fix'};
+  const investigation={...report,desk_conversation:{intent:'prefix_fix',answer:'Human review required.'}};
+  const responses=[idle,{job:deskRunning},{job:{...deskRunning,status:'done'},investigation}];
+  const result=await readCaseInvestigation(async(path,body)=>{
+    requests.push({path,body});
+    return responses.shift();
+  },'CASE-0001',{force:true,deskIntent:'prefix_fix',wait});
+  assert.deepEqual(requests[1],{path:'/cases/CASE-0001/investigate/start',body:{desk_intent:'prefix_fix'}});
+  assert.deepEqual(result.investigation,investigation);
+});
+
+test('a normal running investigation is not mistaken for a desk answer', async()=>{
+  const {api,calls}=setup({...idle,job:running});
+  await assert.rejects(readCaseInvestigation(api,'CASE-0001',{force:true,deskIntent:'prefix_fix',wait}),/Another investigation/);
+  assert.equal(calls.length,1);
+});

@@ -8,3 +8,5 @@ qwen-agent
 # Needed by qwen-agent on Python 3.14 but not always installed with it
 soundfile
 tqdm
+# Read-only evidence transport for the Mei Ling demo
+mcp>=1.26,<2

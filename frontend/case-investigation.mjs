@@ -2,6 +2,7 @@
 export async function readCaseInvestigation(api, caseId, {
   force = false,
   auto = false,
+  deskIntent = null,
   onStatus = () => {},
   isCurrent = () => true,
   wait = () => new Promise(resolve => setTimeout(resolve, 1500)),
@@ -12,8 +13,11 @@ export async function readCaseInvestigation(api, caseId, {
   if (!isCurrent()) return;
   onStatus(state);
 
+  if (state.job?.status === 'running' && deskIntent && state.job.desk_intent !== deskIntent) {
+    throw new Error('Another investigation is running. Try your question again when it finishes.');
+  }
   if (state.job?.status !== 'running' && (force || (auto && !state.investigation && !state.job))) {
-    const started = await api(route + '/investigate/start', {});
+    const started = await api(route + '/investigate/start', deskIntent ? {desk_intent:deskIntent} : {});
     if (!isCurrent()) return;
     state = { ...state, job: started.job };
     onStatus(state);

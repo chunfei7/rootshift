@@ -88,6 +88,7 @@ function publicJob(job) {
   return {
     job_id: job.id,
     status: job.status,
+    ...(job.deskIntent ? { desk_intent: job.deskIntent } : {}),
     ...(job.error ? { error: job.error } : {})
   };
 }
@@ -100,10 +101,10 @@ export function getCaseInvestigationJob(caseId, investigation) {
   return publicJob(job);
 }
 
-function launchCaseInvestigation(caseId, useQwen, timeout) {
+function launchCaseInvestigation(caseId, useQwen, timeout, deskIntent = null) {
   const active = caseJobs.get(caseId);
   if (active?.status === "running") {
-    if (active.useQwen !== useQwen) {
+    if (active.useQwen !== useQwen || active.deskIntent !== deskIntent) {
       throw statusError("An investigation for this case is already running.", 409);
     }
     return active;
@@ -112,7 +113,7 @@ function launchCaseInvestigation(caseId, useQwen, timeout) {
   const caseRecord = getCaseById(caseId);
   if (!caseRecord) throw statusError("Case not found", 404);
 
-  const job = { id: randomUUID(), status: "running", useQwen, controller: new AbortController() };
+  const job = { id: randomUUID(), status: "running", useQwen, deskIntent, controller: new AbortController() };
   caseJobs.set(caseId, job);
   job.promise = runCaseInvestigation(caseRecord, job, timeout).then(
     investigation => {
@@ -131,8 +132,11 @@ function launchCaseInvestigation(caseId, useQwen, timeout) {
   return job;
 }
 
-export function startCaseInvestigation(caseId, { useQwen = true } = {}) {
-  return publicJob(launchCaseInvestigation(caseId, useQwen, CASE_JOB_TIMEOUT_MS));
+export function startCaseInvestigation(caseId, { useQwen = true, deskIntent = null } = {}) {
+  if (deskIntent !== null && deskIntent !== "prefix_fix") {
+    throw statusError("Unsupported desk question.", 400);
+  }
+  return publicJob(launchCaseInvestigation(caseId, useQwen, CASE_JOB_TIMEOUT_MS, deskIntent));
 }
 
 // Retain the existing synchronous API for scripts and integrations.
@@ -151,7 +155,7 @@ async function runCaseInvestigation(caseRecord, job, timeout) {
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(caseRecord),
+        body: JSON.stringify(job.deskIntent ? { ...caseRecord, desk_intent: job.deskIntent } : caseRecord),
         signal: job.controller.signal
       }
     );
@@ -172,6 +176,11 @@ async function runCaseInvestigation(caseRecord, job, timeout) {
   }
   if (body?.case_id !== caseId || !body.ai_report || typeof body.ai_report.ai_enabled !== "boolean") {
     throw statusError("The AI investigation service returned an invalid case report.", 502);
+  }
+  if (job.deskIntent && (body.desk_conversation?.intent !== job.deskIntent ||
+      typeof body.desk_conversation.answer !== "string" || typeof body.desk_conversation.question !== "string" ||
+      !["read", "backend_fallback"].includes(body.desk_conversation.evidence_tool?.status))) {
+    throw statusError("The AI investigation service did not return the requested desk answer.", 502);
   }
   const current = getCaseById(caseId);
   if (caseJobs.get(caseId) !== job || !current || snapshot(current) !== originalEvidence) {
