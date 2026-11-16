@@ -1,3 +1,4 @@
+import {caseBrief} from './case-brief.mjs';
 import {mountEvaluation} from './ai-evaluation.mjs';
 import {proposalDraft} from './proposal-draft.mjs';
 import {renderTestReport,renderCaseDistribution} from './report-view.mjs';
@@ -13,13 +14,16 @@ const PAGE_SIZE=10;
 const audit=[];
 const api=createApi();
 let backendMetrics={},ruleEntries=[],ruleEvents=[],busy=false,ruleLoadError='',ruleEditing=false;
+const caseEvidenceKey=c=>JSON.stringify([c.status,c.raw.related_settlements,c.raw.controls,c.raw.reviewer,
+ c.type==='Delayed settlement'?c.raw.simulation_time:null]);
 async function refreshData(){
- const oldState=JSON.stringify(cases.map(c=>[c.id,c.status,c.raw.related_settlements,c.raw.controls,c.raw.reviewer]));
- const oldClock=clock;
+ const previous=new Map(cases.map(c=>[c.id,caseEvidenceKey(c)]));
  const state=await loadWorkspace(api);
  cases=state.cases;backendMetrics=state.metrics;clock=state.metrics.simulation_time;arrived=clock!=='09:00';
- const newState=JSON.stringify(cases.map(c=>[c.id,c.status,c.raw.related_settlements,c.raw.controls,c.raw.reviewer]));
- if(oldState!==newState||oldClock!==clock){for(const k in investigations)if(!investigations[k].active)delete investigations[k];}
+ const current=new Map(cases.map(c=>[c.id,caseEvidenceKey(c)]));
+ for(const id in investigations){
+  if(!investigations[id].active&&previous.get(id)!==current.get(id))delete investigations[id];
+ }
  ledger=cases.map(c=>c.l);settlements=[...new Map(cases.flatMap(c=>c.settlements).map(s=>[s.settlement_id,s])).values()];
  logs=cases.flatMap(c=>(c.raw.evidence?.processing_logs||[]).map(l=>({...l,event_id:l.id,timestamp:l.event_time,reference:c.l.reference})));
  audit.splice(0,audit.length,...cases.flatMap(c=>c.events));
@@ -78,29 +82,24 @@ async function ensureInvestigation(c,force=false,deskIntent=null){
 function paint(id){if(!busy&&(selected?.id===id||(!selected&&view==='desk')))render();}
 function aiPanel(c){
  const inv=investigations[c.id]||{state:'idle'};
- // Reuse the morning run's explanation instead of asking for it again, unless it is out of date.
- const fromRun=!isOverdueLate(c)&&runCase(c.id)?.ai_explanation;
- if((inv.state==='idle'||inv.state==='checking')&&fromRun)return `<p class="ai-text">${escape(fromRun)}</p><div class="ai-meta"><span class="badge plain ai-note">From the morning run</span><span>Advisory only: ROOTSHIFT's checks decide what can be done.</span><button class="ghost" id="ai-rerun" ${inv.state==='checking'?'disabled':''}>Ask Qwen again</button></div>${orchestrationPanel(runCase(c.id))}`;
- if(inv.state==='idle'||inv.state==='checking')return `<p>${escape(explanation(c))}</p><p class="footer">Qwen is optional. Run an investigation for an advisory explanation.</p><button id="ai-rerun" ${inv.state==='checking'?'disabled':''}>Ask Qwen to investigate</button>${orchestrationPanel(runCase(c.id))}`;
- const previous=inv.data?`<p class="footer">Previous saved explanation: ${escape(inv.data.ai_report?.ai_enabled?inv.data.ai_report.ai_explanation:inv.data.explanation)}</p>`:'';
- if(inv.state==='loading')return `<div class="ai-box loading" role="status"><span class="spinner" aria-hidden="true"></span><p>ROOTSHIFT AI is investigating in the background. You can leave this case and come back.</p></div><p class="footer">Rule-based summary while you wait: ${escape(explanation(c))}</p>${previous}`;
- if(inv.state==='error')return `<p>${escape(explanation(c))}</p><div class="notice warn">${icon('alert')}<p><strong>AI investigation unavailable.</strong> ${escape(inv.error||'Please try again.')}</p></div>${previous}<span class="badge plain ai-note">Rule-based explanation</span> <button class="ghost" id="ai-rerun">Retry AI investigation</button>`;
- const d=inv.data,r=d.ai_report||{},live=r.ai_enabled===true;
- const text=live?r.ai_explanation:(d.explanation||explanation(c));
- const missing=[...new Set([...asList(live?r.missing_information:null),...asList(d.missing_information)])];
- const risks=asList(r.risk_notes);
- return `<p class="ai-text">${escape(text)}</p>
- <dl class="ai-facts">
-  <div><dt>Likely cause</dt><dd>${escape(live&&r.likely_root_cause?r.likely_root_cause:String(d.root_cause||'').replaceAll('_',' ').toLowerCase())}</dd></div>
-  <div><dt>Suggested next step</dt><dd>${escape(ACTION_LABEL[d.proposed_action]||d.proposed_action)}</dd></div>
- </dl>
- ${asList(d.evidence_used).length||missing.length||risks.length?`<details class="ai-more"><summary>Full analysis</summary>`:''}
- ${asList(d.evidence_used).length?`<h3>Evidence used</h3><ul class="ai-list">${asList(d.evidence_used).map(x=>`<li>${escape(x)}</li>`).join('')}</ul>`:''}
- ${missing.length?`<h3>Missing information</h3><ul class="ai-list">${missing.map(x=>`<li>${escape(x)}</li>`).join('')}</ul>`:''}
- ${risks.length?`<h3>Risk notes</h3><ul class="ai-list">${risks.map(x=>`<li>${escape(x)}</li>`).join('')}</ul>`:''}
- ${asList(d.evidence_used).length||missing.length||risks.length?'</details>':''}
- <div class="ai-meta"><span class="badge plain ai-note ${live?'live':''}">${live?'Explained by AI (Qwen)':'Standard explanation'}</span><span>Advisory only: ROOTSHIFT's checks decide what can be done.</span>${d.saved_at?`<span>Saved ${escape(d.saved_at)} SGT</span>`:''}<button class="ghost" id="ai-rerun">Re-run investigation</button></div>
- ${!live&&r.limitations?`<p class="footer">${escape(r.limitations)}</p>`:''}${orchestrationPanel(d.orchestration)}`;
+ const d=inv.data,r=d?.ai_report||{},morning=c.type==='Delayed settlement'&&clock!=='09:00'?null:runCase(c.id),o=d?.orchestration||morning;
+ const brief=caseBrief(c,approved);
+ const facts=asList(d?.evidence_used),missing=[...new Set([...asList(d?.missing_information),...asList(r.missing_information)])],risks=asList(r.risk_notes);
+ const analysis=r.ai_enabled?r.ai_explanation:(d?.explanation||morning?.ai_explanation);
+ return `<p class="ai-text">${escape(brief.summary)}</p><p><strong>Next step</strong> · ${escape(brief.action)}</p>
+ <details class="ai-more" id="case-investigation-details" data-case-id="${escape(c.id)}" ${inv.active&&inv.deskIntent!=='prefix_fix'||inv.state==='error'&&inv.deskIntent!=='prefix_fix'?'open':''}><summary>Investigation details</summary>
+ ${inv.state==='loading'&&inv.deskIntent!=='prefix_fix'?'<p role="status">Qwen is checking this case in the background.</p>':''}
+ ${inv.state==='error'&&inv.deskIntent!=='prefix_fix'?'<p role="alert">'+escape(inv.error||'Investigation unavailable.')+'</p>':''}
+ ${analysis?'<p>'+escape(analysis)+'</p>':''}
+ ${!d&&morning?.ai_explanation?'<p class="footer">Saved from the morning run.</p>':''}
+ ${d?.saved_at?'<p class="footer">Saved '+escape(d.saved_at)+' SGT.</p>':''}
+ ${facts.length?'<h3>Evidence used</h3><ul class="ai-list">'+facts.map(x=>'<li>'+escape(x)+'</li>').join('')+'</ul>':''}
+ ${missing.length?'<h3>Missing information</h3><ul class="ai-list">'+missing.map(x=>'<li>'+escape(x)+'</li>').join('')+'</ul>':''}
+ ${risks.length?'<h3>Risk notes</h3><ul class="ai-list">'+risks.map(x=>'<li>'+escape(x)+'</li>').join('')+'</ul>':''}
+ ${r.limitations?'<p class="footer">'+escape(r.limitations)+'</p>':''}
+ ${orchestrationPanel(o)}
+ <button class="ghost" id="ai-rerun" ${inv.active?'disabled':''}>${d?'Refresh Qwen investigation':'Ask the Qwen investigator'}</button>
+ <p class="footer">Evidence and advice only. Matching and approval are separate.</p></details>`;
 }
 function deskConversation(c){
  const inv=investigations[c.id]||{};
@@ -183,7 +182,7 @@ const openWhy=new Set();
 const AGENTS={
  orchestrator:{name:'Orchestrator',role:'Holds the whole batch, calls only the specialists each case needs, and reports back to you.'},
  reference:{name:'Reference agent',role:'Finds why references differ and suggests one narrow fix.'},
- late_payment:{name:'Late-payment agent',role:'Rechecks late records until the 10:00 deadline.'},
+ late_payment:{name:'Late-payment agent',role:'Explains late or missing settlement evidence. The rules check arrivals and the deadline.'},
  amount:{name:'Amount agent',role:'Explains amount gaps and drafts a query. Never changes an amount.'},
  missing_or_duplicate:{name:'Missing or duplicate agent',role:'Lays out the evidence when a record is missing or several could match.'},
  person:{name:'Mei Ling',role:'Decides: approves fixes and every high-risk case.'},
@@ -191,7 +190,7 @@ const AGENTS={
 const agentName=k=>AGENTS[k]?.name||k;
 const STEP_TEXT={inspect_reference:'Compared the two references',inspect_amount:'Compared the two amounts',inspect_arrival:'Checked whether the record has arrived',inspect_candidates:'Searched both files for possible matches',look_up_records:'Looked up both records',read_export_logs:'Read the export logs',check_arrivals:'Checked arrivals',read_processing_logs:'Read the processing logs',read_fee_schedule:'Read the fee schedule',draft_query:'Drafted a query',search_both_files:'Searched both files',read_past_decisions:'Read past decisions'};
 const RETURN_TEXT={done:'Done',not_mine:'Not mine',needs_other:'Needs another agent'};
-const OUTCOME={matched:['Matched automatically','The fixed rules matched these. No one was involved.'],known_fix:['Fixed by an approved rule','Cleared by a fix a manager signed off once.'],waiting:['Waiting for a record','Rechecked by the Late-payment agent until 10:00.'],needs_person:['Needs Mei Ling','A person decides. The agents prepared the evidence.']};
+const OUTCOME={matched:['Matched automatically','The fixed rules matched these. No one was involved.'],known_fix:['Fixed by an approved rule','Cleared by a fix a manager signed off once.'],waiting:['Waiting for a record','Checked when records arrive and at the 10:00 cutoff.'],needs_person:['Needs Mei Ling','A person decides. The agents prepared the evidence.']};
 const MODE_TEXT={'qwen-agent':'Investigated by Qwen-Agent (Qwen through Alibaba Cloud)','qwen-route':'Qwen orchestrator picked the specialists; their findings come from the evidence rules','rule-based':'Routed by fixed rules · Qwen not used','partial-fallback':'Qwen did not finish · rule-based result shown',unavailable:'The agents could not look at this case'};
 const runCase=id=>run?.cases?.find(x=>x.case_id===id);
 
@@ -223,7 +222,7 @@ function deskSteps(){
   {title:'Approve the fix',done:approved||!pc.length,text:`${pc.length} payments share one cause. Test the Reference agent's suggested fix, then approve it once.`,button:'Go to the fix',go:()=>document.querySelector('#fix-card')?.scrollIntoView({behavior:'smooth',block:'start'})},
   {title:`Apply it to ${pc.length} payments`,done:!open.length,text:'One click. The rules re-check every payment before linking it.',button:eligible?`Apply fix to ${eligible} payments`:null,go:resolveGroup},
   // Done at 10:00, or earlier only if no late payment is still waiting.
-  {title:'Advance the clock',done:clock==='10:00'||!cases.some(c=>c.type==='Delayed settlement'&&c.status==='Pending'),text:clock==='09:00'?'Late records arrive at 09:15. The Late-payment agent rechecks them and the safe ones close on their own.':'Some late payments are still missing. At 10:00 they become overdue and come to you to decide.',button:advanceLabel(),go:advance},
+  {title:'Advance the clock',done:clock==='10:00'||!cases.some(c=>c.type==='Delayed settlement'&&c.status==='Pending'),text:clock==='09:00'?'Late records arrive at 09:15. The matching rules check new records and close safe matches automatically.':'Some late payments are still missing. At 10:00 they become overdue and come to you to decide.',button:advanceLabel(),go:advance},
   {title:'Decide what needs you',done:!!run&&!needs.length,text:`${needs.length} payment${needs.length===1?'':'s'} need a person. Read the reasoning, then accept the recommendation or open the case.`,button:'Show what needs me',go:showNeeds},
  ];
 }
@@ -243,7 +242,7 @@ function deskIntro(){
 }
 function deskSummary(){
  const s=run.summary,keys=['matched','known_fix','waiting','needs_person'];
- return `<section class="panel desk-summary" aria-label="Morning run summary"><div class="panel-head"><h2>${s.total} payments checked</h2><p>Run at ${escape(run.run_at)} SGT · ${run.ai?.qwen_routed?`Qwen routed ${run.ai.qwen_routed}, investigated ${run.ai.qwen_investigated}`:'rule-based route, Qwen not used'} · updates as you act${run.rechecked_at?` · late payments rechecked at ${escape(run.rechecked_at)}`:''} <button class="ghost" id="run-again" ${runBusy?'disabled':''}>${icon('reset')}Run again</button></p></div>
+ return `<section class="panel desk-summary" aria-label="Morning run summary"><div class="panel-head"><h2>${s.total} payments checked</h2><p>Run at ${escape(run.run_at)} SGT · ${run.ai?.qwen_routed?`Qwen routed ${run.ai.qwen_routed}, investigated ${run.ai.qwen_investigated}`:'rule-based route, Qwen not used'} · updates as you act${clock!=='09:00'?` · settlement checks updated at ${escape(clock)}`:''}</p></div>
  <div class="bar" role="img" aria-label="${keys.map(k=>`${OUTCOME[k][0]} ${s[k]}`).join(', ')}">${keys.map(k=>`<span class="o-${k}" style="flex-grow:${s[k]}"></span>`).join('')}</div>
  <div class="tiles">${keys.map(k=>`<div class="tile o-${k}"><span class="swatch"></span><b>${s[k]}</b><strong>${OUTCOME[k][0]}</strong><p>${OUTCOME[k][1]}</p></div>`).join('')}</div></section>`;
 }
@@ -278,16 +277,17 @@ function deskRow(r){
  const c=cases.find(x=>x.id===r.case_id);if(!c)return '';
  const inv=investigations[c.id],o=inv?.state==='done'&&inv.data.orchestration?{...inv.data.orchestration,mode:inv.data.orchestration.mode}:r;
  const draft=o.decision_draft||r.decision_draft,decided=c.raw.reviewer?.decision,open=openWhy.has(c.id);
+ const brief=caseBrief(c,approved);
  const called=(o.handoffs||[]).filter(h=>h.from==='orchestrator'&&h.to!=='person').map(h=>h.to);
  const route=['orchestrator',...(called.length?called:(r.specialists||[])),...(r.outcome==='needs_person'?['person']:[])].map(k=>`<span class="chip">${escape(agentName(k))}</span>`).join(icon('arrow'));
  // Recommendation and buttons first; the agents' explanation is one click away.
  // A late payment that is overdue (or already escalated) has moved past what its saved AI text
  // described, so only the rule text is shown for it.
  const overdue=isOverdueLate(c);
- const aiText=overdue?'':inv?.state==='done'&&inv.data.ai_report?.ai_enabled?inv.data.ai_report.ai_explanation:r.ai_explanation;
+ const aiText=overdue||c.type==='Delayed settlement'&&clock!=='09:00'?'':inv?.state==='done'&&inv.data.ai_report?.ai_enabled?inv.data.ai_report.ai_explanation:r.ai_explanation;
  const rec=decided?`<p class="dc-rec done">${icon('check')}Decided: ${escape(DECISION_LABEL[decided]||decided)}${c.raw.reviewer?.reason?` · ${escape(c.raw.reviewer.reason)}`:''}</p>`
   :overdue?`<p class="dc-rec">Past the 10:00 deadline, so a person decides.</p>`
-  :draft?`<p class="dc-rec"><b>Recommendation:</b> ${escape(DECISION_LABEL[draft.recommended_decision]||draft.recommended_decision)}. ${escape(draft.reason)}</p>`
+  :draft?`<p class="dc-rec"><b>Recommendation</b> · ${escape(DECISION_LABEL[draft.recommended_decision]||draft.recommended_decision)}.</p>`
   :r.outcome==='needs_person'?`<p class="dc-rec">${escape(c.raw.risk?.reason||'A person decides')}.</p>`:'';
  const actions=[
   !decided&&draft&&c.status!=='Resolved'?`<button class="primary" data-accept="${escape(c.id)}">Accept recommendation</button>`:'',
@@ -300,7 +300,7 @@ function deskRow(r){
   :inv?.state==='error'?`<p class="footer">Qwen unavailable: ${escape(inv.error)}</p><button class="ghost" data-ask-qwen="${escape(c.id)}">Retry AI investigation</button>`
   :inv?.state==='done'?'':`<button class="ghost" data-ask-qwen="${escape(c.id)}">Ask Qwen to investigate this case</button>`;
  return `<article class="desk-case"><div class="dc-head"><div class="dc-id"><button class="case-link" data-open="${escape(c.id)}">${escape(c.id)}</button><span class="type"><span class="swatch k-${TYPES[c.type]}"></span>${escape(c.type)}</span>${riskBadge(c)}<span class="mono">${money(c.l)}</span></div><div class="dc-actions">${actions}</div></div>
-  ${rec}<details class="dc-more"><summary>${aiText?'Why (AI explanation)':'How it was routed'}</summary><div class="dc-route">${route}</div>${aiText?`<p class="dc-ai">${escape(aiText)}</p>`:''}</details>
+  <p class="dc-ai">${escape(brief.summary)}</p>${rec}<details class="dc-more"><summary>${aiText?'Why (AI explanation)':'How it was routed'}</summary><div class="dc-route">${route}</div>${aiText?`<p class="dc-ai">${escape(aiText)}</p>`:''}</details>
   ${open?`<div class="dc-why">${reasoning(o)}${qwen}</div>`:''}</article>`;
 }
 // Amount mismatches: grouped in one panel, but every case still gets its own decision.
@@ -365,7 +365,7 @@ function deskView(){
  const on=(sel,fn)=>document.querySelector(sel)?.addEventListener('click',fn);
  const current=deskSteps().find(s=>!s.done);
  on('#guide-go',()=>current?.go());on('#guide-results',()=>{view='metrics';render();});
- on('#run-start',()=>startRun());on('#run-again',()=>startRun());on('#run-rules-only',()=>startRun(false));on('#advance',advance);
+ on('#run-start',()=>startRun());on('#run-rules-only',()=>startRun(false));on('#advance',advance);
  document.querySelector('#run-full')?.addEventListener('change',e=>{runFull=e.target.checked;});
  on('#reset-demo',e=>resetDemo(e.currentTarget));
  on('#fix-apply',resolveGroup);on('#fix-agent',askFixAgent);on('#fix-approve',approveFix);
@@ -521,12 +521,18 @@ function queue(){
 function demoView(){
  const unresolved=cases.filter(c=>c.status!=='Resolved').length;
  app.innerHTML=heading('Demo tools','Add a test exception or evaluate saved Qwen reports. Synthetic data only.', '<button id="open-evaluation">Evaluate saved Qwen reports</button>')+`
+ <section class="panel demo-panel"><h2>Simulate one new payment</h2><p>Use the existing synthetic feed to send one Settlement B v2 payment with the known prefix pattern. The approved rule still has to pass the normal matching checks.</p><button class="primary" id="demo-next-payment" ${approved?'':'disabled'}>Send one synthetic payment</button>${approved?'':'<p class="footer">Approve the prefix fix before showing this scenario.</p>'}</section>
  <section class="panel demo-panel"><h2>Run a scenario</h2><p>Inject an exception, inspect its evidence in the queue, and show how ROOTSHIFT handles it.</p>
  <div class="actions"><select id="demo-inject-type" aria-label="Demo exception type">${[['PREFIX_MISMATCH','Prefix mismatch'],['AMOUNT_MISMATCH','Amount mismatch'],['DELAYED_SETTLEMENT','Delayed settlement'],['AMBIGUOUS','Ambiguous match'],['WRONG_VERSION','Wrong format version'],['PREFIX_COLLISION','Prefix collision']].map(([value,label])=>`<option value="${value}">${label}</option>`).join('')}</select><button class="primary" id="demo-inject">Inject exception</button></div>
  <p class="footer">${unresolved} open cases · ${clock} SGT. An exact match or collision may be handled without creating a new exception case.</p></section>
  <section class="panel demo-panel"><h2>Show what happens next</h2><p>Advance the simulated clock to receive delayed settlements. Safe, unique matches resolve after the backend checks pass.</p><div class="actions"><button id="demo-advance" ${clock==='10:00'?'disabled':''}>${advanceLabel()}</button><button id="demo-queue">Open exception queue</button><button id="demo-audit">View audit trail</button></div></section>
  <section class="panel demo-panel"><h2>Start over</h2><p>Reset restores the synthetic cases, clock and rule approvals. This requires two clicks.</p><button class="ghost" id="reset-demo">${icon('reset')}Reset demo</button></section>`;
  document.querySelector('#open-evaluation').onclick=()=>{view='evaluation';render();};
+ document.querySelector('#demo-next-payment').onclick=()=>act(async()=>{
+  const result=await api('/simulation/inject',{type:'PREFIX_MISMATCH'});
+  selected=result.case?{id:result.case.case_id}:null;
+  view='queue'; type='All types'; filter='All statuses'; query=result.case?.case_id||result.ledger_reference; page=1;
+ },'One synthetic payment received. The backend checked it using the active rules.');
  document.querySelector('#demo-inject').onclick=()=>{const kind=document.querySelector('#demo-inject-type').value;act(async()=>{const result=await api('/simulation/inject',{type:kind});view='queue';if(result.case){type=result.case.type;query='';filter='All statuses';page=1;}},'Synthetic transaction injected. Queue and totals refreshed.');};
  document.querySelector('#demo-advance').onclick=advance;
  document.querySelector('#demo-queue').onclick=()=>{view='queue';render();};
@@ -568,8 +574,6 @@ function comparison(l,s){
  return `<div class="table-wrap"><table class="compare"><thead><tr><th>Field</th><th>Bank ledger</th><th>Settlement</th><th>Check</th></tr></thead><tbody>${['reference',...fields].map(row).join('')}</tbody></table></div>`;
 }
 
-function explanation(c){if(c.type==='Prefix mismatch')return 'The settlement reference has an extra OCBC- at the start. The bank reference does not. A proposed fix lets the system compare these references while still checking all other transaction details.';if(c.type==='Delayed settlement')return related(c).length?'The settlement record is now available. Recheck all matching controls before closing.':'No settlement record is available. The processing log reports PROCESSING with a 10:00 deadline. Keep this case pending.';if(c.type==='Unmatched transaction')return 'No settlement record matches under any approved rule. The reference may come from an export version the approved fix does not cover. A person needs to investigate before this case can be resolved.';if(c.type==='Ambiguous match')return 'Two settlement records satisfy the matching fields. A unique match cannot be established. Automatic linking is blocked.';return 'The bank and settlement records show different amounts. A person needs to investigate the difference before this case can be resolved.'}
-
 function relatedCaseEvidence(current){
  const peers=cases.filter(c=>c.id!==current.id&&c.type===current.type).slice(0,2);
  return `<details class="panel fold"><summary>Similar cases (${peers.length})</summary><p>Two examples with the same issue type. Compare the actual records below, or open a case for its complete evidence and history.</p>${peers.length?peers.map(c=>`<article class="peer-evidence"><div class="panel-head"><h3><button class="case-link" data-evidence-case="${escape(c.id)}">Open ${escape(c.id)}</button></h3>${badge(c)}</div><p class="footer">Ledger record ${escape(c.l.ledger_id)} · ${escape(c.type)} · ${c.settlements.length} related settlement record(s)</p>${c.settlements.length?c.settlements.map(record=>`<p class="footer">Settlement record ${escape(record.settlement_id)}</p>${comparison(c.l,record)}`).join(''):comparison(c.l,null)}</article>`).join(''):'<p>No other cases with this issue type are available.</p>'}</details>`;
@@ -577,12 +581,14 @@ function relatedCaseEvidence(current){
 
 function detail(){
  const c=selected,rs=related(c),s=rs[0],found=candidates(c.l,settlements,approved);
+ const investigationWasOpen=app.querySelector('#case-investigation-details[data-case-id="'+c.id+'"]')?.open;
  const sameCase=app.querySelector('[data-review-case]')?.dataset.reviewCase===c.id;
  const reviewReason=sameCase?app.querySelector('#reason')?.value??'':'';
  const reviewOverride=sameCase&&app.querySelector('#override-ai')?.checked;
  const focusedField=sameCase&&['reason','override-ai'].includes(document.activeElement?.id)?document.activeElement.id:null;
  const selection=focusedField==='reason'?[document.activeElement.selectionStart,document.activeElement.selectionEnd]:null;
  const resolved=c.status==='Resolved',ready=readyToResolve(c);
+ const autonomous=c.events.some(e=>e.type==='KNOWN_FIX_APPLIED')&&c.events.some(e=>e.type==='VERIFICATION_PASSED');
  const needsFix=c.type==='Prefix mismatch'&&!approved;
  const waiting=c.type==='Delayed settlement'&&!rs.length&&c.status==='Pending';
  const controls=c.raw.controls;const checks=[['Settlement record received',controls.settlement_record_received],['Required fields match',controls.required_fields_match],['One eligible settlement match',controls.unique_match],['Comparison approved',c.type!=='Prefix mismatch'||approved]];
@@ -600,7 +606,8 @@ function detail(){
  +`<div class="heading"><div><h1>${c.id} · ${c.type}</h1><div class="heading-meta"><span class="mono">${escape(c.l.reference)}</span><span>${money(c.l)}</span>${badge(c)}${riskBadge(c)}</div>${c.raw.risk?`<p class="risk-reason">${escape(c.raw.risk.reason)}</p>`:''}</div></div>`
  +`<div class="case-layout">
  <div class="case-main">
- <section class="panel ai-summary"><h2>What happened</h2>${aiPanel(c)}<p class="footer">${autoInvestigate?'Investigations load automatically for opened cases; saved results are reused.':'Qwen runs only when you ask. To ask it every time you open a case, turn it on under More.'}</p></section>
+ ${autonomous?`<div class="notice ok">${icon('check')}<p><strong>Matched automatically and verified.</strong> An existing approved rule covered this payment. No new approval was needed.</p></div>`:''}
+ <section class="panel ai-summary"><h2>What happened</h2>${aiPanel(c)}</section>
  ${c.type==='Prefix mismatch'?deskConversation(c):''}
  <section class="panel" id="case-record-evidence"><div class="panel-head"><h2>Evidence</h2><p>Bank record against settlement record, field by field.</p></div>${comparison(c.l,s)}
  ${rs.length>1?`<div class="notice warn">${icon('alert')}<p>There are ${rs.length} possible matches: <span class="mono">${rs.map(s=>escape(s.settlement_id)).join(', ')}</span>. A person must investigate which is correct.</p></div>`:''}
@@ -613,6 +620,7 @@ function detail(){
  <section class="panel decision"><h2>${resolved?'Result':'Your decision'}</h2>${decision}</section>
  </aside>
  </div>`;
+ if(investigationWasOpen)document.querySelector('#case-investigation-details').open=true;
  if(focusedField){
   const field=document.getElementById(focusedField);
   field?.focus({preventScroll:true});
@@ -645,11 +653,9 @@ function resetDemo(btn){
 }
 async function advance(){
  if(clock==='10:00'||busy||runBusy)return;
- await act(()=>api('/simulation/advance',{to:clock==='09:00'?'09:15':'10:00'}),'Clock advanced. Arriving records are checked by the rules; safe unique matches close on their own.');
- if(!run)return;
- // The orchestrator sends the late payments back to the Late-payment agent to recheck and explain.
- try{const r=await api('/orchestrator/recheck',{});if(r.status==='running'){runError=null;runProgress={...r,active:[],events:[]};render();await followRun();}}
- catch(e){toast(e.message);}
+ const next=clock==='09:00'?'09:15':'10:00';
+ await act(()=>api('/simulation/advance',{to:next}), next==='09:15'?'New settlement records checked. Unique, eligible matches closed automatically.':'Settlement cutoff checked. Overdue cases need analyst follow-up.');
+ // Clock events are handled by the backend rules. No second Qwen batch.
 }
 
 // How the ledger splits into matched and each exception type under a comparison rule.
@@ -808,7 +814,7 @@ function rules(){
 const actorKind=a=>/^DEMO-/i.test(a||'')?'person':/^ROOTSHIFT-(AI|AGENT)/i.test(a||'')?'ai':'system';
 const KIND_LABEL={person:'Person',ai:'AI (advisory)',system:'Automatic'};
 const toMin=t=>{const m=/(\d{1,2}):(\d{2})/.exec(String(t||''));return m?+m[1]*60+ +m[2]:null};
-const EVENT_LABEL={CASE_CREATED:'Case created',AUTOMATIC_RESOLUTION:'Records linked',VERIFICATION_PASSED:'Verification passed',VERIFICATION_FAILED:'Verification failed',MATCH_READY:'Match ready for manual confirmation',RECHECK_STARTED:'Recheck run',HUMAN_REVIEW:'Reviewer decision',AI_INVESTIGATION:'AI investigation',KNOWN_FIX_APPLIED:'Known fix applied automatically',KNOWN_FIX_BLOCKED:'Known fix blocked',ESCALATED:'Escalated',PROPOSED:'Fix proposed',TESTED_PASS:'Fix tests passed',TESTED_FAIL:'Fix tests failed',APPROVED:'Fix approved',REVOKED:'Approval revoked',WITHDRAWN:'Proposal withdrawn',SUPERSEDED:'Fix replaced',REJECTED:'Fix rejected',BASELINE_REGISTERED:'Baseline rule'};
+const EVENT_LABEL={CASE_CREATED:'Case created',AUTOMATIC_RESOLUTION:'Records linked',VERIFICATION_PASSED:'Verification passed',VERIFICATION_FAILED:'Verification failed',MATCH_READY:'Match ready for manual confirmation',RECHECK_STARTED:'Recheck run',DEADLINE_EXCEEDED:'Settlement deadline passed',HUMAN_REVIEW:'Reviewer decision',AI_INVESTIGATION:'AI investigation',KNOWN_FIX_APPLIED:'Known fix applied automatically',KNOWN_FIX_BLOCKED:'Known fix blocked',ESCALATED:'Escalated',PROPOSED:'Fix proposed',TESTED_PASS:'Fix tests passed',TESTED_FAIL:'Fix tests failed',APPROVED:'Fix approved',REVOKED:'Approval revoked',WITHDRAWN:'Proposal withdrawn',SUPERSEDED:'Fix replaced',REJECTED:'Fix rejected',BASELINE_REGISTERED:'Baseline rule'};
 const evLabel=t=>EVENT_LABEL[t]||String(t||'Event').replaceAll('_',' ').toLowerCase().replace(/^./,c=>c.toUpperCase());
 function allEvents(){
  const caseEvents=cases.flatMap(c=>c.events.map((e,i)=>({time:e.time,actor:e.actor,type:e.type,text:e.text,case:c.id,caseType:c.type,order:i})));

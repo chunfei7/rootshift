@@ -452,13 +452,15 @@ def _rejection(error: Exception) -> str:
 
 
 def run_orchestration(case: dict, deterministic: dict, use_qwen: bool = True,
-                      deep: bool = True, on_event=None) -> dict:
+                      deep: bool = True, on_event=None, route_with_qwen: bool = True) -> dict:
     """Investigate one case with up to two specialists. ADVISORY; never executes.
 
     Routing is derived from actual fields, not an LLM assertion or a case label.
     A shared lookup budget prevents a two-agent investigation doubling tool spend.
     deep=False: Qwen (the orchestrator) only picks the specialists; their findings
     come from the evidence rules. Used for low-risk cases in the morning run.
+    route_with_qwen=False keeps the evidence-based route and runs only the
+    relevant Qwen specialist(s), for a focused single-case investigation.
     on_event(agent, text) reports progress for the desk; it never changes anything.
     """
     emit = on_event or (lambda agent, text: None)
@@ -532,22 +534,25 @@ def run_orchestration(case: dict, deterministic: dict, use_qwen: bool = True,
         deterministic_pass()
     else:
         try:
-            emit('orchestrator', 'reading the case')
-            pick = _orchestrate_with_qwen(case, llm_small)
-            choice = pick.get('specialist')
-            reason = str(pick.get('reason', '')).strip()[:300]
-            agreed = choice in route
-            orchestration['orchestrator'] = {
-                'choice': choice,
-                'reason': reason,
-                'rules_check': 'agreed' if agreed else f'overridden: evidence requires {rule_key}',
-                'ai': True,
-            }
-            if agreed and reason:
-                why[choice] = reason
-            elif choice in SPECIALISTS:
-                why[rule_key] += f' (The orchestrator suggested the {SPECIALISTS[choice]["name"]}; the fixed rules overrode it.)'
-            emit('orchestrator', 'picked the ' + ' and '.join(SPECIALISTS[k]['name'] for k in route))
+            if not route_with_qwen:
+                emit('orchestrator', 'routed by case evidence')
+            else:
+                emit('orchestrator', 'reading the case')
+                pick = _orchestrate_with_qwen(case, llm_small)
+                choice = pick.get('specialist')
+                reason = str(pick.get('reason', '')).strip()[:300]
+                agreed = choice in route
+                orchestration['orchestrator'] = {
+                    'choice': choice,
+                    'reason': reason,
+                    'rules_check': 'agreed' if agreed else f'overridden: evidence requires {rule_key}',
+                    'ai': True,
+                }
+                if agreed and reason:
+                    why[choice] = reason
+                elif choice in SPECIALISTS:
+                    why[rule_key] += f' (The orchestrator suggested the {SPECIALISTS[choice]["name"]}; the fixed rules overrode it.)'
+                emit('orchestrator', 'picked the ' + ' and '.join(SPECIALISTS[k]['name'] for k in route))
         except Exception as error:
             orchestration['orchestrator']['reason'] = (
                 f'Orchestrator unavailable ({type(error).__name__}); evidence rules routed it.')

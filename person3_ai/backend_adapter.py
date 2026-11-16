@@ -54,7 +54,7 @@ def adapt_backend_case(case):
     }
 
 
-def investigate_backend_case(case, use_qwen=True, deep=True, on_event=None):
+def investigate_backend_case(case, use_qwen=True, deep=True, on_event=None, route_with_qwen=True):
     try:
         from .ai_investigation import investigate_case_verified
     except ImportError:
@@ -86,7 +86,7 @@ def investigate_backend_case(case, use_qwen=True, deep=True, on_event=None):
         from .orchestration import run_orchestration
     except ImportError:
         from orchestration import run_orchestration
-    orchestrated = run_orchestration(case, deterministic, use_qwen=use_qwen, deep=deep, on_event=on_event)
+    orchestrated = run_orchestration(case, deterministic, use_qwen=use_qwen, deep=deep, on_event=on_event, route_with_qwen=route_with_qwen)
     ai = orchestrated['ai_report']
     return {
         'case_id': adapted['case_id'],
@@ -103,6 +103,11 @@ def investigate_backend_case(case, use_qwen=True, deep=True, on_event=None):
         'notice': 'Advisory only: backend validates eligibility and executes permitted actions independently.',
     }
 
+
+
+def investigate_single_case(case, use_qwen=True):
+    """Qwen investigator for one selected case; evidence rules choose the specialists."""
+    return investigate_backend_case(case, use_qwen=use_qwen, route_with_qwen=False)
 
 
 class BatchProgress:

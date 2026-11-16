@@ -612,13 +612,10 @@ export function recordSpotCheck(caseId, { result, actor, note } = {}) {
   =========================================================
 */
 
-export function runReconciliation() {
-  const ledgers =
-    db.prepare(`
-      SELECT *
-      FROM ledger_transactions
-      ORDER BY id
-    `).all();
+export function runReconciliation(ledgerReference = null) {
+  const ledgers = ledgerReference === null
+    ? db.prepare("SELECT * FROM ledger_transactions ORDER BY id").all()
+    : db.prepare("SELECT * FROM ledger_transactions WHERE reference = ? ORDER BY id").all(ledgerReference);
 
   for (const ledger of ledgers) {
 
@@ -2062,16 +2059,15 @@ export function advanceSimulation(
   );
 
 
-  /*
-    Saved AI explanations describe the data at the old time
-    (e.g. "settlement not received"). Clear them so they are
-    regenerated against the new snapshot instead of going stale.
-  */
-  db.exec(`
-    DELETE FROM ai_investigations;
-    DELETE FROM ai_summaries;
-  `);
-
+  // Clock checkpoints only change evidence for delayed settlements.
+  // Keep saved work for other cases, including the analyst's desk answer.
+  if (current !== target) {
+    db.exec(`
+      DELETE FROM ai_investigations
+      WHERE case_id IN (SELECT id FROM reconciliation_cases WHERE type = 'Delayed settlement');
+      DELETE FROM ai_summaries;
+    `);
+  }
 
   /*
     Recheck all pending delayed cases.

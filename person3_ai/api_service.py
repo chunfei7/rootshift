@@ -4,7 +4,7 @@ Start from the repository root. Synthetic records only.
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 from typing import Any
-from .backend_adapter import BatchProgress, investigate_backend_case, investigate_batch
+from .backend_adapter import BatchProgress, investigate_single_case, investigate_batch
 from .group_investigation import investigate_groups
 from .desk_conversation import DeskIntent, answer_desk_question
 
@@ -27,7 +27,7 @@ def investigate(payload: InvestigationRequest, use_qwen: bool = True):
         case = payload.model_dump(exclude={'desk_intent'})
         if payload.desk_intent:
             return answer_desk_question(case, use_qwen=use_qwen)
-        return investigate_backend_case(case, use_qwen=use_qwen)
+        return investigate_single_case(case, use_qwen=use_qwen)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
 

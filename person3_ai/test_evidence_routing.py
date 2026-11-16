@@ -217,6 +217,20 @@ class MockQwenSafetyTests(unittest.TestCase):
         """No network or model required: only the orchestration response is faked."""
         return patch.dict(sys.modules, {'qwen_agent': types.ModuleType('qwen_agent')})
 
+    def test_on_demand_investigation_uses_evidence_routing_and_read_only_specialists(self):
+        case = fixture_case()
+        with self._mock_qwen(), \
+             patch('person3_ai.orchestration._llm_cfg', return_value={'mock': True}), \
+             patch('person3_ai.orchestration._orchestrate_with_qwen') as router, \
+             patch('person3_ai.orchestration._specialist_with_qwen',
+                   side_effect=lambda c, key, llm, budget: simulated_qwen_finding(key)) as worker:
+            out = run_orchestration(case, DETERMINISTIC, use_qwen=True, route_with_qwen=False)
+        router.assert_not_called()
+        self.assertEqual([call.args[1] for call in worker.call_args_list], ['reference', 'amount'])
+        self.assertEqual(out['orchestration']['mode'], 'qwen-agent')
+        self.assertFalse(out['orchestration']['execution_authorized'])
+        self.assertEqual(out['orchestration']['decision_draft']['recommended_decision'], 'ESCALATE')
+
     def test_wrong_llm_router_choice_is_overridden_and_next_action_stays_deterministic(self):
         case = fixture_case()
         with self._mock_qwen(), \
