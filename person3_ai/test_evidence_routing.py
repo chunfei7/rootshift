@@ -15,7 +15,7 @@ from unittest.mock import patch
 from person3_ai.evidence_routing import inspect_case, mixed_decision
 from person3_ai.evaluate_routing import evaluate
 from person3_ai.orchestration import run_orchestration, LOOKUP_BUDGET, _make_tools
-from person3_ai.backend_adapter import investigate_backend_case
+from person3_ai.backend_adapter import BatchProgress, _needs_deep_look, investigate_backend_case
 
 ROOT = Path(__file__).resolve().parent.parent
 DETERMINISTIC = {
@@ -59,6 +59,29 @@ def simulated_qwen_finding(key):
 
 
 class EvidenceRoutingTests(unittest.TestCase):
+    def test_morning_run_samples_one_shared_reference_and_one_waiting_late_case(self):
+        reference = fixture_case(case_type='Prefix mismatch')
+        reference['related_settlements'][0]['amount_minor'] = reference['ledger']['amount_minor']
+        late = fixture_case(case_type='Delayed settlement')
+        late.update(status='Pending', related_settlements=[])
+        sampled = set()
+        self.assertTrue(_needs_deep_look(reference, sampled))
+        self.assertFalse(_needs_deep_look(reference, sampled))
+        self.assertTrue(_needs_deep_look(late, sampled))
+        self.assertFalse(_needs_deep_look(late, sampled))
+        self.assertTrue(_needs_deep_look(fixture_case(), sampled))
+
+    def test_morning_progress_exposes_completed_cases_before_batch_is_done(self):
+        progress = BatchProgress(2)
+        row = {'case_id': 'CASE-FIRST', 'mode': 'qwen-agent', 'orchestrator': {'ai': True}}
+        progress.event('CASE-FIRST', 'reference', 'checking evidence')
+        progress.finish('CASE-FIRST', row)
+        self.assertNotIn('completed', progress.snapshot())
+        snapshot = progress.snapshot(include_completed=True)
+        self.assertEqual((snapshot['done'], snapshot['total']), (1, 2))
+        self.assertEqual(snapshot['completed'], [row])
+        self.assertEqual(snapshot['active'], [])
+
     def test_scoped_rule_constants_agree_with_the_team_synthetic_fixture(self):
         from person3_ai.evidence_routing import SCOPED_SOURCE, SCOPED_VERSION, PREFIX
         candidate = json.loads((ROOT / 'rootshift-data/input/rules.json').read_text())['candidate_rule']

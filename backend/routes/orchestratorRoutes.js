@@ -10,8 +10,13 @@ import {
   runFixAgent,
   startOrchestratorRun
 } from "../services/orchestratorService.js";
+import { morningStatus } from "../services/morningReasoning.js";
 
 const router = express.Router();
+
+router.get("/morning-ai", (req, res) => {
+  res.set("Cache-Control", "no-store").json(morningStatus());
+});
 
 /*
   =========================================================

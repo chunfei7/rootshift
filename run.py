@@ -6,6 +6,7 @@
 Ctrl+C stops everything.
 """
 import argparse
+import os
 import shutil
 import signal
 import socket
@@ -46,6 +47,8 @@ def main():
     parser = argparse.ArgumentParser(description="Start the ROOTSHIFT demo")
     parser.add_argument("--no-ai", action="store_true", help="do not start the AI service")
     args = parser.parse_args()
+    if args.no_ai:
+        os.environ["ROOTSHIFT_MORNING_AI"] = "off"
 
     node = shutil.which("node")
     if not node:
@@ -99,7 +102,6 @@ def _stop(*_):
 
 if __name__ == "__main__":
     if sys.platform == "win32":
-        import os
         os.system("")  # turn on coloured output in older Windows consoles
     # Ctrl+C (and a normal kill) always stops every service.
     signal.signal(signal.SIGINT, _stop)

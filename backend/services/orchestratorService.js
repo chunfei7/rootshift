@@ -8,12 +8,17 @@ import {
 
 import { syncValidation, savedValidationReport } from "./operationalValidation.js";
 import { describeDeskCase, sharedPrefixScope } from "./deskRules.js";
+import {
+  clearMorningReasoning, morningFinding, morningIsActive, morningStatus,
+  queueMorningReasoning, readMorningReasoning
+} from "./morningReasoning.js";
 
 /*
   =========================================================
   ORCHESTRATOR DESK: Mei Ling's morning run
 
-  POST /api/orchestrator/prepare prepares the desk without model calls.
+  POST /api/orchestrator/prepare prepares the desk without waiting for Qwen.
+  The one automatic 09:00 AI review enriches it independently.
   For technical evaluation, POST /api/orchestrator/run asks the orchestrator agent
   (person3_ai, /orchestrate-batch) to route every mismatch
   to the specialists it needs, then saves that run.
@@ -41,6 +46,7 @@ db.exec(`
 `);
 
 export function clearOrchestratorRun() {
+  clearMorningReasoning();
   db.exec(`DELETE FROM orchestrator_runs;`);
 }
 
@@ -122,13 +128,18 @@ function buildCase(caseRecord, agents) {
 }
 
 // Combine the saved agent work with the live case state.
-function present(saved, details = getCaseDetails(), metrics = getMetrics()) {
+function present(saved, details = getCaseDetails(), metrics = getMetrics(), morning = readMorningReasoning()) {
   const byId = new Map(saved.cases.map((c) => [c.case_id, c]));
 
   const cases = details.map(c => {
     const savedCase = byId.get(c.case_id);
     const changedLateCase = c.type === "Delayed settlement" && metrics.simulation_time !== (saved.rechecked_at ?? saved.run_at);
-    return buildCase(c, changedLateCase || !savedCase ? describeDeskCase(c) : savedCase);
+    const current = buildCase(c, changedLateCase || !savedCase ? describeDeskCase(c) : savedCase);
+    const finding = morningFinding(morning, c);
+    // Display the model's reasoning separately. Never replace the deterministic
+    // recommendation, execution status, risk, or the person's saved decision.
+    if (finding) current.morning_ai = buildCase(c, finding);
+    return current;
   });
 
   const count = (outcome) =>
@@ -158,17 +169,18 @@ export function getOrchestratorRun() {
   return row ? present(JSON.parse(row.result_json)) : null;
 }
 
-async function callAi(path, { body, timeout = 15000 } = {}) {
+async function callAi(path, { body, timeout = 15000, signal } = {}) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeout);
-  let response;
+  let response, data;
   try {
     response = await fetch(`${AI_SERVICE_URL}${path}`, {
       method: body === undefined ? "GET" : "POST",
       headers: body === undefined ? {} : { "Content-Type": "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body),
-      signal: controller.signal
+      signal: signal ? AbortSignal.any([signal, controller.signal]) : controller.signal
     });
+    data = await response.json();
   } catch (error) {
     const wrapped = new Error(
       error.name === "AbortError"
@@ -180,7 +192,6 @@ async function callAi(path, { body, timeout = 15000 } = {}) {
   } finally {
     clearTimeout(timer);
   }
-  const data = await response.json().catch(() => ({}));
   if (!response.ok) {
     const error = new Error(`Orchestrator error: ${data.detail || response.status}`);
     error.status = 502;
@@ -212,7 +223,7 @@ export async function startOrchestratorRun({ useQwen = false } = {}) {
 let currentJob = null;
 
 export async function beginOrchestratorRun({ useQwen = true, full = false, recheck = false } = {}) {
-  if (currentJob && !currentJob.saved && !currentJob.failed) {
+  if (morningIsActive() || currentJob && !currentJob.saved && !currentJob.failed) {
     const error = new Error("A run is already in progress.");
     error.status = 409;
     throw error;
@@ -223,17 +234,26 @@ export async function beginOrchestratorRun({ useQwen = true, full = false, reche
   if (recheck && (!getSavedRun() || !cases.length)) {
     return { status: "idle" };
   }
-  const started = await callAi(
-    `/orchestrate-batch/start?use_qwen=${useQwen ? "true" : "false"}&full=${full || recheck ? "true" : "false"}`,
-    { body: { cases } }
-  );
-  currentJob = { id: started.job_id, saved: false, recheck };
-  return { status: "running", recheck, total: started.total, done: 0 };
+  const job = { saved:false, recheck, starting:true };
+  currentJob = job;
+  try {
+    const started = await callAi(
+      `/orchestrate-batch/start?use_qwen=${useQwen ? "true" : "false"}&full=${full || recheck ? "true" : "false"}`,
+      { body: { cases } }
+    );
+    if (currentJob !== job) return {status:"idle"};
+    Object.assign(job, {id:started.job_id, starting:false});
+    return { status: "running", recheck, total: started.total, done: 0 };
+  } catch (error) {
+    if (currentJob === job) currentJob = null;
+    throw error;
+  }
 }
 
 export async function getOrchestratorProgress() {
   const active = currentJob;
   if (!active) return { status: "idle" };
+  if (active.starting) return {status:"running", recheck:active.recheck, done:0};
   // Do not poll the AI service again after a terminal result.
   if (active.terminal) return active.terminal;
 
@@ -401,15 +421,21 @@ export function prepareDesk() {
       }
     })();
   }
-  return getDeskWorkspace();
+  return getDeskWorkspace({startMorning:true});
 }
 
-export function getDeskWorkspace() {
+export function getDeskWorkspace({startMorning = false} = {}) {
   const cases = getCaseDetails();
   const metrics = getMetrics();
   const saved = getSavedRun();
   const validation = syncValidation();
-  return {cases, metrics, run: saved ? present(saved, cases, metrics) : null,
+  if (startMorning && saved && metrics.simulation_time === "09:00" &&
+      (!currentJob || currentJob.saved || currentJob.failed)) {
+    queueMorningReasoning(cases.filter(c => c.status !== "Resolved"), callAi, {timeout:BATCH_TIMEOUT_MS});
+  }
+  const morning = readMorningReasoning();
+  return {cases, metrics, run: saved ? present(saved, cases, metrics, morning) : null,
+    morning_ai: morningStatus(morning),
     ruleEntries: validation.registry.list(), ruleEvents: validation.registry.events,
     testReport: savedValidationReport(RULE_ID)};
 }

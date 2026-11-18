@@ -17,6 +17,31 @@ let backendMetrics={},ruleEntries=[],ruleEvents=[],busy=false,ruleLoadError='',r
 const caseEvidenceKey=c=>JSON.stringify([c.status,c.raw.related_settlements,c.raw.controls,c.raw.reviewer,
  c.type==='Delayed settlement'?c.raw.simulation_time:null]);
 let refreshVersion=0;
+let morning=null,morningTimer=null,morningPolling=false;
+const morningPending=()=>['queued','running'].includes(morning?.status);
+const morningStatusText=()=>{
+ if(morningPending())return 'Qwen advisory review in the background · '+morning.done+' of '+morning.total+' exceptions reviewed. You can keep working.';
+ if(morning?.status==='done')return 'Qwen review complete · '+morning.routed+' routed by Qwen · '+morning.investigated+' investigated by Qwen specialists.';
+ if(morning?.status==='unavailable')return 'Qwen review incomplete or unavailable. The evidence rules still work, and any completed Qwen findings are shown.';
+ return '';
+};
+function watchMorning(){
+ if(morningTimer||morningPolling||!morningPending())return;
+ morningTimer=setTimeout(async()=>{
+  morningTimer=null;morningPolling=true;
+  const version=refreshVersion;
+  try{
+   if(busy)return;
+   const status=await api('/orchestrator/morning-ai');
+   if(busy||version!==refreshVersion)return;
+   if(status.id!==morning?.id||status.version!==morning?.version){
+    await refreshData();
+    if(!busy)paintMorning();
+   }
+  }catch(_){/* A connection failure never replaces the usable desk. */}
+  finally{morningPolling=false;watchMorning();}
+ },1500);
+}
 async function refreshData(prepare=false){
  const version=++refreshVersion;
  const state=await loadDeskWorkspace(api,prepare);
@@ -32,6 +57,7 @@ async function refreshData(prepare=false){
  logs=cases.flatMap(c=>(c.raw.evidence?.processing_logs||[]).map(l=>({...l,event_id:l.id,timestamp:l.event_time,reference:c.l.reference})));
  audit.splice(0,audit.length,...cases.flatMap(c=>c.events));
  run=state.run;ruleEntries=state.ruleEntries;ruleEvents=state.ruleEvents;ruleLoadError='';
+ morning=state.morning_ai;watchMorning();
  latestTestReport=state.testReport;
  approved=ruleEntries.some(r=>r.rule_id===RULE&&r.status==='APPROVED');
  if(selected)selected=cases.find(c=>c.id===selected.id)||null;
@@ -226,6 +252,30 @@ function reasoning(o){
   <p class="footer">${escape(MODE_TEXT[o.mode]||o.mode||'')}. Agents only read and suggest; they never approve, match or change a record.</p></div>`;
 }
 
+function morningPanel(id){
+ const finding=runCase(id)?.morning_ai;
+ if(!finding)return '';
+ const label=finding.mode==='qwen-agent'?'Qwen specialist findings from the morning run'
+  :finding.mode==='partial-fallback'?'Morning Qwen routing · specialist review incomplete'
+  :'Qwen routing from the morning run';
+ return `<details class="dc-more"><summary>${label}</summary>${finding.ai_explanation?`<p class="dc-ai">${escape(finding.ai_explanation)}</p>`:''}${reasoning(finding)}</details>`;
+}
+const morningSlot=id=>`<div data-morning-case="${escape(id)}">${morningPanel(id)}</div>`;
+const morningMarkup=new WeakMap();
+function paintMorning(){
+ const headline=document.querySelector('#morning-review-status');
+ if(headline)headline.textContent=morningStatusText();
+ for(const el of app.querySelectorAll('[data-morning-case]')){
+  const html=morningPanel(el.dataset.morningCase);
+  if(morningMarkup.get(el)===html||el.innerHTML===html)continue;
+  const wasOpen=el.querySelector('details')?.open,focused=el.contains(document.activeElement);
+  el.innerHTML=html;morningMarkup.set(el,html);
+  const disclosure=el.querySelector('details');
+  if(disclosure&&wasOpen)disclosure.open=true;
+  if(focused)disclosure?.querySelector('summary')?.focus({preventScroll:true});
+ }
+}
+
 function deskNeeds(){return (run?.cases||[]).filter(r=>r.outcome==='needs_person'&&r.type!=='Prefix mismatch'&&!cases.find(c=>c.id===r.case_id)?.raw.reviewer?.decision);}
 function deskSteps(){
  const pc=prefixCases(),open=pc.filter(c=>c.status!=='Resolved'),eligible=open.filter(readyToResolve).length,needs=deskNeeds();
@@ -249,12 +299,13 @@ function deskGuide(){
 }
 function deskIntro(){
  return `<section class="panel desk-intro"><h2>Today's batch: ${backendMetrics.total_ledger_transactions} payments</h2>
- <p>The desk organises cases from the saved records. Deeper Qwen investigation is available on individual cases.</p>
+ <p>The desk organises cases from the saved records. Qwen adds advisory findings in the background.</p>
  <button class="primary big" id="run-start">Prepare desk</button></section>`;
 }
 function deskSummary(){
  const s=run.summary,keys=['matched','known_fix','waiting','needs_person'];
  return `<section class="panel desk-summary" aria-label="Morning run summary"><div class="panel-head"><h2>${s.total} payments checked</h2><p>Run at ${escape(run.run_at)} SGT · ${run.ai?.qwen_routed?`Qwen routed ${run.ai.qwen_routed}, investigated ${run.ai.qwen_investigated}`:'evidence rules prepared the desk'} · updates as you act${clock!=='09:00'?` · settlement checks updated at ${escape(clock)}`:''}</p></div>
+ <p id="morning-review-status" class="footer" role="status">${escape(morningStatusText())}</p>
  <div class="bar" role="img" aria-label="${keys.map(k=>`${OUTCOME[k][0]} ${s[k]}`).join(', ')}">${keys.map(k=>`<span class="o-${k}" style="flex-grow:${s[k]}"></span>`).join('')}</div>
  <div class="tiles">${keys.map(k=>`<div class="tile o-${k}"><span class="swatch"></span><b>${s[k]}</b><strong>${OUTCOME[k][0]}</strong><p>${OUTCOME[k][1]}</p></div>`).join('')}</div></section>`;
 }
@@ -305,12 +356,9 @@ function deskRow(r){
   !decided&&!draft&&r.outcome==='needs_person'&&c.status!=='Resolved'&&!readyToResolve(c)?`<button class="primary" data-desk-decide="ESCALATE" data-case-id="${escape(c.id)}">Send for review</button><button data-desk-decide="KEEP_OPEN" data-case-id="${escape(c.id)}">Keep open</button>`:'',
   `<button data-why="${escape(c.id)}" aria-expanded="${open}">${open?'Hide reasoning':'Show reasoning'}</button>`,
   `<button class="ghost" data-open="${escape(c.id)}">Open case${icon('chevron')}</button>`].join('');
- const qwen=inv?.state==='loading'?`<p class="footer"><span class="spinner sm" aria-hidden="true"></span>Qwen is investigating this case in the background.</p>`
-  :inv?.state==='error'?`<p class="footer">Qwen unavailable: ${escape(inv.error)}</p><button class="ghost" data-ask-qwen="${escape(c.id)}">Retry AI investigation</button>`
-  :inv?.state==='done'?'':`<button class="ghost" data-ask-qwen="${escape(c.id)}">Ask Qwen to investigate this case</button>`;
  return `<article class="desk-case"><div class="dc-head"><div class="dc-id"><button class="case-link" data-open="${escape(c.id)}">${escape(c.id)}</button><span class="type"><span class="swatch k-${TYPES[c.type]}"></span>${escape(c.type)}</span>${riskBadge(c)}<span class="mono">${money(c.l)}</span></div><div class="dc-actions">${actions}</div></div>
   <p class="dc-ai">${escape(brief.summary)}</p>${rec}<details class="dc-more"><summary>${aiText?'Why (AI explanation)':'How it was routed'}</summary><div class="dc-route">${route}</div>${aiText?`<p class="dc-ai">${escape(aiText)}</p>`:''}</details>
-  ${open?`<div class="dc-why">${reasoning(o)}${qwen}</div>`:''}</article>`;
+  ${morningSlot(c.id)}${open?`<div class="dc-why">${reasoning(o)}</div>`:''}</article>`;
 }
 // Amount mismatches: grouped in one panel, but every case still gets its own decision.
 // Approve = do what the agents suggest; Deny = the opposite, with a reason from the person.
@@ -333,7 +381,7 @@ function amountGroup(rows){
   <p class="dc-rec">${d?`<b>Recommendation</b> · ${escape(DECISION_LABEL[d.recommended_decision]||d.recommended_decision)}. ${escape(d.reason||'')}`:'No suggestion yet. Open the case to decide.'}</p>
   ${d?`<div class="dc-actions"><button class="primary" data-amt-approve="${escape(c.id)}">Approve</button><button data-amt-deny="${escape(c.id)}" aria-expanded="${deny}">Deny</button></div>`:''}
   ${deny?`<div class="amt-deny"><label for="deny-${escape(c.id)}">Why are you rejecting the suggestion? The case will be ${d.recommended_decision==='ESCALATE'?'kept open for you to investigate':'sent for review'}.</label><textarea id="deny-${escape(c.id)}" placeholder="e.g. The difference matches a known FX adjustment; I will check it myself."></textarea><button class="primary" data-amt-deny-confirm="${escape(c.id)}">Confirm deny</button></div>`:''}
-  ${ai||d?.draft_query?`<details class="dc-more"><summary>Why (AI explanation)</summary>${ai?`<p class="dc-ai">${escape(ai)}</p>`:''}${d?.draft_query?`<p class="draft">${escape(d.draft_query)}</p>`:''}</details>`:''}</article>`;};
+  ${ai||d?.draft_query?`<details class="dc-more"><summary>${ai?'Why (AI explanation)':'Why (evidence rules)'}</summary>${ai?`<p class="dc-ai">${escape(ai)}</p>`:''}${d?.draft_query?`<p class="draft">${escape(d.draft_query)}</p>`:''}</details>`:''}${morningSlot(c.id)}</article>`;};
  return `<section class="amt-group" aria-label="Amount mismatches"><div class="panel-head"><h3>Amount mismatches (${items.length})</h3><p>The amounts differ, so a person decides each one. Read the recommendation, then approve or deny it.</p></div>${bulk}${items.map(row).join('')}</section>`;
 }
 function deskList(){
@@ -386,7 +434,6 @@ function deskView(){
  document.querySelectorAll('[data-desk-tab]').forEach(b=>b.onclick=()=>{deskTab=b.dataset.deskTab;render();});
  document.querySelectorAll('[data-why]').forEach(b=>b.onclick=()=>{const id=b.dataset.why;openWhy.has(id)?openWhy.delete(id):openWhy.add(id);render();});
  document.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>{selected=cases.find(c=>c.id===b.dataset.open);render();});
- document.querySelectorAll('[data-ask-qwen]').forEach(b=>b.onclick=()=>{const c=cases.find(x=>x.id===b.dataset.askQwen);if(c)ensureInvestigation(c,true);});
  document.querySelectorAll('[data-confirm]').forEach(b=>b.onclick=()=>{const c=cases.find(x=>x.id===b.dataset.confirm);if(c)resolve(c);});
  document.querySelectorAll('[data-desk-decide]').forEach(b=>b.onclick=()=>{
   const id=b.dataset.caseId,decision=b.dataset.deskDecide,c=cases.find(x=>x.id===id);if(!c)return;
@@ -573,7 +620,7 @@ function detail(){
  +`<div class="case-layout">
  <div class="case-main">
  ${autonomous?`<div class="notice ok">${icon('check')}<p><strong>Matched automatically and verified.</strong> An existing approved rule covered this payment. No new approval was needed.</p></div>`:''}
- <section class="panel ai-summary"><h2>What happened</h2>${aiPanel(c)}</section>
+ <section class="panel ai-summary"><h2>What happened</h2>${aiPanel(c)}${morningSlot(c.id)}</section>
  ${c.type==='Prefix mismatch'?deskConversation(c):''}
  <section class="panel" id="case-record-evidence"><div class="panel-head"><h2>Evidence</h2><p>Bank record against settlement record, field by field.</p></div>${comparison(c.l,s)}
  ${rs.length>1?`<div class="notice warn">${icon('alert')}<p>There are ${rs.length} possible matches: <span class="mono">${rs.map(s=>escape(s.settlement_id)).join(', ')}</span>. A person must investigate which is correct.</p></div>`:''}

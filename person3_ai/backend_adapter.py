@@ -117,9 +117,11 @@ class BatchProgress:
         import threading
         from collections import deque
         self.lock = threading.Lock()
+        self.cancelled = threading.Event()
         self.total, self.done = total, 0
         self.active = {}
         self.events = deque(maxlen=14)
+        self.completed = []
         self.qwen_routed = self.qwen_investigated = 0
 
     def event(self, case_id, agent, text):
@@ -133,18 +135,21 @@ class BatchProgress:
             self.done += 1
             self.qwen_routed += bool((row.get('orchestrator') or {}).get('ai'))
             self.qwen_investigated += row.get('mode') == 'qwen-agent'
+            self.completed.append(row)
 
-    def snapshot(self):
+    def snapshot(self, include_completed=False):
         with self.lock:
-            return {'total': self.total, 'done': self.done,
+            data = {'total': self.total, 'done': self.done,
                     'active': [{'case_id': k, **v} for k, v in self.active.items()],
                     'events': list(self.events), 'qwen_routed': self.qwen_routed,
                     'qwen_investigated': self.qwen_investigated}
+            if include_completed:
+                data['completed'] = list(self.completed)
+            return data
 
 
-def _needs_deep_look(case, seen_reference):
-    """Qwen specialists investigate every case a person must decide, plus ONE of the shared-cause
-    reference cases (they share one cause, so one investigation covers them)."""
+def _needs_deep_look(case, sampled_routes):
+    """Investigate human-review cases plus one representative of each routine group."""
     try:
         from .evidence_routing import inspect_case
     except ImportError:
@@ -152,8 +157,9 @@ def _needs_deep_look(case, seen_reference):
     evidence = inspect_case(case)
     if evidence['human_review_required']:
         return True
-    if evidence['specialists'] == ['reference'] and not seen_reference:
-        seen_reference.append(case.get('case_id'))
+    route = tuple(evidence['specialists'])
+    if route in (('reference',), ('late_payment',)) and route not in sampled_routes:
+        sampled_routes.add(route)
         return True
     return False
 
@@ -188,11 +194,11 @@ def investigate_batch(cases, use_qwen=False, progress=None, workers=8, full=Fals
     cases = list(cases) if isinstance(cases, list) else []
     progress = progress or BatchProgress()
     progress.total = len(cases)
-    seen_reference = []
+    sampled_routes = set()
     plan = []
     for case in cases:
         try:
-            deep = bool(use_qwen) and (full or _needs_deep_look(case, seen_reference))
+            deep = bool(use_qwen) and (full or _needs_deep_look(case, sampled_routes))
         except Exception:
             deep = False
         plan.append((case, deep))
@@ -200,6 +206,9 @@ def investigate_batch(cases, use_qwen=False, progress=None, workers=8, full=Fals
     results = [None] * len(plan)
 
     def work(i):
+        # A replacement job need not spend model calls on the remaining queue.
+        if progress.cancelled.is_set():
+            return
         case, deep = plan[i]
         case_id = case.get('case_id') if isinstance(case, dict) else None
         try:
@@ -215,5 +224,5 @@ def investigate_batch(cases, use_qwen=False, progress=None, workers=8, full=Fals
     with ThreadPoolExecutor(max_workers=workers if use_qwen else 1) as pool:
         list(pool.map(work, order))
     snap = progress.snapshot()
-    return {'cases': results, 'qwen_routed': snap['qwen_routed'],
+    return {'cases': [row for row in results if row is not None], 'qwen_routed': snap['qwen_routed'],
             'qwen_investigated': snap['qwen_investigated']}
