@@ -16,7 +16,8 @@ test('live injection creates real cases that follow the normal controls', async 
   };
   try {
     const types = Object.keys((await api('/simulation/injection-types')).body);
-    assert.equal(types.length, 6);
+    assert.equal(types.length, 7);
+    assert.ok(types.includes('NOVEL_REFERENCE_SUFFIX'));
 
     const before = (await api('/cases?limit=300')).body.cases.length;
 

@@ -207,6 +207,25 @@ export function initialiseDatabase() {
       created_at TEXT NOT NULL
     );
 
+    /*  Read-only specialist learning. The matching-rule registry is separate. */
+    CREATE TABLE IF NOT EXISTS mom_patterns (
+      id TEXT PRIMARY KEY,
+      scope_json TEXT NOT NULL,
+      status TEXT NOT NULL CHECK (status IN ('OBSERVING', 'TESTED_PASS', 'TESTED_FAIL', 'APPROVED')),
+      report_json TEXT,
+      approval_reason TEXT,
+      approved_at TEXT
+    );
+
+    CREATE TABLE IF NOT EXISTS mom_observations (
+      case_id TEXT PRIMARY KEY REFERENCES reconciliation_cases(id) ON DELETE CASCADE,
+      pattern_id TEXT NOT NULL REFERENCES mom_patterns(id) ON DELETE CASCADE,
+      settlement_id INTEGER NOT NULL REFERENCES settlement_transactions(id),
+      routed_to_specialist INTEGER NOT NULL DEFAULT 0 CHECK (routed_to_specialist IN (0, 1))
+    );
+
+    CREATE INDEX IF NOT EXISTS mom_observations_pattern ON mom_observations(pattern_id);
+
     /*
       ==========================================
       SIMULATION CLOCK

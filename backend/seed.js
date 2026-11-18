@@ -181,6 +181,7 @@ export const seedDemoData = db.transaction(function seedDemoData() {
 
   db.exec(`
     DELETE FROM audit_events;
+    DELETE FROM mom_patterns;
     DELETE FROM ai_investigations;
     DELETE FROM ai_summaries;
 

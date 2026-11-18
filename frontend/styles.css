@@ -24,6 +24,14 @@
   scrollbar-color:#c3c8cf transparent;
 }
 *{box-sizing:border-box}
+.mom-card+.mom-card{border-top:1px solid var(--line);margin-top:16px;padding-top:16px}
+.mom-status{display:inline-block;padding:4px 9px;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--surface-2);font-weight:650;font-size:.86rem}
+.mom-status.tested_pass{color:var(--info);background:var(--info-tint);border-color:var(--info-line)}
+.mom-status.tested_fail{color:var(--warn);background:var(--warn-tint);border-color:var(--warn-line)}
+.mom-status.approved{color:var(--ok);background:var(--ok-tint);border-color:var(--ok-line)}
+.mom-approval{display:grid;gap:8px;margin-top:12px;max-width:36rem}
+.mom-approval button{justify-self:start}
+.mom-evidence{overflow-wrap:anywhere}
 body{margin:0}
 ::selection{background:#dbe5f3;color:var(--ink)}
 .mono,code{font-family:ui-monospace,monospace;font-size:.92em}

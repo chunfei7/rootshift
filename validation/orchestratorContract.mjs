@@ -13,7 +13,7 @@ const SUMMARY_BUCKETS = ['matched', 'known_fix', 'waiting', 'needs_person'];
 export const VALID_OUTCOMES = new Set(SUMMARY_BUCKETS);
 export const VALID_RISKS = new Set(['low', 'medium', 'high']);
 export const SPECIALISTS = new Set([
-  'reference', 'late_payment', 'amount', 'missing_or_duplicate',
+  'reference', 'late_payment', 'amount', 'missing_or_duplicate', 'generalist', 'learned_specialist',
 ]);
 export const RETURN_STATUSES = new Set(['done', 'not_mine', 'needs_other']);
 

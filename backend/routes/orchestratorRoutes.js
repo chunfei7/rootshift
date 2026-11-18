@@ -10,8 +10,18 @@ import {
   runFixAgent,
   startOrchestratorRun
 } from "../services/orchestratorService.js";
+import { approveMomSpecialist } from "../services/momAgentService.js";
 
 const router = express.Router();
+
+// Demo manager action. The candidate and replay inputs are server-owned.
+router.post("/mom/:id/approve", (req, res) => {
+  try {
+    res.json(approveMomSpecialist(req.params.id, req.body?.reason));
+  } catch (error) {
+    res.status(error.status || 500).json({ error: error.message });
+  }
+});
 
 /*
   =========================================================

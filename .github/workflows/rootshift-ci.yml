@@ -115,4 +115,5 @@ jobs:
           backend/test/orchestratorBackground.test.mjs
           backend/test/caseInvestigationBackground.test.mjs
           backend/test/fastDesk.test.mjs
+          backend/test/momAgent.test.mjs
           backend/test/frontendFlow.test.mjs

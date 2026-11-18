@@ -8,6 +8,7 @@ import {
 
 import { syncValidation, savedValidationReport } from "./operationalValidation.js";
 import { describeDeskCase, sharedPrefixScope } from "./deskRules.js";
+import { getMomWorkspace } from "./momAgentService.js";
 
 /*
   =========================================================
@@ -105,6 +106,7 @@ function buildCase(caseRecord, agents) {
       reason: caseRecord.risk.reason
     },
     specialists: failed ? [] : agents.specialists,
+    ...(caseRecord.novel_pattern ? { novel_pattern: caseRecord.novel_pattern } : {}),
     handoffs,
     trace: failed ? [] : agents.trace,
     instructions: failed ? {} : agents.instructions,
@@ -128,7 +130,8 @@ function present(saved, details = getCaseDetails(), metrics = getMetrics()) {
   const cases = details.map(c => {
     const savedCase = byId.get(c.case_id);
     const changedLateCase = c.type === "Delayed settlement" && metrics.simulation_time !== (saved.rechecked_at ?? saved.run_at);
-    return buildCase(c, changedLateCase || !savedCase ? describeDeskCase(c) : savedCase);
+    return buildCase(c, changedLateCase || !savedCase || c.novel_pattern || savedCase.specialists?.some(
+      key => key === "generalist" || key === "learned_specialist") ? describeDeskCase(c) : savedCase);
   });
 
   const count = (outcome) =>
@@ -326,6 +329,8 @@ function saveRun(body, { recheck = false, details } = {}) {
     late_payment: "Late-payment agent",
     amount: "Amount agent",
     missing_or_duplicate: "Missing or duplicate agent",
+    generalist: "Generalist",
+    learned_specialist: "Approved read-only specialist",
     person: "a person"
   };
   const audit = db.prepare(`
@@ -411,7 +416,7 @@ export function getDeskWorkspace() {
   const validation = syncValidation();
   return {cases, metrics, run: saved ? present(saved, cases, metrics) : null,
     ruleEntries: validation.registry.list(), ruleEvents: validation.registry.events,
-    testReport: savedValidationReport(RULE_ID)};
+    testReport: savedValidationReport(RULE_ID), mom: getMomWorkspace()};
 }
 
 export function prepareScopedFix(open = getCaseDetails().filter(c => c.type === "Prefix mismatch" && c.status !== "Resolved")) {
