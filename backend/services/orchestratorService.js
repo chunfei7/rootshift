@@ -1,19 +1,20 @@
 import db from "../database.js";
 
 import {
-  getCases,
-  getCaseById,
+  getCaseDetails,
   getCurrentTime,
   getMetrics
 } from "./reconciliationService.js";
 
-import { syncValidation } from "./operationalValidation.js";
+import { syncValidation, savedValidationReport } from "./operationalValidation.js";
+import { describeDeskCase, sharedPrefixScope } from "./deskRules.js";
 
 /*
   =========================================================
   ORCHESTRATOR DESK: Mei Ling's morning run
 
-  POST /api/orchestrator/run asks the orchestrator agent
+  POST /api/orchestrator/prepare prepares the desk without model calls.
+  For technical evaluation, POST /api/orchestrator/run asks the orchestrator agent
   (person3_ai, /orchestrate-batch) to route every mismatch
   to the specialists it needs, then saves that run.
   GET  /api/orchestrator/run re-reads the saved run.
@@ -121,13 +122,14 @@ function buildCase(caseRecord, agents) {
 }
 
 // Combine the saved agent work with the live case state.
-function present(saved) {
-  const metrics = getMetrics();
+function present(saved, details = getCaseDetails(), metrics = getMetrics()) {
   const byId = new Map(saved.cases.map((c) => [c.case_id, c]));
 
-  const cases = getCases().map((row) =>
-    buildCase(getCaseById(row.case_id), byId.get(row.case_id))
-  );
+  const cases = details.map(c => {
+    const savedCase = byId.get(c.case_id);
+    const changedLateCase = c.type === "Delayed settlement" && metrics.simulation_time !== (saved.rechecked_at ?? saved.run_at);
+    return buildCase(c, changedLateCase || !savedCase ? describeDeskCase(c) : savedCase);
+  });
 
   const count = (outcome) =>
     cases.filter((c) => c.outcome === outcome).length;
@@ -187,7 +189,7 @@ async function callAi(path, { body, timeout = 15000 } = {}) {
   return data;
 }
 
-const allCases = () => getCases().map((row) => getCaseById(row.case_id));
+const allCases = getCaseDetails;
 
 // Rules-only run, answered in one request (used by tests and when Qwen is off).
 export async function startOrchestratorRun({ useQwen = false } = {}) {
@@ -277,7 +279,7 @@ function getSavedRun() {
   return row ? JSON.parse(row.result_json) : null;
 }
 
-function saveRun(body, { recheck = false } = {}) {
+function saveRun(body, { recheck = false, details } = {}) {
   if (!Array.isArray(body?.cases)) {
     const error = new Error("Orchestrator error: no cases returned");
     error.status = 502;
@@ -314,7 +316,7 @@ function saveRun(body, { recheck = false } = {}) {
     };
   }
 
-  const result = present(saved);
+  const result = present(saved, details);
   const touched = new Set(body.cases.map((c) => c.case_id));
 
   // One audit entry per hand-off, then one summary entry per case.
@@ -341,11 +343,12 @@ function saveRun(body, { recheck = false } = {}) {
     `).run(JSON.stringify(saved), getCurrentTime());
 
     for (const c of result.cases.filter((x) => touched.has(x.case_id))) {
+      const actor = c.mode === "rule-based" ? "SYSTEM" : "ROOTSHIFT-AGENT";
       for (const h of c.handoffs) {
         audit.run(
           c.case_id,
           getCurrentTime(),
-          "ROOTSHIFT-AGENT",
+          actor,
           "AGENT_HANDOFF",
           `${names[h.from] || h.from} → ${names[h.to] || h.to}` +
             `${h.status ? ` (${h.status})` : ""}: ${h.message || "No message."}`
@@ -358,7 +361,7 @@ function saveRun(body, { recheck = false } = {}) {
       audit.run(
         c.case_id,
         getCurrentTime(),
-        "ROOTSHIFT-AGENT",
+        actor,
         "ORCHESTRATOR_ROUTED",
         `${recheck ? "Late-payment recheck" : "Morning run"} (${c.mode}). ${path || "No agent hand-offs."} Outcome: ${c.outcome.replace("_", " ")}.`
       );
@@ -384,6 +387,54 @@ const RULE_ID = "PREFIX-B-V2";
 const MAX_FIX_TRIES = 2;
 const OPEN = ["PROPOSED", "TESTED_PASS", "TESTED_FAIL"];
 
+// Prepare the static opening desk once. This endpoint is safe to repeat:
+// existing work, human decisions and rule versions are never overwritten.
+export function prepareDesk() {
+  if (!getSavedRun() && getMetrics().total_ledger_transactions) {
+    db.transaction(() => {
+      const details = getCaseDetails();
+      saveRun({cases: details.map(describeDeskCase)}, {details});
+      if (!syncValidation().registry.versions.some(v => v.rule.id === RULE_ID)) {
+        const open = details.filter(c => c.type === "Prefix mismatch" && c.status !== "Resolved");
+        const scope = sharedPrefixScope(open);
+        if (scope) registerPreparedFix(scope);
+      }
+    })();
+  }
+  return getDeskWorkspace();
+}
+
+export function getDeskWorkspace() {
+  const cases = getCaseDetails();
+  const metrics = getMetrics();
+  const saved = getSavedRun();
+  const validation = syncValidation();
+  return {cases, metrics, run: saved ? present(saved, cases, metrics) : null,
+    ruleEntries: validation.registry.list(), ruleEvents: validation.registry.events,
+    testReport: savedValidationReport(RULE_ID)};
+}
+
+export function prepareScopedFix(open = getCaseDetails().filter(c => c.type === "Prefix mismatch" && c.status !== "Resolved")) {
+  const v = syncValidation();
+  if (v.activeRule().id === RULE_ID)
+    throw Object.assign(new Error("A fix is already approved."), {status:409});
+  const latest = v.registry.versions.filter(x => x.rule.id === RULE_ID).at(-1);
+  // Never silently replace a version the analyst is already reviewing.
+  if (latest && OPEN.includes(latest.status)) {
+    return {passed: latest.status === "TESTED_PASS", version: latest.version, existing: true};
+  }
+  const rule = sharedPrefixScope(open);
+  if (!rule) throw Object.assign(new Error("The cases do not support one narrow prefix rule. Review them on the Fixes page."), {status:422});
+  return db.transaction(() => registerPreparedFix(rule))();
+}
+
+function registerPreparedFix(rule) {
+  // SYSTEM is reserved for the permanent baseline rule. This proposal can be revoked.
+  syncValidation().propose(rule, "ROOTSHIFT-RULES", `Recorded evidence agrees on one leading ${rule.prefix} in ${rule.source_system}, file version ${rule.format_version}. Amount, currency, account, date and direction agree in the observed group.`);
+  const report = syncValidation().testRule(RULE_ID);
+  return {passed:report.rule.status === "TESTED_PASS", version:report.rule.version};
+}
+
 export async function runFixAgent({ useQwen = true } = {}) {
   const v = syncValidation();
   if (v.registry.versions.some((x) => x.rule.id === RULE_ID && x.status === "APPROVED")) {
@@ -392,11 +443,10 @@ export async function runFixAgent({ useQwen = true } = {}) {
     throw error;
   }
 
-  const examples = getCases()
+  const examples = getCaseDetails()
     .filter((c) => c.type === "Prefix mismatch" && c.status !== "Resolved")
     .slice(0, 6)
-    .map((row) => {
-      const c = getCaseById(row.case_id);
+    .map((c) => {
       const s = c.related_settlements?.[0];
       return {
         case_id: c.case_id,

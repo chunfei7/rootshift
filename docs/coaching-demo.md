@@ -4,7 +4,7 @@ Target 3:45 to 4:30, including one live payment. Keep the slides numbered and th
 
 ## 01 / 04 — A morning at the reconciliation desk (0:00–0:35)
 
-**On screen:** Cover, then Orchestrator desk at 09:00. Run the 200-payment snapshot before screen sharing and leave the rule unapproved.
+**On screen:** Cover, then Orchestrator desk at 09:00. The workspace prepares the saved 200-payment batch and scoped test report automatically. Reset only if you need a fresh demo. Leave the rule unapproved.
 
 “Mei Ling checks that the bank's ledger and the settlement system agree on each payment. At 9 a.m., the existing rules matched 119 of 200 payments in our synthetic batch. That leaves 81 exceptions, but a missing record, a format change and an amount discrepancy need different responses.”
 
@@ -16,7 +16,7 @@ Target 3:45 to 4:30, including one live payment. Keep the slides numbered and th
 
 ## 03 / 04 — What ROOTSHIFT can do on its own (1:35–3:15)
 
-**On screen:** Desk → Go to the fix → See the full fix and test report. If needed, prepare Ask the Reference agent before the demo. Show REJECTED then PASS, then 40 potential additional matches and zero incorrect matches in the replay. Approve the tested rule, then apply it to the 40 existing cases from the desk. Advance to 09:15. Open Demo tools → Send one synthetic payment *after* checking the 200-payment baseline, or do this injection as the last live proof after slide 4.
+**On screen:** Desk → Go to the fix → See the full fix and test report. The test report is already prepared. Click Compare broad and scoped fixes to show REJECTED then PASS, then 40 potential additional matches and zero incorrect matches in the replay. Approve the tested rule, then apply it to the 40 existing cases from the desk. Advance to 09:15. Open Demo tools → Send one synthetic payment *after* checking the 200-payment baseline, or do this injection as the last live proof after slide 4.
 
 “The broad rule would match a payment from the wrong file version, so we rejected it. The narrower rule applies only to Settlement B version 2. On our demo data it found 40 extra matches and no incorrect matches. A manager approves the rule once. Mei Ling applies it to the existing group, and the backend verifies each link. When the simulation receives settlement records at 9:15, another 16 matches can close on their own. Here's the difference for the next payment. I can send one synthetic payment with the same known format. The backend recognises the approved pattern, checks that the match is unique and verifies the link without another person approving it. Qwen reads and explains. It doesn't move money, approve rules, or write matches.”
 
@@ -28,10 +28,10 @@ Target 3:45 to 4:30, including one live payment. Keep the slides numbered and th
 
 ## Questions to prepare for
 
-- **Why not run everything on a timer?** The opening snapshot is static, so we analyse it once. New or changed records trigger checks for their own cases. A scheduled job can pick up a feed that cannot push events and handle the 10:00 cutoff. It does not need to rerun Qwen over unchanged transactions.
+- **Why not run everything on a timer?** The opening snapshot is static, so the backend prepares it once without Qwen. New or changed records trigger checks for their own cases. A scheduled job can pick up a feed that cannot push events and handle the 10:00 cutoff. It does not need to rerun Qwen over unchanged transactions.
 - **Are arrivals real?** No. The demo uses synthetic data and a simulated clock. The extra transaction goes through the same backend reconciliation controls as the seeded records. The demo shortcut sends one at a time. Production feed ingestion and scheduling are outside this prototype.
 - **What does the Qwen investigator do?** It examines one selected case with read-only specialist lookups. Evidence rules select the applicable specialists. The normal case summary and matching still work without Qwen.
 - **When does it stop?** An amount mismatch, ambiguous candidate or missing record past the cutoff takes a human decision. A new rule needs tests and human approval. No rule rewrites the original records.
 - **What if an approved rule is wrong?** Show the scoped challenge and the out-of-scope failure. Tests are evidence on the synthetic fixtures, not a production guarantee. Show verification and the spot-check / suspend controls if available on the team's build.
-- **What if Qwen is slow?** Keep the morning analysis and one saved case reply ready. The clock buttons run deterministic settlement checks without starting another Qwen batch.
+- **What if Qwen is slow?** Mei Ling sees the case brief, tested proposal and review actions without waiting for Qwen. A fresh Qwen investigation is opt-in and runs in the background. To show genuine model output without a live wait, save a case investigation in advance and show it under Investigation details.
 - **Why do Results change after injection?** The original benchmark is 56/81 exceptions resolved. The extra payment is a separate event and increases the live dataset and the resolved exception count when it auto-matches.
