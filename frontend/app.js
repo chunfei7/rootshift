@@ -355,7 +355,7 @@ function spotCheckPanel(){
 function whoDoesWhat(){
  return `<details class="panel fold"><summary>Who does what: the agents and the risk levels</summary>
  <div class="roster">${Object.entries(AGENTS).map(([k,a])=>`<div class="agent ${k==='person'?'person':k==='orchestrator'?'lead':''}"><b>${escape(a.name)}</b><p>${escape(a.role)}</p></div>`).join('')}</div>
- <h3>Who decides depends on the risk</h3><div class="risk-legend"><div><span class="risk risk-low">Low risk</span><p>The system acts: a late record still before 10:00, or a pattern with an approved fix. One in 10 automatic fixes is spot-checked afterwards.</p></div><div><span class="risk risk-medium">Medium risk</span><p>A manager signs off: a new pattern, like the "OCBC-" prefix, or an amount gap under 5% of the payment.</p></div><div><span class="risk risk-high">High risk</span><p>A person decides, every time: an amount gap of 5% or more, two records could match, nothing covers it, or a payment is overdue.</p></div></div></details>`;
+ <h3>Who decides depends on the risk</h3><div class="risk-legend"><div><span class="risk risk-low">Low risk</span><p>The system acts: a late record still before 10:00, or a pattern with an approved fix. One in 10 automatic fixes is spot-checked afterwards.</p></div><div><span class="risk risk-medium">Medium risk</span><p>A manager signs off: a new pattern, like the "OCBC-" prefix.</p></div><div><span class="risk risk-high">High risk</span><p>A person decides, every time: the amount differs, two records could match, nothing covers it, or a payment is overdue.</p></div></div></details>`;
 }
 function deskView(){
  // Presenter-only controls stay available but out of Mei Ling's way.

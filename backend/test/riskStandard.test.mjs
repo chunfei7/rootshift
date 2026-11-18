@@ -1,4 +1,4 @@
-// The written risk standard: amount gaps under AMOUNT_MATERIAL_PCT are Medium, larger ones High,
+// The written risk standard: every amount mismatch is High, whatever its size,
 // and one in SPOT_CHECK_EVERY automatic fixes is flagged for a person to check afterwards.
 // Run from the repository root: node --test backend/test/riskStandard.test.mjs
 
@@ -10,21 +10,20 @@ import { join } from 'node:path';
 import { startBackend } from './server.mjs';
 
 const RULE = 'PREFIX-B-V2';
-const gapOf = reason => Number(/(\d+\.\d)%/.exec(reason)?.[1]);
 
-test('riskOf: the 5% boundary, and everything else keeps its level', async () => {
+test('riskOf: an amount mismatch is High whatever its size, and everything else keeps its level', async () => {
   process.env.ROOTSHIFT_DB_PATH = join(mkdtempSync(join(tmpdir(), 'rootshift-risk-')), 'unit.db');
-  const { riskOf, AMOUNT_MATERIAL_PCT, SPOT_CHECK_EVERY } = await import('../services/reconciliationService.js');
-  assert.equal(AMOUNT_MATERIAL_PCT, 5);
+  const service = await import('../services/reconciliationService.js');
+  const { riskOf, SPOT_CHECK_EVERY } = service;
   assert.equal(SPOT_CHECK_EVERY, 10);
+  assert.equal('AMOUNT_MATERIAL_PCT' in service, false, 'there is no amount threshold');
 
-  const amount = gap => riskOf({ type: 'Amount mismatch', amount_gap_pct: gap });
-  assert.equal(amount(0.5).level, 'Medium');
-  assert.equal(amount(4.99).level, 'Medium');
-  assert.equal(amount(5).level, 'High', 'the threshold itself is material');
-  assert.equal(amount(7.07).level, 'High');
-  assert.equal(amount(undefined).level, 'High', 'an unknown gap is never treated as small');
-  assert.equal(amount(null).level, 'High');
+  // A size passed in by a caller must not lower the level.
+  for (const gap of [0.5, 4.99, 5, 7.07, undefined, null]) {
+    const risk = riskOf({ type: 'Amount mismatch', amount_gap_pct: gap });
+    assert.equal(risk.level, 'High', `gap ${gap}`);
+    assert.equal(risk.reason, 'Money differs, so a person decides');
+  }
 
   assert.equal(riskOf({ type: 'Ambiguous match' }).level, 'High');
   assert.equal(riskOf({ type: 'Unmatched transaction' }).level, 'High');
@@ -32,23 +31,20 @@ test('riskOf: the 5% boundary, and everything else keeps its level', async () =>
   assert.equal(riskOf({ type: 'Delayed settlement', status: 'Escalated' }).level, 'High');
 });
 
-test('amount gaps: small ones are Medium, material ones High, and the reason says why', async () => {
+test('amount mismatches: all 15 are High, on the list and on the case page', async () => {
   const { api, stop } = await startBackend();
   try {
     const amounts = (await api('/cases?limit=300')).body.cases.filter(c => c.type === 'Amount mismatch');
     assert.equal(amounts.length, 15);
 
-    const medium = amounts.filter(c => c.risk.level === 'Medium');
-    const high = amounts.filter(c => c.risk.level === 'High');
-    assert.equal(medium.length + high.length, 15, 'only Medium or High');
-    assert.equal(medium.length, 13);
-    assert.equal(high.length, 2);
+    for (const c of amounts) {
+      assert.equal(c.risk.level, 'High', c.case_id);
+      assert.ok(!c.risk.reason.includes('%'), `${c.case_id}: ${c.risk.reason}`);
+      assert.equal('amount_gap_pct' in c, false, 'no gap percentage is sent to the screen');
+    }
 
-    for (const c of medium) assert.ok(gapOf(c.risk.reason) < 5, c.risk.reason);
-    for (const c of high) assert.ok(gapOf(c.risk.reason) >= 5, c.risk.reason);
-
-    const detail = (await api(`/cases/${medium[0].case_id}`)).body;
-    assert.equal(detail.risk.level, 'Medium', 'the case page agrees with the list');
+    const detail = (await api(`/cases/${amounts[0].case_id}`)).body;
+    assert.equal(detail.risk.level, 'High', 'the case page agrees with the list');
   } finally {
     await stop();
   }
