@@ -15,7 +15,7 @@ from unittest.mock import patch
 from person3_ai.evidence_routing import inspect_case, mixed_decision
 from person3_ai.evaluate_routing import evaluate
 from person3_ai.orchestration import run_orchestration, LOOKUP_BUDGET, _make_tools
-from person3_ai.backend_adapter import investigate_backend_case
+from person3_ai.backend_adapter import BatchProgress, _needs_deep_look, investigate_backend_case
 
 ROOT = Path(__file__).resolve().parent.parent
 DETERMINISTIC = {
@@ -59,6 +59,29 @@ def simulated_qwen_finding(key):
 
 
 class EvidenceRoutingTests(unittest.TestCase):
+    def test_morning_run_samples_one_shared_reference_and_one_waiting_late_case(self):
+        reference = fixture_case(case_type='Prefix mismatch')
+        reference['related_settlements'][0]['amount_minor'] = reference['ledger']['amount_minor']
+        late = fixture_case(case_type='Delayed settlement')
+        late.update(status='Pending', related_settlements=[])
+        sampled = set()
+        self.assertTrue(_needs_deep_look(reference, sampled))
+        self.assertFalse(_needs_deep_look(reference, sampled))
+        self.assertTrue(_needs_deep_look(late, sampled))
+        self.assertFalse(_needs_deep_look(late, sampled))
+        self.assertTrue(_needs_deep_look(fixture_case(), sampled))
+
+    def test_morning_progress_exposes_completed_cases_before_batch_is_done(self):
+        progress = BatchProgress(2)
+        row = {'case_id': 'CASE-FIRST', 'mode': 'qwen-agent', 'orchestrator': {'ai': True}}
+        progress.event('CASE-FIRST', 'reference', 'checking evidence')
+        progress.finish('CASE-FIRST', row)
+        self.assertNotIn('completed', progress.snapshot())
+        snapshot = progress.snapshot(include_completed=True)
+        self.assertEqual((snapshot['done'], snapshot['total']), (1, 2))
+        self.assertEqual(snapshot['completed'], [row])
+        self.assertEqual(snapshot['active'], [])
+
     def test_scoped_rule_constants_agree_with_the_team_synthetic_fixture(self):
         from person3_ai.evidence_routing import SCOPED_SOURCE, SCOPED_VERSION, PREFIX
         candidate = json.loads((ROOT / 'rootshift-data/input/rules.json').read_text())['candidate_rule']
@@ -216,6 +239,20 @@ class MockQwenSafetyTests(unittest.TestCase):
     def _mock_qwen(self):
         """No network or model required: only the orchestration response is faked."""
         return patch.dict(sys.modules, {'qwen_agent': types.ModuleType('qwen_agent')})
+
+    def test_on_demand_investigation_uses_evidence_routing_and_read_only_specialists(self):
+        case = fixture_case()
+        with self._mock_qwen(), \
+             patch('person3_ai.orchestration._llm_cfg', return_value={'mock': True}), \
+             patch('person3_ai.orchestration._orchestrate_with_qwen') as router, \
+             patch('person3_ai.orchestration._specialist_with_qwen',
+                   side_effect=lambda c, key, llm, budget: simulated_qwen_finding(key)) as worker:
+            out = run_orchestration(case, DETERMINISTIC, use_qwen=True, route_with_qwen=False)
+        router.assert_not_called()
+        self.assertEqual([call.args[1] for call in worker.call_args_list], ['reference', 'amount'])
+        self.assertEqual(out['orchestration']['mode'], 'qwen-agent')
+        self.assertFalse(out['orchestration']['execution_authorized'])
+        self.assertEqual(out['orchestration']['decision_draft']['recommended_decision'], 'ESCALATE')
 
     def test_wrong_llm_router_choice_is_overridden_and_next_action_stays_deterministic(self):
         case = fixture_case()

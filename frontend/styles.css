@@ -1,6 +1,6 @@
 /* ROOTSHIFT operations workspace.
-   A calm internal operations console: white surfaces on cool grey, Public Sans with tabular
-   figures for all text and numbers, IBM Plex Mono only for transaction references and IDs.
+   A calm internal operations console: white surfaces on cool grey, local system fonts with tabular
+   figures and a monospace face for transaction references and IDs.
    OCBC red is the brand surface (the header) and marks primary actions and the current
    step; the working area stays neutral so red always means "brand" or "do this". */
 
@@ -17,7 +17,7 @@
   --radius:6px; --radius-sm:4px;
   --shadow:none;
   --ease:cubic-bezier(.16,1,.3,1);
-  font-family:"Public Sans",system-ui,sans-serif; font-size:14px; line-height:1.5; font-feature-settings:"tnum";
+  font-family:system-ui,sans-serif; font-size:14px; line-height:1.5; font-feature-settings:"tnum";
   color:var(--ink); background:var(--canvas);
   font-synthesis:none; -webkit-font-smoothing:antialiased; text-rendering:optimizeLegibility;
   accent-color:var(--brand); caret-color:var(--brand);
@@ -26,7 +26,7 @@
 *{box-sizing:border-box}
 body{margin:0}
 ::selection{background:#dbe5f3;color:var(--ink)}
-.mono,code{font-family:"IBM Plex Mono",ui-monospace,monospace;font-size:.92em}
+.mono,code{font-family:ui-monospace,monospace;font-size:.92em}
 code{background:var(--surface-2);border:1px solid var(--line);border-radius:3px;padding:1px 5px}
 svg.i{width:16px;height:16px;flex:none;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;vertical-align:-3px}
 
@@ -381,7 +381,7 @@ h2{font-size:16px;font-weight:650}
 p{line-height:1.55}
 
 /* References and IDs are the only monospace text */
-.ref,.sub-ref,.rule-id,.compare .ref,code,.mono,.scope-line code,.scope-cell code{font-family:"IBM Plex Mono",ui-monospace,monospace;font-feature-settings:normal}
+.ref,.sub-ref,.rule-id,.compare .ref,code,.mono,.scope-line code,.scope-cell code{font-family:ui-monospace,monospace;font-feature-settings:normal}
 .sub-ref{font-size:12px}
 
 /* Sections */

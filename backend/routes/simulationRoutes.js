@@ -96,7 +96,7 @@ router.get(
 
   Adds a fresh synthetic transaction (and its
   settlement / log records) to the database,
-  runs the normal reconciliation scan so it
+  runs normal reconciliation for that payment so it
   becomes a real case, and returns that case.
   The case goes through exactly the same
   controls as every other case.
@@ -124,11 +124,9 @@ router.post(
           type
         );
 
-      runReconciliation();
+      const reference = injection.ledger[0].reference;
+      runReconciliation(reference);
       syncValidation();
-
-      const reference =
-        injection.ledger[0].reference;
 
       res.json({
         injection_id:

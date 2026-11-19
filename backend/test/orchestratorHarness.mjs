@@ -54,6 +54,7 @@ export async function startIsolatedBackend({ aiServiceUrl, env = {} } = {}) {
     cwd: root,
     env: {
       ...process.env,
+      ROOTSHIFT_MORNING_AI: 'off',
       ...env,
       PORT: String(port),
       ROOTSHIFT_DB_PATH: join(tempDir, 'demo-test.db'),

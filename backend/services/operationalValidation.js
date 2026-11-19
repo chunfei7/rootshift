@@ -35,16 +35,23 @@ export function syncValidation(){
  return v;
 }
 export function activeRule(){return syncValidation().activeRule();}
-export function executionDecision(ledger){
+// Share read-only inputs across a workspace snapshot, never across execution writes.
+export function executionContext(){
  const v=syncValidation(),rule=v.activeRule();
  const ledgers=db.prepare('SELECT * FROM ledger_transactions').all().map(asLedger);
  const settlements=db.prepare('SELECT * FROM settlement_transactions WHERE available_at<=?').all(currentClock()).map(asSettlement);
- const links=Object.fromEntries(db.prepare('SELECT * FROM reconciliation_links').all().map(r=>[String(r.ledger_id),String(r.settlement_id)]));
- return {...decideLink(asLedger(ledger),ledgers,settlements,links,rule,v.controls),rule_id:rule.id,rule_version:rule.version||1};
+ return {ledgers,settlements,links:executionLinks(),rule,controls:v.controls};
+}
+export function executionLinks(){
+ return Object.fromEntries(db.prepare('SELECT * FROM reconciliation_links').all().map(r=>[String(r.ledger_id),String(r.settlement_id)]));
+}
+export function executionDecision(ledger,context=executionContext()){
+ const {ledgers,settlements,links,rule,controls}=context;
+ return {...decideLink(asLedger(ledger),ledgers,settlements,links,rule,controls),rule_id:rule.id,rule_version:rule.version||1};
 }
 function snapshotHash(){return createHash('sha256').update(JSON.stringify(validationService.snapshot())).digest('hex');}
 const test=validationService.testRule.bind(validationService);
-validationService.testRule=id=>{syncValidation();const result=test(id);result.rule.test_snapshot=snapshotHash();validationService.registry.save();return result;};
+validationService.testRule=id=>{syncValidation();const result=test(id);result.rule.test_snapshot=snapshotHash();result.rule.saved_report={challenges:result.challenges,replay:result.replay};validationService.registry.save();return result;};
 const approve=validationService.approve.bind(validationService);
 validationService.approve=(id,body)=>{syncValidation();if(validationService.registry.find(id).test_snapshot!==snapshotHash())throw new RuleError('Data changed since testing. Run tests again before approval.');return approve(id,body);};
 const propose=validationService.propose.bind(validationService);
@@ -65,4 +72,10 @@ export function injectOperational(type){
   for(const r of inj.logs)db.prepare('INSERT INTO processing_logs(ledger_reference,status,message,event_time,deadline) VALUES (?,?,?,?,?)').run(r.reference,r.event_type,r.message,r.timestamp,new Date(Date.parse(r.deadline_at)+8*3600000).toISOString().slice(11,16));
   save('injections',[...v.injections,{injection_id:inj.injection_id,type}]);
  });transaction();syncValidation();return inj;
+}
+
+export function savedValidationReport(ruleId){
+ const versions=syncValidation().registry.versions;
+ const entry=versions.filter(v=>v.rule.id===ruleId).at(-1);
+ return entry?.saved_report ? {version:entry.version,result:entry.saved_report} : null;
 }

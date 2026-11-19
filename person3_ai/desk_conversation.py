@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 from typing import Literal
 
-from .backend_adapter import investigate_backend_case
+from .backend_adapter import investigate_single_case
 from .evidence_routing import inspect_case, mixed_decision
 
 DeskIntent = Literal['prefix_fix']
@@ -66,7 +66,7 @@ def answer_desk_question(case, use_qwen=True):
         # Do not log or expose the bank record, or represent a fallback as an MCP success.
         logger.warning('Desk MCP evidence lookup unavailable (%s)', type(error).__name__)
 
-    report = investigate_backend_case(case, use_qwen=use_qwen)
+    report = investigate_single_case(case, use_qwen=use_qwen)
     evidence = inspect_case(case)
     mixed = mixed_decision(case, evidence)
     if case.get('status') == 'Resolved':

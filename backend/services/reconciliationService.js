@@ -1,4 +1,4 @@
-import {executionDecision, activeRule, syncValidation} from "./operationalValidation.js";
+import {executionDecision, executionContext, executionLinks, activeRule, syncValidation} from "./operationalValidation.js";
 import db from "../database.js";
 
 /*
@@ -277,9 +277,9 @@ function createLink(
 */
 
 function getCorrectSystemSettlements(
-  ledger
+  ledger, visible
 ) {
-  return getVisibleSettlements()
+  return visible
     .filter(
       (settlement) =>
         settlement.source_system ===
@@ -288,36 +288,18 @@ function getCorrectSystemSettlements(
 }
 
 
-function getRelatedSettlements(
-  ledger
-) {
-  const decision=executionDecision(ledger);
-  return getCorrectSystemSettlements(
-    ledger
-  ).filter(
-    (settlement) =>
-      String(settlement.id)===decision.settlement_id || settlementComparisonReference(
-        settlement
-      ) ===
-      cleanReference(
-        ledger.reference
-      )
+function getRelatedSettlements(ledger, decision = executionDecision(ledger), visible = getVisibleSettlements()) {
+  return visible.filter(settlement =>
+    settlement.source_system === ledger.expected_settlement_system &&
+    (String(settlement.id) === decision.settlement_id ||
+      settlementComparisonReference(settlement) === cleanReference(ledger.reference))
   );
 }
 
-
-function getEligibleSettlements(
-  ledger
-) {
-  return getVisibleSettlements().filter(
-    (settlement) =>
-      isEligibleSettlement(
-        ledger,
-        settlement
-      )
-  );
+function getEligibleSettlements(ledger, visible) {
+  const settlements = visible ?? getVisibleSettlements();
+  return settlements.filter(settlement => isEligibleSettlement(ledger, settlement));
 }
-
 
 /*
   =========================================================
@@ -325,8 +307,8 @@ function getEligibleSettlements(
   =========================================================
 */
 
-function validateRuleApproval(caseRecord) {
- return caseRecord.type !== 'Prefix mismatch' || activeRule().id !== 'EXACT-V1';
+function validateRuleApproval(caseRecord, rule) {
+ return caseRecord.type !== 'Prefix mismatch' || (rule ?? activeRule()).id !== 'EXACT-V1';
 }
 
 
@@ -555,14 +537,13 @@ export function recordSpotCheck(caseId, { result, actor, note } = {}) {
   =========================================================
 */
 
-export function runReconciliation() {
-  const ledgers =
-    db.prepare(`
-      SELECT *
-      FROM ledger_transactions
-      ORDER BY id
-    `).all();
+export function runReconciliation(ledgerReference = null) {
+  const ledgers = ledgerReference === null
+    ? db.prepare("SELECT * FROM ledger_transactions ORDER BY id").all()
+    : db.prepare("SELECT * FROM ledger_transactions WHERE reference = ? ORDER BY id").all(ledgerReference);
 
+  // This scan writes links and cases, not settlement records.
+  const visible = getVisibleSettlements();
   for (const ledger of ledgers) {
 
     /*
@@ -607,7 +588,7 @@ export function runReconciliation() {
 
     const settlements =
       getCorrectSystemSettlements(
-        ledger
+        ledger, visible
       );
 
 
@@ -1006,7 +987,7 @@ export function getAuditEvents(
 */
 
 export function getCaseById(
-  caseId
+  caseId, visible = getVisibleSettlements(), context, spotChecks
 ) {
   const caseRecord =
     db.prepare(`
@@ -1029,16 +1010,9 @@ export function getCaseById(
     );
 
 
-  const settlements =
-    getRelatedSettlements(
-      ledger
-    );
-
-
-  const eligible =
-    getEligibleSettlements(
-      ledger
-    );
+  const decision = executionDecision(ledger, context);
+  const settlements = getRelatedSettlements(ledger, decision, visible);
+  const eligible = getEligibleSettlements(ledger, visible);
 
 
   const processingLogs =
@@ -1158,7 +1132,7 @@ export function getCaseById(
       riskOf(caseRecord),
 
     spot_check:
-      spotCheckFor(caseRecord, spotCheckIds(), spotCheckResults()),
+      spotCheckFor(caseRecord, spotChecks?.flagged ?? spotCheckIds(), spotChecks?.checked ?? spotCheckResults()),
 
     reviewer: {
       decision:
@@ -1196,7 +1170,7 @@ export function getCaseById(
         true,
 
       automatic_resolution_allowed:
-        executionDecision(ledger).action === 'MATCH' && !HUMAN_REVIEW_ONLY.includes(caseRecord.type)
+        decision.action === 'MATCH' && !HUMAN_REVIEW_ONLY.includes(caseRecord.type)
     },
 
     audit_events:
@@ -1210,6 +1184,15 @@ export function getCaseById(
 }
 
 
+// A single workspace snapshot reuses the same visible settlement rows.
+export function getCaseDetails() {
+  const visible = getVisibleSettlements(), context = executionContext();
+  const spotChecks = { flagged: spotCheckIds(), checked: spotCheckResults() };
+  return db.prepare("SELECT id FROM reconciliation_cases ORDER BY id")
+    .all().map(({id}) => getCaseById(id, visible, context, spotChecks));
+}
+
+
 /*
   =========================================================
   AUTOMATIC CASE RESOLUTION
@@ -1218,7 +1201,9 @@ export function getCaseById(
 
 export function resolveCase(
   caseId,
-  payload = {}
+  payload = {},
+  includeDetail = true,
+  batchContext
 ) {
   const caseRecord =
     db.prepare(`
@@ -1252,9 +1237,7 @@ export function resolveCase(
     caseRecord.status ===
     "Resolved"
   ) {
-    return getCaseById(
-      caseId
-    );
+    return includeDetail ? getCaseById(caseId) : null;
   }
 
 
@@ -1289,7 +1272,7 @@ export function resolveCase(
   if (
     !validateRuleApproval(
       caseRecord,
-      payload
+      batchContext?.rule
     )
   ) {
     const error =
@@ -1313,7 +1296,9 @@ export function resolveCase(
     Re-run the authoritative controls
     immediately before execution.
   */
-  const decision = executionDecision(ledger);
+  // The bulk transaction fixes ledger/settlement inputs and approval for its duration.
+  // Reload links for each case because earlier successful rows can change them.
+  const decision = executionDecision(ledger, batchContext && {...batchContext, links:executionLinks()});
   if (decision.action !== 'MATCH') {
     const error = new Error(decision.reason); error.status=409; throw error;
   }
@@ -1478,9 +1463,7 @@ export function resolveCase(
   transaction();
 
 
-  return getCaseById(
-    caseId
-  );
+  return includeDetail ? getCaseById(caseId) : null;
 }
 
 
@@ -1492,7 +1475,8 @@ export function resolveCase(
 
 export function reviewCase(
   caseId,
-  payload = {}
+  payload = {},
+  includeDetail = true
 ) {
   const decision =
     String(
@@ -1647,9 +1631,7 @@ export function reviewCase(
   );
 
 
-  return getCaseById(
-    caseId
-  );
+  return includeDetail ? getCaseById(caseId) : null;
 }
 
 
@@ -1660,7 +1642,7 @@ export function reviewCase(
 */
 
 export function recheckCase(
-  caseId
+  caseId, includeDetail = true, visible, batchContext
 ) {
   const caseRecord =
     db.prepare(`
@@ -1710,14 +1692,12 @@ export function recheckCase(
       caseRecord.status
     )
   ) {
-    return getCaseById(
-      caseId
-    );
+    return includeDetail ? getCaseById(caseId) : null;
   }
 
 
   if (caseRecord.reviewer_decision === "OVERRIDE_KEEP_OPEN") {
-    return getCaseById(caseId);
+    return includeDetail ? getCaseById(caseId) : null;
   }
 
   const ledger =
@@ -1727,9 +1707,7 @@ export function recheckCase(
 
 
   const candidates =
-    getEligibleSettlements(
-      ledger
-    );
+    getEligibleSettlements(ledger, visible);
 
 
   addAuditEvent(
@@ -1755,16 +1733,16 @@ export function recheckCase(
       verify and close the case automatically. Otherwise
       leave it open for a person.
     */
-    const decision = executionDecision(ledger);
-    if (decision.action !== "MATCH") {
-      return getCaseById(caseId);
-    }
+    const decision = executionDecision(ledger, batchContext && {...batchContext, links:executionLinks()});
+    if (decision.action !== "MATCH") return includeDetail ? getCaseById(caseId) : null;
     return resolveCase(
       caseId,
       {
         actor:
           "ROOTSHIFT_RECHECK"
-      }
+      },
+      includeDetail,
+      batchContext
     );
   }
 
@@ -1800,9 +1778,7 @@ export function recheckCase(
     );
 
 
-    return getCaseById(
-      caseId
-    );
+    return includeDetail ? getCaseById(caseId) : null;
   }
 
 
@@ -1892,9 +1868,7 @@ export function recheckCase(
   }
 
 
-  return getCaseById(
-    caseId
-  );
+  return includeDetail ? getCaseById(caseId) : null;
 }
 
 
@@ -1996,54 +1970,51 @@ export function advanceSimulation(
   }
 
 
-  db.prepare(`
-    UPDATE simulation_state
-    SET "current_time" = ?
-    WHERE id = 1
-  `).run(
-    target
-  );
-
-
-  /*
-    Saved AI explanations describe the data at the old time
-    (e.g. "settlement not received"). Clear them so they are
-    regenerated against the new snapshot instead of going stale.
-  */
-  db.exec(`
-    DELETE FROM ai_investigations;
-    DELETE FROM ai_summaries;
-  `);
-
-
-  /*
-    Recheck all pending delayed cases.
-  */
-  const pendingCases =
+  db.transaction(() => {
     db.prepare(`
-      SELECT id
-
-      FROM reconciliation_cases
-
-      WHERE type =
-        'Delayed settlement'
-
-        AND status =
-        'Pending'
-
-      ORDER BY id
-    `).all();
-
-
-  for (
-    const pendingCase
-    of pendingCases
-  ) {
-    recheckCase(
-      pendingCase.id
+      UPDATE simulation_state
+      SET "current_time" = ?
+      WHERE id = 1
+    `).run(
+      target
     );
-  }
 
+
+    // Clock checkpoints only change evidence for delayed settlements.
+    // Keep saved work for other cases, including the analyst's desk answer.
+    if (current !== target) {
+      db.exec(`
+        DELETE FROM ai_investigations
+        WHERE case_id IN (SELECT id FROM reconciliation_cases WHERE type = 'Delayed settlement');
+        DELETE FROM ai_summaries;
+      `);
+    }
+
+    /*
+      Recheck all pending delayed cases.
+    */
+    const pendingCases =
+      db.prepare(`
+        SELECT id
+
+        FROM reconciliation_cases
+
+        WHERE type =
+          'Delayed settlement'
+
+          AND status =
+          'Pending'
+
+        ORDER BY id
+      `).all();
+
+
+    if (pendingCases.length) {
+      const visible = getVisibleSettlements(), context = executionContext();
+      for (const {id} of pendingCases) recheckCase(id, false, visible, context);
+    }
+
+  })();
 
   return {
     previous_time:
