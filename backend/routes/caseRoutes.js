@@ -1,4 +1,7 @@
 import express from "express";
+import db from "../database.js";
+import { randomUUID } from "node:crypto";
+import { executionContext } from "../services/operationalValidation.js";
 
 import {
   getCases,
@@ -6,7 +9,8 @@ import {
   getAuditEvents,
   resolveCase,
   reviewCase,
-  recheckCase
+  recheckCase,
+  recordSpotCheck
 } from "../services/reconciliationService.js";
 
 import {
@@ -173,6 +177,50 @@ router.get("/:id", (req, res) => {
 });
 
 
+// One request for one analyst click. Each case still runs its normal
+// backend checks and writes its own audit and verification records.
+function processCaseBatch(items, execute) {
+  return db.transaction(() => {
+    const saved = [], failures = [];
+    const one = db.transaction(execute);
+    for (const item of items) {
+      try { one(item); saved.push(item.id); }
+      catch (error) { failures.push({id:item.id, error:error.message}); }
+    }
+    return {saved, failures};
+  })();
+}
+
+const validId = id => typeof id === "string" && /^CASE-[0-9]+$/.test(id);
+function validBatch(items) {
+  return Array.isArray(items) && items.length > 0 && items.length <= 250 &&
+    items.every(x => validId(x?.id)) && new Set(items.map(x => x.id)).size === items.length;
+}
+
+router.post("/batch/resolve-prefix", (req, res) => {
+  const ids = req.body?.case_ids;
+  const items = Array.isArray(ids) && ids.map(id => ({id}));
+  if (!validBatch(items)) return res.status(400).json({error:"Provide distinct prefix case IDs."});
+  const batch_id = "APPLY-" + randomUUID().replaceAll("-", "");
+  const typeOf = db.prepare("SELECT type FROM reconciliation_cases WHERE id = ?");
+  const result = db.transaction(() => {
+    const context = executionContext();
+    return processCaseBatch(items, ({id}) => {
+      if (typeOf.get(id)?.type !== "Prefix mismatch") throw new Error("Not a prefix mismatch case.");
+      resolveCase(id, {actor:"DEMO-ANALYST", batch_id}, false, context);
+    });
+  })();
+  res.json(result);
+});
+
+router.post("/batch/review", (req, res) => {
+  const items = req.body?.reviews;
+  if (!validBatch(items)) return res.status(400).json({error:"Provide distinct cases to review."});
+  res.json(processCaseBatch(items, ({id, decision, reason}) => {
+    reviewCase(id, {decision, reason, actor:"DEMO-ANALYST"}, false);
+  }));
+});
+
 /*
   =========================================================
   RESOLVE CASE
@@ -244,6 +292,36 @@ router.post("/:id/review", (req, res) => {
         error:
           error.message ||
           "Failed to record review decision."
+      });
+  }
+});
+
+
+/*
+  =========================================================
+  SPOT-CHECK AN AUTOMATIC FIX
+
+  Example:
+  POST /cases/CASE-0010/spot-check
+  { "result": "confirmed", "actor": "Mei Ling" }
+  =========================================================
+*/
+
+router.post("/:id/spot-check", (req, res) => {
+  try {
+    const result = recordSpotCheck(req.params.id, req.body);
+
+    res.json({
+      message: "Spot-check recorded.",
+      case: result
+    });
+  } catch (error) {
+    console.error(error);
+
+    res
+      .status(error.status || 500)
+      .json({
+        error: error.message || "Failed to record the spot-check."
       });
   }
 });

@@ -110,7 +110,7 @@ function sortById(
   Seed (or re-seed) the demo database from the shared dataset.
   Used by `npm run seed` and by POST /api/demo/reset.
 */
-export function seedDemoData() {
+export const seedDemoData = db.transaction(function seedDemoData() {
   /*
     Saved rule proposals and approvals belong to a demo run.
     A fresh seed starts with only the baseline rule approved.
@@ -703,7 +703,7 @@ export function seedDemoData() {
   );
 
   return getMetrics();
-}
+});
 
 /*
   Run directly when executed as a script (npm run seed).
