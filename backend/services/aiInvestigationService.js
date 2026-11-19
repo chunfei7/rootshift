@@ -80,8 +80,8 @@ export function clearInvestigations() {
 
 function snapshot(caseRecord) {
   // Audit events can be added independently without changing the evidence.
-  const { audit_events, ...evidence } = caseRecord;
-  return JSON.stringify(evidence);
+  const { audit_events, simulation_time, ...evidence } = caseRecord;
+  return JSON.stringify(caseRecord.type === "Delayed settlement" ? { ...evidence, simulation_time } : evidence);
 }
 
 function publicJob(job) {
@@ -95,7 +95,7 @@ function publicJob(job) {
 
 export function getCaseInvestigationJob(caseId, investigation) {
   const job = caseJobs.get(caseId);
-  // Advancing the clock invalidates saved reports. Do not advertise a cleared
+  // Advancing the clock can invalidate delayed reports. Do not advertise a cleared
   // result as a successful job when opening the case again.
   if (!job || (job.status === "done" && !investigation)) return null;
   return publicJob(job);

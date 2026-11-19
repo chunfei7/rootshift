@@ -4,11 +4,19 @@ import {
   beginOrchestratorRun,
   getOrchestratorProgress,
   getOrchestratorRun,
+  getDeskWorkspace,
+  prepareDesk,
+  prepareScopedFix,
   runFixAgent,
   startOrchestratorRun
 } from "../services/orchestratorService.js";
+import { morningStatus } from "../services/morningReasoning.js";
 
 const router = express.Router();
+
+router.get("/morning-ai", (req, res) => {
+  res.set("Cache-Control", "no-store").json(morningStatus());
+});
 
 /*
   =========================================================
@@ -19,6 +27,30 @@ const router = express.Router();
   GET  /run   re-read the last run with live case outcomes
   =========================================================
 */
+
+router.get("/workspace", (req, res) => {
+  try {
+    res.set("Cache-Control", "no-store").json(getDeskWorkspace());
+  } catch (error) {
+    res.status(error.status || 500).json({ error: error.message });
+  }
+});
+
+router.post("/prepare", (req, res) => {
+  try {
+    res.set("Cache-Control", "no-store").json(prepareDesk());
+  } catch (error) {
+    res.status(error.status || 500).json({ error: error.message });
+  }
+});
+
+router.post("/prepare-fix", (req, res) => {
+  try {
+    res.json(prepareScopedFix());
+  } catch (error) {
+    res.status(error.status || 500).json({ error: error.message });
+  }
+});
 
 router.post("/run", async (req, res) => {
   try {
