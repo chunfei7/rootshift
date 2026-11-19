@@ -6,6 +6,13 @@ export const DEFAULT_DATA_DIR = fileURLToPath(new URL('../rootshift-data/', impo
 
 const readJson = (dir, file) => JSON.parse(readFileSync(path.join(dir, file), 'utf8'));
 
+// The candidate rule on its own, for code that must not load the whole dataset.
+// rules.json is the single source: the validation service proposes from it and the
+// backend's matching helpers read their prefix scope from it.
+export function loadCandidateRule(dir = DEFAULT_DATA_DIR) {
+  return readJson(dir, 'input/rules.json').candidate_rule;
+}
+
 // Agent-visible inputs only. Evaluation files are loaded separately on purpose.
 export function loadInputs(dir = DEFAULT_DATA_DIR) {
   return {

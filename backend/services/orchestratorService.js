@@ -12,6 +12,7 @@ import {
   clearMorningReasoning, morningFinding, morningIsActive, morningStatus,
   queueMorningReasoning, readMorningReasoning
 } from "./morningReasoning.js";
+import { PREFIX_RULE } from "./matchingRules.js";
 
 /*
   =========================================================
@@ -403,7 +404,7 @@ function saveRun(body, { recheck = false, details } = {}) {
   =========================================================
 */
 
-const RULE_ID = "PREFIX-B-V2";
+const RULE_ID = PREFIX_RULE.id;
 const MAX_FIX_TRIES = 2;
 const OPEN = ["PROPOSED", "TESTED_PASS", "TESTED_FAIL"];
 
