@@ -62,7 +62,7 @@ test('desk, fix, approvals, bulk links and checkpoints work without any model re
  const handoffs=mixedDetail.audit_events.filter(e=>e.event_type==='AGENT_HANDOFF');
  assert.equal(handoffs.length,mixed.handoffs.length);
  assert.ok(handoffs.every(e=>e.actor==='SYSTEM'),'rules-only audit must not be attributed to AI');
- assert.ok(morning.cases.some(c=>c.type==='Amount mismatch'&&c.risk.level==='Medium'));
+ assert.ok(morning.cases.filter(c=>c.type==='Amount mismatch').every(c=>c.risk.level==='High'),'every amount mismatch goes to a person');
  const prefix=morning.cases.filter(c=>c.type==='Prefix mismatch').map(c=>c.case_id);
  const group='/cases/batch/resolve-prefix';
  const attempted=await api(group,{case_ids:[prefix[0],'CASE-0001']});

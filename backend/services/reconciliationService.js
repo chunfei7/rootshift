@@ -350,21 +350,20 @@ function applyKnownFix(caseRecord) {
   person already approved this pattern? Checked in this order, and
   the first match wins.
 
-  1. Could money move wrongly, or is the match unclear? That means a
-     material amount gap, more than one candidate, no rule that covers
+  1. Could money move wrongly, or is the match unclear? That means
+     any amount gap, more than one candidate, no rule that covers
      it, or a late record past the deadline.
      High: a person decides every time.
-  2. Is it a new pattern, or a small amount gap?
+  2. Is it a new pattern?
      Medium: a manager signs off.
   3. Otherwise: a late record still inside its deadline, or a pattern
      a person already approved.
      Low: the system acts. One in every SPOT_CHECK_EVERY automatic
      fixes is also flagged for a person to spot-check afterwards.
 
-  The two numbers below are illustrative demo policy, not OCBC policy.
+  The number below is illustrative demo policy, not OCBC policy.
 */
 
-export const AMOUNT_MATERIAL_PCT = 5;
 export const SPOT_CHECK_EVERY = 10;
 
 export function riskOf(caseRecord) {
@@ -388,69 +387,14 @@ export function riskOf(caseRecord) {
     };
   }
 
-  if (caseRecord.type === "Amount mismatch") {
-    const gap = caseRecord.amount_gap_pct;
-
-    if (typeof gap === "number" && gap < AMOUNT_MATERIAL_PCT) {
-      return {
-        level: "Medium",
-        reason: `Small amount gap (${gap.toFixed(1)}% of the payment, under ${AMOUNT_MATERIAL_PCT}%): a manager checks it`
-      };
-    }
-
-    return {
-      level: "High",
-      reason:
-        typeof gap === "number"
-          ? `Money differs by ${gap.toFixed(1)}% of the payment, so a person decides`
-          : "Money differs, so a person decides"
-    };
-  }
-
   return {
     level: "High",
     reason:
-      caseRecord.type === "Ambiguous match"
-        ? "More than one record could match, so a person decides"
-        : "No approved rule covers it, so a person decides"
-  };
-}
-
-
-/*
-  The size of an amount gap, as a percentage of the ledger amount.
-  Only a case with exactly one candidate settlement has a gap.
-*/
-function amountGapPercent(ledgerId, ledger = getLedger(ledgerId), settlements) {
-
-  if (!ledger || !ledger.amount_minor) {
-    return null;
-  }
-
-  const candidates = (settlements ?? getRelatedSettlements(ledger)).filter(
-    (settlement) =>
-      nonAmountFieldsMatch(ledger, settlement) &&
-      settlement.amount_minor !== ledger.amount_minor
-  );
-
-  if (candidates.length !== 1) {
-    return null;
-  }
-
-  return (
-    (Math.abs(candidates[0].amount_minor - ledger.amount_minor) /
-      ledger.amount_minor) *
-    100
-  );
-}
-
-function riskInput(caseRecord, ledger, settlements) {
-  return {
-    ...caseRecord,
-    amount_gap_pct:
       caseRecord.type === "Amount mismatch"
-        ? amountGapPercent(caseRecord.ledger_id, ledger, settlements)
-        : undefined
+        ? "Money differs, so a person decides"
+        : caseRecord.type === "Ambiguous match"
+          ? "More than one record could match, so a person decides"
+          : "No approved rule covers it, so a person decides"
   };
 }
 
@@ -999,7 +943,7 @@ export function getCases() {
         row.resolution,
 
       risk:
-        riskOf(riskInput(row)),
+        riskOf(row),
 
       spot_check:
         spotCheckFor(row, flagged, checked)
@@ -1185,7 +1129,7 @@ export function getCaseById(
       caseRecord.resolution,
 
     risk:
-      riskOf(riskInput(caseRecord, ledger, settlements)),
+      riskOf(caseRecord),
 
     spot_check:
       spotCheckFor(caseRecord, spotChecks?.flagged ?? spotCheckIds(), spotChecks?.checked ?? spotCheckResults()),
