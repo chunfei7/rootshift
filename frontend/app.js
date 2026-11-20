@@ -812,6 +812,7 @@ const panelHead=(title,chipHtml,action='')=>`<div class="td-panel-head"><h2>${es
 const fixTrailHtml=entry=>{const t=fixTrail({proposedBy:entry?.proposed_by,status:entry?.status});return t.length?`<ol class="td-trail" aria-label="Who did what">${t.map(s=>`<li class="${s.state}">${escape(s.label)}</li>`).join('')}</ol>`:'';};
 function qwenTries(){
  if(!qwenFix?.attempts?.length)return '';
+ if(qwenFix.current&&fixEntry()&&qwenFix.current.version!==fixEntry().version)return '';
  const line=a=>a.error?`<li class="bad"><b>Qwen try ${escape(a.try)}</b><span>No suggestion. ${escape(a.error)}</span></li>`
   :`<li class="${a.passed?'ok':'bad'}"><b>Qwen try ${escape(a.try)}</b><span>Ignore <code>${escape(a.rule.prefix)}</code> for ${escape(a.rule.source_system?sysThe(a.rule.source_system):'every company')}, ${a.rule.format_version?'file version '+escape(a.rule.format_version):'any file version'}. ${a.passed?`Passed ${escape(a.challenges.passed)} of ${escape(a.challenges.total)} tests.`:`Failed ${escape(a.challenges.total-a.challenges.passed)} of ${escape(a.challenges.total)} tests${a.replay.wrong_matches?` and made ${escape(a.replay.wrong_matches)} wrong matches`:''}.`}</span></li>`;
  const end=qwenFix.passed?"Qwen's fix passed. It is the version a manager approves.":qwenFix.kept?"Qwen's fix was not used. The rules fix is kept, tested and ready.":"Qwen's fix did not pass and there is no other fix yet. A person takes over.";
@@ -1072,7 +1073,25 @@ function composition(){
 
 function heading(title,sub,actions=''){return `<div class="heading"><div><h1>${title}</h1>${sub?`<p>${sub}</p>`:''}</div>${actions}</div>`}
 
+// What the backend does not hold is kept in this browser, so closing and reopening the site shows the
+// same morning: the new-payments banner, Qwen's tries on the fix, the open row and the open page.
+// It is tied to this batch (payment count and day), so a reset from anywhere makes it stale and it is dropped.
+const UI_KEEP='rootshift-ui-v1';
+const uiBatch=()=>`${backendMetrics.total_ledger_transactions}|${dayStart?.day||1}|${dayStart?.phase||'normal'}`;
+function keepUi(){
+ try{localStorage.setItem(UI_KEEP,JSON.stringify({batch:uiBatch(),arrival,qwenFix,todayPick,view:selected?'desk':view}));}catch(_){}
+}
+function restoreUi(){
+ try{
+  const kept=JSON.parse(localStorage.getItem(UI_KEEP)||'null');
+  if(!kept)return;
+  if(kept.batch!==uiBatch()){localStorage.removeItem(UI_KEEP);return;}
+  arrival=kept.arrival||null;qwenFix=kept.qwenFix||null;todayPick=kept.todayPick||null;
+  if(['desk','queue','rules','metrics','audit'].includes(kept.view))view=kept.view;
+ }catch(_){}
+}
 function render(){
+ keepUi();
  // Only the Today screen is sized to the window; every other page scrolls normally.
  document.body.classList.remove('fit');
  document.querySelector('.demo').textContent='Backend connected';
@@ -1609,7 +1628,7 @@ function emptyState(){
 async function init(){
  document.querySelector('.demo').textContent='Connecting…';
  app.innerHTML='<section class="panel"><p role="status">Loading saved cases from the backend…</p></section>';
- try{await refreshData(true);render();loadChallengeStory();}
+ try{await refreshData(true);restoreUi();render();loadChallengeStory();}
  catch(e){document.querySelector('.demo').textContent='Backend offline';app.innerHTML=`<section class="panel"><h1>Backend unavailable</h1><p>${escape(e.message)}</p><p>Run <code>npm start</code> inside the backend folder, then retry. The website expects http://localhost:3000.</p><button id="retry">Retry connection</button></section>`;document.querySelector('#retry').onclick=init;}
 }
 document.querySelectorAll('.topbar [data-view]').forEach(b=>b.onclick=()=>{view=b.dataset.view;selected=null;returnCase=null;returnView=null;ruleEditing=false;document.querySelector('#nav-more').open=false;render()});document.querySelector('.brand').onclick=e=>{e.preventDefault();view='desk';selected=null;returnCase=null;returnView=null;ruleEditing=false;document.querySelector('#nav-more').open=false;render()};init();
