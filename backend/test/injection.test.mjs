@@ -16,7 +16,7 @@ test('live injection creates real cases that follow the normal controls', async 
   };
   try {
     const types = Object.keys((await api('/simulation/injection-types')).body);
-    assert.equal(types.length, 6);
+    assert.equal(types.length, 7);
 
     const before = (await api('/cases?limit=300')).body.cases.length;
 
@@ -73,6 +73,30 @@ test('validation API simulation endpoints change the real database', async () =>
 
     // The change survives a fresh read: it is in the database, not an in-memory copy.
     assert.equal((await api('/validation/status')).body.ledger_records, 201);
+  } finally {
+    await stop();
+  }
+});
+
+test('a two-problem payment is never matched, before or after the prefix fix is approved', async () => {
+  const { api, stop } = await startBackend();
+  const inject = async () => (await api('/simulation/inject', { type: 'TWO_PROBLEMS' })).body;
+  try {
+    // The prefix and a different amount together: a person decides.
+    const first = await inject();
+    assert.equal(first.case.type, 'Unmatched transaction');
+    assert.equal(first.case.proposed_action, 'ESCALATE_MIXED');
+
+    // The prefix fix still passes its tests with this payment in the batch, and still must not match it.
+    assert.equal((await api('/validation/rules/propose', { actor: 'ROOTSHIFT-AGENT' })).body.status, 'PROPOSED');
+    assert.equal((await api('/validation/rules/PREFIX-B-V2/test', {})).body.rule.status, 'TESTED_PASS');
+    assert.equal((await api('/validation/rules/PREFIX-B-V2/approve', { approver: 'manager', reason: 'Tested and scoped' })).body.status, 'APPROVED');
+    assert.equal((await api(`/cases/${first.case.case_id}/resolve`, { actor: 'analyst' })).status, 409);
+
+    // A new one arriving after approval is not swept up by the known fix either.
+    const second = await inject();
+    assert.equal(second.case.proposed_action, 'ESCALATE_MIXED');
+    assert.notEqual(second.case.status, 'Resolved');
   } finally {
     await stop();
   }
