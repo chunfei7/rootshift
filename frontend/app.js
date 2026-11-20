@@ -870,14 +870,14 @@ function checkPanel(g){
   return `<tr><td><button class="td-link mono" data-open="${escape(c.id)}">${escape(c.id)}</button></td><td>${proof}</td><td>${s.status==='pending'?`<span class="td-row-actions"><button data-spot="confirmed" data-case="${escape(c.id)}">Looks right</button><button data-spot="problem" data-case="${escape(c.id)}">Report a problem</button></span>`:`<span class="spot-${escape(s.status)}">${label[s.status]||escape(s.status)}</span>`}</td></tr>`;}).join('')}</tbody></table></div>
  ${pending?`<div class="td-field"><label for="spot-note">What looked wrong (only needed to report a problem)</label><input id="spot-note" type="text" maxlength="200"></div>`:''}</div>`;
 }
-function todaySteps(groups){
+function todaySteps(){
  const steps=deskSteps(),n=prefixCases().length;
  const labels=["Check today's payments",'Manager approves',`Fix all ${n}`,'Late records by 09:15','Decide the rest (any time)'];
  const at=steps.findIndex(s=>!s.done);
- const item=(s,i)=>s.done?`<li class="done"><span class="n" aria-hidden="true">${icon('check')}</span>${escape(labels[i])}<span class="sr-only"> (done)</span></li>`
-  :i===at?`<li class="current" aria-current="step"><span class="n" aria-hidden="true">${i+1}</span><button class="td-link" data-step="${i}">${escape(labels[i])}</button></li>`
-  :`<li><span class="n" aria-hidden="true">${i+1}</span>${escape(labels[i])}</li>`;
- return `<nav class="td-steps" aria-label="Steps for this morning"><b>${at<0?'Morning done':`Step ${at+1} of ${steps.length}`}</b><ol>${steps.map(item).join('<li class="gap" aria-hidden="true"></li>')}</ol>${at<0?'<button id="guide-results">See the results</button><button class="primary" data-next-day>Go to the next morning</button>':''}</nav>`;
+ const item=(s,i)=>s.done?`<li class="done"><span class="n" aria-hidden="true">${icon('check')}</span><span class="td-step-label">${escape(labels[i])}<span class="sr-only"> (done)</span></span></li>`
+  :i===at?`<li class="current" aria-current="step"><span class="n" aria-hidden="true">${i+1}</span><button class="td-link td-step-label" data-step="${i}">${escape(labels[i])}</button></li>`
+  :`<li><span class="n" aria-hidden="true">${i+1}</span><span class="td-step-label">${escape(labels[i])}</span></li>`;
+ return `<nav class="td-steps" aria-label="Steps for this morning">${at<0?'<b>Morning done</b>':''}<ol>${steps.map(item).join('')}</ol>${at<0?'<div class="td-step-actions"><button id="guide-results">See the results</button><button class="primary" data-next-day>Go to the next morning</button></div>':''}</nav>`;
 }
 function todayView(){
  // Today scrolls like a normal page; the numbers bar stays pinned under the top bar.
@@ -896,7 +896,7 @@ function todayView(){
   const panel=pick==='cause'?causePanel():pick==='waiting'?waitingPanel(group):pick==='check'?checkPanel(group):pick==='review'||pick==='undone'?heldPanel(group):listPanel(group);
   const stat=(label,value,tone='')=>`<div><span>${label}</span><b class="${tone}">${value}</b></div>`;
   app.innerHTML=`<section class="td-card td-stats" aria-label="Today in numbers">${stat('Payments today',s.total)}${stat('Handled without you',s.matched+s.known_fix-(groups.find(g=>g.id==='review')?.items.length||0))}${stat('Need you',need,need?'hot':'')}${stat('Sent for review',sentForReview(cases))}${stat('Waiting for a record',s.waiting)}</section>`
-  +todaySteps(groups)
+  +todaySteps()
   +`<div class="td-head"><div>${kicker}<h1>${escape(headline)}</h1></div><div class="td-head-right">${forecastBtn}${demo}</div></div>`
   +dayBanner()+arrivalBanner()+recallPanel()
   +`${agentsStrip()}
