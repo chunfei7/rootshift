@@ -384,7 +384,7 @@ const RULE_ID = "PREFIX-B-V2";
 const MAX_FIX_TRIES = 2;
 const OPEN = ["PROPOSED", "TESTED_PASS", "TESTED_FAIL"];
 
-export async function runFixAgent({ useQwen = true } = {}) {
+export async function runFixAgent({ useQwen = true, examples: given = null } = {}) {
   const v = syncValidation();
   if (v.registry.versions.some((x) => x.rule.id === RULE_ID && x.status === "APPROVED")) {
     const error = new Error("A fix is already approved.");
@@ -392,7 +392,8 @@ export async function runFixAgent({ useQwen = true } = {}) {
     throw error;
   }
 
-  const examples = getCases()
+  // Before the morning run there are no cases; the forecast passes examples from the incoming file.
+  const examples = given || getCases()
     .filter((c) => c.type === "Prefix mismatch" && c.status !== "Resolved")
     .slice(0, 6)
     .map((row) => {

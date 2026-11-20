@@ -1,0 +1,365 @@
+/*
+  =========================================================
+  MORNING FORECAST ("The exception that never happened")
+  =========================================================
+
+  Before the 9:00 run, ROOTSHIFT reads the settlement system's
+  change notice and checks the incoming file. It then rehearses
+  the 9:00 run on a copy that is thrown away, so the forecast is
+  produced by the same rules as the real run.
+
+  If a manager approves the tested fix before the run, the
+  payments it covers are matched the moment the run finds them
+  and never reach a person's queue. Each one still keeps its
+  own record, checks and spot-check.
+
+  Nothing here changes the matching rules. The real run is the
+  normal runReconciliation().
+  =========================================================
+*/
+
+import db from "../database.js";
+
+import {
+  runReconciliation,
+  getCurrentTime
+} from "./reconciliationService.js";
+
+import {
+  validationService,
+  syncValidation,
+  resetRuntime
+} from "./operationalValidation.js";
+
+import {
+  cleanReference,
+  requiredFieldsMatch,
+  nonAmountFieldsMatch
+} from "./matchingRules.js";
+
+import {
+  clearOrchestratorRun,
+  forgetOrchestratorJob,
+  runFixAgent
+} from "./orchestratorService.js";
+
+import {
+  forgetCaseInvestigationJobs
+} from "./aiInvestigationService.js";
+
+import {
+  seedDemoData
+} from "../seed.js";
+
+export const EARLY_TIME = "07:30";
+const RULE_ID = "PREFIX-B-V2";
+
+db.exec(`
+  CREATE TABLE IF NOT EXISTS morning_state (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    phase TEXT NOT NULL,
+    result TEXT
+  )
+`);
+
+let cache = null;
+
+function state() {
+  return db.prepare("SELECT * FROM morning_state WHERE id = 1").get() || null;
+}
+
+function setState(phase, result = null) {
+  db.prepare(`
+    INSERT INTO morning_state (id, phase, result) VALUES (1, ?, ?)
+    ON CONFLICT(id) DO UPDATE SET phase = excluded.phase, result = excluded.result
+  `).run(phase, result ? JSON.stringify(result) : null);
+  cache = null;
+}
+
+export function clearMorning() {
+  db.prepare("DELETE FROM morning_state").run();
+  cache = null;
+}
+
+function fail(status, message) {
+  const error = new Error(message);
+  error.status = status;
+  return error;
+}
+
+function fixApproved() {
+  return syncValidation().registry.versions.some(
+    (x) => x.rule.id === RULE_ID && x.status === "APPROVED"
+  );
+}
+
+/*
+  The change notices the settlement systems published before the run.
+  These are system-wide logs with no payment reference.
+*/
+function changeNotices() {
+  return validationService.data.logs
+    .filter((log) => log.event_type === "EXPORT_CONFIG_CHANGE")
+    .map((log) => ({
+      event_id: log.event_id,
+      time: String(log.timestamp || "").slice(11, 16),
+      source_system: log.source_system,
+      format_version: String(log.format_version ?? ""),
+      message: log.message
+    }));
+}
+
+/*
+  Check the incoming file against the bank's records. Nothing is
+  assumed about the prefix: it is whatever text sits in front of a
+  bank reference in records that otherwise have no exact match.
+*/
+function checkIncomingFile() {
+  const ledgers = db.prepare("SELECT * FROM ledger_transactions ORDER BY id").all();
+  const settlements = db.prepare(
+    "SELECT * FROM settlement_transactions WHERE available_at <= ? ORDER BY id"
+  ).all(getCurrentTime());
+
+  const exact = new Set(ledgers.map((l) => `${l.expected_settlement_system}|${cleanReference(l.reference)}`));
+  const groups = new Map();
+
+  for (const s of settlements) {
+    const reference = cleanReference(s.reference);
+    if (exact.has(`${s.source_system}|${reference}`)) continue;
+
+    const ledger = ledgers.find((l) => {
+      const own = cleanReference(l.reference);
+      return l.expected_settlement_system === s.source_system &&
+        reference.length > own.length &&
+        reference.endsWith(own);
+    });
+    if (!ledger) continue;
+
+    const prefix = reference.slice(0, reference.length - cleanReference(ledger.reference).length);
+    const key = `${s.source_system}|${s.format_version}|${prefix}`;
+    const group = groups.get(key) || {
+      source_system: s.source_system,
+      format_version: String(s.format_version),
+      prefix,
+      records: 0,
+      everything_else_agrees: 0,
+      amount_also_differs: 0,
+      examples: []
+    };
+
+    group.records += 1;
+    if (requiredFieldsMatch(ledger, s)) group.everything_else_agrees += 1;
+    else if (nonAmountFieldsMatch(ledger, s)) group.amount_also_differs += 1;
+    if (group.examples.length < 6 && requiredFieldsMatch(ledger, s)) {
+      group.examples.push({
+        ledger_reference: ledger.reference,
+        settlement_reference: s.reference,
+        source_system: s.source_system,
+        format_version: String(s.format_version)
+      });
+    }
+    groups.set(key, group);
+  }
+
+  const patterns = [...groups.values()].sort((a, b) => b.records - a.records);
+  for (const p of patterns) {
+    p.records_in_file = settlements.filter(
+      (s) => s.source_system === p.source_system && String(s.format_version) === p.format_version
+    ).length;
+  }
+
+  return {
+    records_checked: settlements.length,
+    main_pattern: patterns[0] || null,
+    other_patterns: patterns.slice(1).map(({ examples, ...rest }) => rest)
+  };
+}
+
+/*
+  Rehearse the 9:00 run. The real reconciliation runs inside a
+  transaction that is always rolled back, so nothing is saved.
+*/
+function rehearse() {
+  const rollback = new Error("rehearsal");
+  let outcome = null;
+
+  try {
+    db.transaction(() => {
+      runReconciliation();
+
+      const rows = db.prepare(`
+        SELECT type, status, COUNT(*) AS n
+        FROM reconciliation_cases
+        GROUP BY type, status
+      `).all();
+
+      const byType = {};
+      let closedByFix = 0;
+      for (const row of rows) {
+        byType[row.type] = (byType[row.type] || 0) + row.n;
+        if (row.type === "Prefix mismatch" && row.status === "Resolved") closedByFix += row.n;
+      }
+
+      const exceptions = rows.reduce((sum, row) => sum + row.n, 0);
+      const total = db.prepare("SELECT COUNT(*) AS n FROM ledger_transactions").get().n;
+
+      outcome = {
+        payments: total,
+        matched_straight_away: total - exceptions,
+        exceptions_found: exceptions,
+        by_type: byType,
+        share_one_cause: byType["Prefix mismatch"] || 0,
+        closed_by_approved_fix: closedByFix
+      };
+
+      throw rollback;
+    })();
+  } catch (error) {
+    if (error !== rollback) throw error;
+  }
+
+  // The rehearsal touched the database and was undone; make the validation service read it again.
+  db.prepare("UPDATE morning_state SET phase = phase WHERE id = 1").run();
+  syncValidation();
+  return outcome;
+}
+
+function buildForecast() {
+  const approved = fixApproved();
+  if (cache && cache.approved === approved) return cache.value;
+
+  const run = rehearse();
+  const file = checkIncomingFile();
+  const preventable = run.share_one_cause;
+
+  const value = {
+    notices: changeNotices(),
+    incoming_file: file,
+    expected_at_run: {
+      ...run,
+      // What reaches a person's queue at 9:00, with and without the fix.
+      opening_without_fix: run.exceptions_found,
+      opening_with_fix: run.exceptions_found - preventable,
+      preventable
+    }
+  };
+
+  cache = { approved, value };
+  return value;
+}
+
+function fixStatus() {
+  const entry = syncValidation().registry.list().filter((r) => r.rule_id === RULE_ID).at(-1);
+  return { status: entry?.status || "NONE", approved: entry?.status === "APPROVED" };
+}
+
+export function getMorning() {
+  const row = state();
+  if (!row) return { phase: "normal" };
+
+  if (row.phase === "before_run") {
+    return {
+      phase: "before_run",
+      time: EARLY_TIME,
+      run_time: getCurrentTime(),
+      fix: fixStatus(),
+      ...buildForecast()
+    };
+  }
+
+  return {
+    phase: row.phase,
+    result: row.result ? JSON.parse(row.result) : null
+  };
+}
+
+/*
+  Start the demo day early: the data is loaded and the incoming
+  file is in, but the 9:00 run has not happened, so no case exists.
+*/
+export function startEarlyMorning() {
+  seedDemoData({ reconcile: false });
+  forgetCaseInvestigationJobs();
+  resetRuntime();
+  clearOrchestratorRun();
+  forgetOrchestratorJob();
+  setState("before_run");
+  syncValidation();
+  return getMorning();
+}
+
+/*
+  The Reference agent suggests a fix from the incoming file itself
+  (there are no cases yet). The tests decide, as on the desk.
+*/
+export async function suggestEarlyFix({ useQwen = true } = {}) {
+  if (state()?.phase !== "before_run") {
+    throw fail(409, "The morning run has already started. Use the fix on the desk.");
+  }
+  const examples = checkIncomingFile().main_pattern?.examples || [];
+  if (!examples.length) {
+    throw fail(409, "The incoming file shows no shared pattern to fix.");
+  }
+  const result = await runFixAgent({ useQwen, examples });
+  cache = null;
+  return result;
+}
+
+/*
+  The real 9:00 run. Payments covered by a fix approved before the
+  run are matched as the run finds them; each is marked so the audit
+  trail shows it never waited for a person.
+*/
+export function runMorning() {
+  if (state()?.phase !== "before_run") {
+    throw fail(409, "The morning run has already started.");
+  }
+
+  const forecast = buildForecast().expected_at_run;
+  const approvedEarly = fixApproved();
+  const rule = approvedEarly ? syncValidation().activeRule() : null;
+
+  let prevented = 0;
+
+  db.transaction(() => {
+    runReconciliation();
+
+    if (approvedEarly) {
+      const covered = db.prepare(`
+        SELECT DISTINCT case_id
+        FROM audit_events
+        WHERE event_type = 'KNOWN_FIX_APPLIED'
+      `).all();
+
+      const mark = db.prepare(`
+        INSERT INTO audit_events (case_id, event_time, actor, event_type, details)
+        VALUES (?, ?, 'SYSTEM', 'PREVENTED_BY_EARLY_APPROVAL', ?)
+      `);
+
+      for (const row of covered) {
+        mark.run(
+          row.case_id,
+          getCurrentTime(),
+          `The ${rule.id} v${rule.version || 1} fix was approved at ${EARLY_TIME}, before the run. This payment was matched as the run found it and never waited for a person.`
+        );
+      }
+      prevented = covered.length;
+    }
+
+    const found = db.prepare("SELECT COUNT(*) AS n FROM reconciliation_cases").get().n;
+    const open = db.prepare("SELECT COUNT(*) AS n FROM reconciliation_cases WHERE status <> 'Resolved'").get().n;
+
+    setState("after_run", {
+      approved_early: approvedEarly,
+      approved_at: approvedEarly ? EARLY_TIME : null,
+      forecast_without_fix: forecast.opening_without_fix,
+      forecast_with_fix: forecast.opening_with_fix,
+      exceptions_found: found,
+      prevented,
+      opened_for_people: open
+    });
+  })();
+
+  syncValidation();
+  return getMorning();
+}

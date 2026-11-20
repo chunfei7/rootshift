@@ -24,6 +24,7 @@ async function refreshData(){
  logs=cases.flatMap(c=>(c.raw.evidence?.processing_logs||[]).map(l=>({...l,event_id:l.id,timestamp:l.event_time,reference:c.l.reference})));
  audit.splice(0,audit.length,...cases.flatMap(c=>c.events));
  try{run=await api('/orchestrator/run');}catch(_){run=null;}
+ try{morning=await api('/forecast');}catch(_){morning=null;}
  try{[ruleEntries,ruleEvents]=await Promise.all([api('/validation/rules'),api('/validation/rules/events')]);ruleLoadError='';}catch(e){ruleEntries=[];ruleEvents=[];ruleLoadError=e.message;}
  // The backend registry and execution controls are authoritative.
  approved=ruleEntries.some(r=>r.rule_id===RULE&&r.status==='APPROVED');
@@ -359,15 +360,15 @@ function whoDoesWhat(){
 }
 function deskView(){
  // Presenter-only controls stay available but out of Mei Ling's way.
- const actions=`<details class="demo-tools"><summary>Demo tools</summary><div class="demo-tools-panel"><p class="footer">For presenting the demo. Not part of Mei Ling's work.</p><button id="advance" ${clock==='10:00'?'disabled':''}>${icon('clock')}${advanceLabel()}</button><button id="reset-demo" class="ghost" title="Restore every case, the clock and fix approvals to 09:00">${icon('reset')}Reset demo</button>${fullToggle()}</div></details>`;
+ const actions=`<details class="demo-tools"><summary>Demo tools</summary><div class="demo-tools-panel"><p class="footer">For presenting the demo. Not part of Mei Ling's work.</p><button id="advance" ${clock==='10:00'?'disabled':''}>${icon('clock')}${advanceLabel()}</button><button id="start-early" class="ghost" title="Reset to 07:30, before the 9:00 run, to show the forecast">${icon('clock')}Start the day at 07:30</button><button id="reset-demo" class="ghost" title="Restore every case, the clock and fix approvals to 09:00">${icon('reset')}Reset demo</button>${fullToggle()}</div></details>`;
  app.innerHTML=heading('Orchestrator desk','Good morning, Mei Ling. The orchestrator checks today\'s payments and brings you only the ones a person must decide.',actions)
-  +(runBusy&&runProgress?liveRun():'')+(runError&&!runBusy?runRecovery():'')+(run?deskGuide()+deskSummary()+fixCard()+spotCheckPanel()+deskList():runBusy&&runProgress?'':deskIntro())+whoDoesWhat();
+  +morningBanner()+(runBusy&&runProgress?liveRun():'')+(runError&&!runBusy?runRecovery():'')+(run?deskGuide()+deskSummary()+fixCard()+spotCheckPanel()+deskList():runBusy&&runProgress?'':deskIntro())+whoDoesWhat();
  const on=(sel,fn)=>document.querySelector(sel)?.addEventListener('click',fn);
  const current=deskSteps().find(s=>!s.done);
  on('#guide-go',()=>current?.go());on('#guide-results',()=>{view='metrics';render();});
  on('#run-start',()=>startRun());on('#run-again',()=>startRun());on('#run-rules-only',()=>startRun(false));on('#advance',advance);
  document.querySelector('#run-full')?.addEventListener('change',e=>{runFull=e.target.checked;});
- on('#reset-demo',e=>resetDemo(e.currentTarget));
+ on('#reset-demo',e=>resetDemo(e.currentTarget));on('#start-early',startEarly);
  on('#fix-apply',resolveGroup);on('#fix-agent',askFixAgent);on('#fix-approve',approveFix);
  on('#fix-details',()=>{view='rules';render();});on('#to-queue',()=>{view='queue';render();});
  document.querySelectorAll('[data-spot]').forEach(b=>b.onclick=()=>{
@@ -445,6 +446,71 @@ function liveRun(){
  <div class="live-grid"><div><h4>Working now</h4><ul class="live">${(p.active||[]).map(line).join('')||'<li>Starting…</li>'}</ul></div>
  <div><h4>Latest</h4><ul class="live">${(p.events||[]).slice().reverse().map(line).join('')||'<li>Waiting for the first report…</li>'}</ul></div></div></section>`;
 }
+// ---------- 07:30 forecast: before the 9:00 run ----------
+// The backend rehearses the 9:00 run on the file that has already arrived and throws the rehearsal away.
+// A fix approved here is the same tested, manager-approved fix as on the desk, only earlier.
+let morning=null;
+const FORECAST_TYPE={'Prefix mismatch':['share one cause','A tested fix can stop these from opening.'],'Delayed settlement':['settlement record not in yet','Most arrive later in the morning and close on their own.'],'Amount mismatch':['amounts differ','A person decides each one.'],'Ambiguous match':['more than one possible match','A person decides each one.'],'Unmatched transaction':['fit no known pattern','A person decides each one.']};
+function forecastView(){
+ const m=morning,e=m.expected_at_run,p=m.incoming_file.main_pattern,n=m.notices[0],ok=m.fix.approved;
+ const entry=ruleEntries.filter(r=>r.rule_id===RULE).at(-1),tested=entry?.status==='TESTED_PASS',failed=entry?.status==='TESTED_FAIL';
+ const sys=x=>SYS_NAME[x]||x,ex=p?.examples?.[0];
+ const actions=`<details class="demo-tools"><summary>Demo tools</summary><div class="demo-tools-panel"><p class="footer">For presenting the demo. Not part of Mei Ling's work.</p><button id="start-early" class="ghost">${icon('clock')}Restart at 07:30</button><button id="reset-demo" class="ghost" title="Restore every case, the clock and fix approvals to 09:00">${icon('reset')}Reset demo to 09:00</button></div></details>`;
+ const last=fixAttempts?.attempts?.filter(a=>!a.error).at(-1),report=fixReport&&entry&&fixReport.version===entry.version?fixReport.result:null;
+ const tests=last?.passed?`Passed ${last.challenges.passed} of ${last.challenges.total} tricky tests · ${last.replay.wrong_matches} wrong matches when rehearsed on today's file`
+  :report?`Passed ${report.challenges?.passed} of ${report.challenges?.total} tricky tests · ${report.replay?.candidate?.wrong_matches??0} wrong matches when rehearsed on today's file`:'Tests passed';
+ const side=ok
+  ?`<div class="notice ok">${icon('check')}<p><strong>Fix approved at ${escape(m.time)}.</strong> ${e.preventable} exceptions will not open at 9:00. The rules still check every payment before linking it.</p></div>`
+  :`<ol class="fix-steps"><li class="${tested?'done':'current'}"><b>1. The Reference agent suggests a fix</b><span>It works from the incoming file. 15 tricky tests and a rehearsal of today's file decide. Nothing changes yet.</span>${tested?'':`<button id="fix-agent" class="primary">Ask the Reference agent</button>`}${failed?`<div class="notice warn">${icon('alert')}<p>That fix failed its tests. Ask again, or change its scope on the Fixes page.</p></div>`:''}</li>
+  <li class="${tested?'current':''}"><b>2. Approve it before the run</b><span>A manager signs off once, with a reason.</span>${tested?`<p class="fix-result ok">${icon('check')}${escape(tests)}</p><label for="fix-reason">Reason</label><textarea id="fix-reason" placeholder="e.g. Tests passed; the fix only covers Settlement B, version 2."></textarea><button class="primary" id="fix-approve">Approve fix</button>`:''}</li></ol>`;
+ const types=Object.entries(e.by_type).sort((a,b)=>b[1]-a[1]).map(([t,c])=>{const f=FORECAST_TYPE[t]||[t.toLowerCase(),''];return `<li class="${t==='Prefix mismatch'?(ok?'prevented':'cause-row'):''}"><b>${c}</b><span><strong>${escape(f[0])}</strong>${escape(t==='Prefix mismatch'&&ok?'Covered by the fix you approved. They will not open.':f[1])}</span></li>`;}).join('');
+ app.innerHTML=heading('Before the morning run',`Good morning, Mei Ling. It is ${escape(m.time)} and the 9:00 run has not started. This is what it will find.`,actions)
+ +`<section class="panel forecast" aria-label="Forecast for the 9:00 run">
+  <div class="forecast-nums"><div class="${ok?'was':''}"><b>${e.opening_without_fix}</b><span>exceptions expected at 9:00</span></div>${icon('arrow')}<div class="${ok?'now':''}"><b>${e.opening_with_fix}</b><span>${ok?'will open, now that the fix is approved':'if the fix is approved before the run'}</span></div></div>
+  <p class="footer">ROOTSHIFT rehearsed the 9:00 run on the ${m.incoming_file.records_checked} settlement records that have already arrived, using the same rules as the real run. Nothing has been matched or changed. ${e.matched_straight_away} of ${e.payments} payments will match straight away.</p>
+  <ul class="forecast-types">${types}</ul></section>`
+ +(p?`<section class="cause" id="fix-card" aria-label="Shared cause"><div class="cause-main">
+  <div class="cause-count"><span class="n">${e.preventable}</span><h2>payments, one cause</h2></div>
+  ${n?`<p><strong>${escape(n.time)} · Change notice from ${escape(sys(n.source_system))}.</strong> ${escape(n.message)}</p>`:''}
+  <p><strong>Incoming file.</strong> ${p.records} of ${p.records_in_file} records in ${escape(sys(p.source_system))}'s version ${escape(p.format_version)} file start with <code>${escape(p.prefix)}</code>. ${p.everything_else_agrees} agree with the bank's record on amount, currency, account and date.${p.amount_also_differs?` ${p.amount_also_differs} also ${p.amount_also_differs===1?'has':'have'} a different amount, so the fix will not touch ${p.amount_also_differs===1?'it':'them'}: a person decides.`:''}</p>
+  ${ex?`<div class="transform"><span class="ref"><mark>${escape(p.prefix)}</mark>${escape(ex.settlement_reference.slice(p.prefix.length))}</span>${icon('arrow')}<span class="ref">${escape(ex.ledger_reference)}</span></div>`:''}
+  <p class="footer">The Reference agent suggests the fix and the tests decide. It cannot approve its own fix: a manager does.</p></div>
+  <div class="cause-side">${side}</div></section>`:`<section class="panel"><p>The incoming file shows no shared pattern. The 9:00 run will handle each exception as usual.</p></section>`)
+ +`<section class="panel guide"><div class="guide-next"><div><strong>${ok?`Start the 9:00 run: ${e.opening_with_fix} will open, not ${e.opening_without_fix}`:'Start the 9:00 run'}</strong><p>${ok?`The ${e.preventable} covered payments are matched as the run finds them. Each keeps its own record and checks, and one in ten is spot-checked.`:`Without the fix, all ${e.opening_without_fix} open at 9:00. You can still approve it after the run: one approval clears the ${e.preventable}.`}</p></div><button class="${ok?'primary':''}" id="run-morning">Start the 9:00 run</button></div></section>`;
+ const on=(sel,fn)=>document.querySelector(sel)?.addEventListener('click',fn);
+ on('#fix-agent',askEarlyFix);on('#fix-approve',approveFix);on('#run-morning',startMorningRun);
+ on('#start-early',startEarly);on('#reset-demo',e=>resetDemo(e.currentTarget));
+}
+function clearSession(){selected=null;returnCase=null;latestTestReport=null;ruleEditing=false;for(const k in investigations)delete investigations[k];run=null;runProgress=null;runError=null;fixReport=null;fixAttempts=null;openWhy.clear();deskTab='needs';view='desk';page=1;query='';filter='All statuses';type='All types';}
+function startEarly(){
+ if(runBusy)return toast('Wait for the morning run to finish first.');
+ act(async()=>{await api('/forecast/start',{});clearSession();},'It is 07:30. The 9:00 run has not started.');
+}
+function askEarlyFix(){
+ const button=document.querySelector('#fix-agent');if(button){button.disabled=true;button.innerHTML='<span class="spinner sm" aria-hidden="true"></span>The Reference agent is working…';}
+ const p=morning.incoming_file.main_pattern;
+ act(async()=>{
+  fixAttempts=await api('/forecast/fix',{});
+  if(fixAttempts.attempts.length&&fixAttempts.attempts.every(a=>a.error)){
+   // The AI service is not reachable: test the fix the file check points to, with the same tests.
+   fixAttempts=null;
+   await api('/validation/rules/propose',{rule:{id:RULE,reference_transform:'REMOVE_ONE_LEADING_LITERAL_PREFIX',source_system:p.source_system,format_version:p.format_version,prefix:p.prefix},actor:'ROOTSHIFT-AGENT',evidence:`From the incoming file check at ${morning.time}: ${p.records} references in ${p.source_system} version ${p.format_version} carry a leading ${p.prefix}.`});
+   const latest=(await api('/validation/rules')).filter(r=>r.rule_id===RULE).at(-1);
+   fixReport={version:latest.version,result:await api('/validation/rules/'+RULE+'/test',{})};
+  }
+ },'The tests decided. Nothing has changed yet.');
+}
+async function startMorningRun(){
+ if(busy||runBusy)return;
+ await act(()=>api('/forecast/run',{}),'The 9:00 run has started.');
+ if(morning?.phase==='after_run')startRun();
+}
+function morningBanner(){
+ const r=morning?.phase==='after_run'&&morning.result;if(!r)return '';
+ return r.approved_early
+  ?`<div class="notice ok morning-banner">${icon('check')}<p><strong>${r.prevented} exceptions never opened.</strong> You approved the fix at ${escape(r.approved_at)}, so the 9:00 run matched those payments as it found them. Forecast: ${r.forecast_with_fix} would open. Actual: ${r.opened_for_people}.</p></div>`
+  :`<div class="notice morning-banner">${icon('clock')}<p><strong>Forecast at 07:30: ${r.forecast_without_fix} exceptions. Actual: ${r.exceptions_found}.</strong> The fix was not approved before the run, so the payments that share one cause are waiting for one approval below.</p></div>`;
+}
 let fixAttempts=null;
 function askFixAgent(){
  const button=document.querySelector('#fix-agent');if(button){button.disabled=true;button.innerHTML='<span class="spinner sm" aria-hidden="true"></span>The Reference agent is working…';}
@@ -467,7 +533,7 @@ function approveFix(){
    field.addEventListener('input',()=>{field.removeAttribute('aria-invalid');document.querySelector('#fix-reason-error')?.remove();},{once:true});field.focus();}
   return toast('Give a reason for approving the fix.');
  }
- act(()=>api('/validation/rules/'+RULE+'/approve',{approver:'DEMO-APPROVER',reason}),'Fix approved. Next: apply it to the payments.');
+ act(()=>api('/validation/rules/'+RULE+'/approve',{approver:'DEMO-APPROVER',reason}),morning?.phase==='before_run'?'Fix approved at 07:30. Those exceptions will not open at 9:00.':'Fix approved. Next: apply it to the payments.');
 }
 
 const badge=c=>`<span class="badge ${c.status.toLowerCase()}">${escape(STATUS_TEXT[c.status]||c.status)}</span>`;
@@ -497,11 +563,12 @@ function render(){
  document.querySelector('.demo').textContent='Backend connected';
  document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===view));
  document.querySelector('#breadcrumb').textContent=selected?'Case workspace':({desk:'Orchestrator desk',queue:'All cases',rules:'Fixes',metrics:'Results',audit:'Audit trail',demo:'Demo tools',evaluation:'Qwen evaluation'})[view];
- document.querySelector('#clock').textContent=`${clock} SGT`;
+ const early=morning?.phase==='before_run';
+ document.querySelector('#clock').textContent=`${early?morning.time:clock} SGT`;
  // Open each new screen at the top; re-renders of the same screen keep their place.
  const screen=selected?'case:'+selected.id:view;if(screen!==render.screen){render.screen=screen;window.scrollTo(0,0)}
  if(!backendMetrics.total_ledger_transactions){selected=null;return emptyState();}
- if(selected){const c=selected;if(!investigations[c.id])void ensureInvestigation(c);detail();return;}if(view==='rules')return rules();if(view==='metrics')return metrics();if(view==='audit')return auditView();if(view==='evaluation')return mountEvaluation(app,{cases,api});if(view==='demo')return demoView();if(view==='queue')return queue();deskView();
+ if(selected){const c=selected;if(!investigations[c.id])void ensureInvestigation(c);detail();return;}if(view==='rules')return rules();if(view==='metrics')return metrics();if(view==='audit')return auditView();if(view==='evaluation')return mountEvaluation(app,{cases,api});if(view==='demo')return demoView();if(view==='queue')return queue();if(early)return forecastView();deskView();
 }
 
 function nextAction(c){return c.status==='Resolved'?'View receipt':c.status==='Escalated'?'With a reviewer':c.type==='Delayed settlement'?(readyToResolve(c)?'Confirm match':related(c).length?'Review evidence':'Wait for settlement'):c.type==='Prefix mismatch'?(approved?'Match records':'Approve the fix first'):'Review evidence'}
@@ -808,7 +875,7 @@ function rules(){
 const actorKind=a=>/^DEMO-/i.test(a||'')?'person':/^ROOTSHIFT-(AI|AGENT)/i.test(a||'')?'ai':'system';
 const KIND_LABEL={person:'Person',ai:'AI (advisory)',system:'Automatic'};
 const toMin=t=>{const m=/(\d{1,2}):(\d{2})/.exec(String(t||''));return m?+m[1]*60+ +m[2]:null};
-const EVENT_LABEL={CASE_CREATED:'Case created',AUTOMATIC_RESOLUTION:'Records linked',VERIFICATION_PASSED:'Verification passed',VERIFICATION_FAILED:'Verification failed',MATCH_READY:'Match ready for manual confirmation',RECHECK_STARTED:'Recheck run',HUMAN_REVIEW:'Reviewer decision',AI_INVESTIGATION:'AI investigation',KNOWN_FIX_APPLIED:'Known fix applied automatically',KNOWN_FIX_BLOCKED:'Known fix blocked',ESCALATED:'Escalated',PROPOSED:'Fix proposed',TESTED_PASS:'Fix tests passed',TESTED_FAIL:'Fix tests failed',APPROVED:'Fix approved',REVOKED:'Approval revoked',WITHDRAWN:'Proposal withdrawn',SUPERSEDED:'Fix replaced',REJECTED:'Fix rejected',BASELINE_REGISTERED:'Baseline rule'};
+const EVENT_LABEL={PREVENTED_BY_EARLY_APPROVAL:'Matched under a fix approved before the run',CASE_CREATED:'Case created',AUTOMATIC_RESOLUTION:'Records linked',VERIFICATION_PASSED:'Verification passed',VERIFICATION_FAILED:'Verification failed',MATCH_READY:'Match ready for manual confirmation',RECHECK_STARTED:'Recheck run',HUMAN_REVIEW:'Reviewer decision',AI_INVESTIGATION:'AI investigation',KNOWN_FIX_APPLIED:'Known fix applied automatically',KNOWN_FIX_BLOCKED:'Known fix blocked',ESCALATED:'Escalated',PROPOSED:'Fix proposed',TESTED_PASS:'Fix tests passed',TESTED_FAIL:'Fix tests failed',APPROVED:'Fix approved',REVOKED:'Approval revoked',WITHDRAWN:'Proposal withdrawn',SUPERSEDED:'Fix replaced',REJECTED:'Fix rejected',BASELINE_REGISTERED:'Baseline rule'};
 const evLabel=t=>EVENT_LABEL[t]||String(t||'Event').replaceAll('_',' ').toLowerCase().replace(/^./,c=>c.toUpperCase());
 function allEvents(){
  const caseEvents=cases.flatMap(c=>c.events.map((e,i)=>({time:e.time,actor:e.actor,type:e.type,text:e.text,case:c.id,caseType:c.type,order:i})));

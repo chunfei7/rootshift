@@ -14,6 +14,13 @@ import simulationRoutes
 import orchestratorRoutes
   from "./routes/orchestratorRoutes.js";
 
+import forecastRoutes
+  from "./routes/forecastRoutes.js";
+
+import {
+  clearMorning
+} from "./services/forecastService.js";
+
 import {
   clearOrchestratorRun,
   forgetOrchestratorJob
@@ -142,6 +149,11 @@ app.use(
 app.use(
   "/api/orchestrator",
   orchestratorRoutes
+);
+
+app.use(
+  "/api/forecast",
+  forecastRoutes
 );
 
 /*
@@ -289,6 +301,7 @@ function demoResetHandler(
 ) {
   try {
     seedDemoData();
+    clearMorning();
     forgetCaseInvestigationJobs();
     resetRuntime();
     clearOrchestratorRun();

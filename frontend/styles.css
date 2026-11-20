@@ -658,3 +658,20 @@ textarea[aria-invalid=true],input[aria-invalid=true]{border-color:var(--brand);b
 .amt-deny{margin-top:8px}.amt-deny textarea{width:100%;margin:6px 0}
 .amt-bulk{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin:8px 0}
 .spot-list{list-style:none;margin:10px 0;padding:0}.spot-row{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:8px 0;border-top:1px solid var(--line)}.spot-row .spot-actions{margin-left:auto;display:flex;gap:8px}.spot-pending{color:#8a5a12}.spot-confirmed{color:var(--c-matched)}.spot-problem{color:#b42318}#spot-note{display:block;width:100%;max-width:420px;margin-top:6px}
+
+/* 07:30 forecast, before the 9:00 run */
+.forecast-nums{display:flex;align-items:center;gap:28px;flex-wrap:wrap}
+.forecast-nums>div{display:grid;gap:2px}
+.forecast-nums b{font-feature-settings:"tnum";font-size:56px;font-weight:500;letter-spacing:-.04em;line-height:1;color:var(--ink)}
+.forecast-nums span{color:var(--ink-2);max-width:26ch}
+.forecast-nums>.i{width:28px;height:28px;color:var(--ink-3);flex:none}
+.forecast-nums .was b{color:var(--ink-3);text-decoration:line-through;text-decoration-thickness:2px}
+.forecast-nums .now b{color:var(--ok)}
+.forecast-types{list-style:none;margin:16px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.forecast-types li{display:flex;gap:10px;align-items:baseline;border:1px solid var(--line);border-left:3px solid var(--line-strong);border-radius:var(--radius-sm);padding:10px 12px}
+.forecast-types li.cause-row{border-left-color:var(--brand)}
+.forecast-types li.prevented{border-left-color:var(--ok);background:var(--ok-tint)}
+.forecast-types b{font-feature-settings:"tnum";font-size:20px;font-weight:600;min-width:2ch}
+.forecast-types strong{display:block}.forecast-types span{font-size:13px;color:var(--ink-2)}
+.morning-banner{margin:0 0 12px}
+@media(max-width:650px){.forecast-nums b{font-size:40px}.forecast-nums{gap:14px}}
