@@ -14,3 +14,4 @@ venv/
 # Backend dependencies and database
 backend/node_modules/
 backend/rootshift.db
+backend/rootshift.before-restore.db
