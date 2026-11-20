@@ -751,6 +751,7 @@ function todaySteps(groups){
  return `<nav class="td-steps" aria-label="Steps for this morning"><b>${at<0?'Morning done':`Step ${at+1} of ${steps.length}`}</b><ol>${steps.map(item).join('<li class="gap" aria-hidden="true"></li>')}</ol>${at<0?'<button class="primary" id="guide-results">See the results</button>':''}</nav>`;
 }
 function todayView(){
+ document.body.classList.add('fit');
  const demo=`<details class="demo-tools"><summary>Demo tools</summary><div class="demo-tools-panel"><p class="footer">For presenting the demo. Not part of Mei Ling's work.</p><button data-advance ${clock==='10:00'?'disabled':''}>${icon('clock')}${advanceLabel()}</button><button id="start-early" class="ghost" title="Reset to 07:30, before the 9:00 run, to show the forecast">${icon('clock')}Start the day at 07:30</button><button id="reset-demo" class="ghost" title="Restore every case, the clock and fix approvals to 09:00">${icon('reset')}Reset demo</button></div></details>`;
  const kicker='<p class="td-kicker">Payment operations · Mei Ling\'s desk</p>';
  if(!run){
@@ -841,6 +842,8 @@ function composition(){
 function heading(title,sub,actions=''){return `<div class="heading"><div><h1>${title}</h1>${sub?`<p>${sub}</p>`:''}</div>${actions}</div>`}
 
 function render(){
+ // Only the Today screen is sized to the window; every other page scrolls normally.
+ document.body.classList.remove('fit');
  document.querySelector('.demo').textContent='Backend connected';
  document.querySelectorAll('.topbar [data-view]').forEach(b=>{
   const active=b.dataset.view===view;

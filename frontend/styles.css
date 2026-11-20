@@ -925,3 +925,43 @@ textarea[aria-invalid=true],input[aria-invalid=true]{border-color:var(--brand);b
 .td-steps li.current .td-link{font-weight:600;font-size:13px}
 @media(max-width:700px){.td-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.td-stats>div:nth-child(2){border-right:0}.td-stats>div:nth-child(-n+2){border-bottom:1px solid var(--line)}.td-list{max-width:none}.td-pair{grid-template-columns:1fr}.td-status{text-align:left}.td-steps li.gap{display:none}}
 .td-chips{display:inline-flex;flex-wrap:wrap;gap:6px}
+
+/* Today fits the window on a laptop: the list and the detail scroll inside their own boxes, the page does not. */
+@media(min-width:900px) and (min-height:540px){
+ body.fit{height:100vh;overflow:hidden;display:flex;flex-direction:column}
+ body.fit .topbar{flex:none}
+ body.fit main{flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
+ body.fit .subbar{flex:none}
+ body.fit #app{flex:1 1 auto;min-height:0;width:100%;display:flex;flex-direction:column;padding-top:14px;padding-bottom:12px}
+ body.fit #app>*{flex:none}
+ body.fit .td-head{margin:0 0 10px}
+ body.fit #app>.td-cols{flex:1 1 auto;min-height:0;flex-wrap:nowrap;margin-bottom:10px}
+ body.fit .td-list,body.fit .td-panel{min-height:0;overflow:auto}
+ body.fit .td-list{flex:0 0 clamp(300px,30%,420px)}
+ body.fit .td-panel{flex:1 1 auto}
+ body.fit .td-panel-head{position:sticky;top:0;background:var(--surface);z-index:1}
+ body.fit .recall{max-height:30vh;overflow:auto;margin-bottom:10px}
+ body.fit .morning-banner{margin:0 0 10px;padding-block:8px}
+ body.fit .td-stats{margin-bottom:10px}
+ body.fit .td-start{flex:none}
+ /* The main button never scrolls out of sight. */
+ body.fit .td-panel-body>.td-actions{position:sticky;bottom:0;background:var(--surface);padding:8px 0 12px;margin-top:auto;z-index:1}
+ body.fit .td-panel-body{flex:1 1 auto;padding-bottom:0}
+}
+@media(min-width:900px) and (min-height:540px) and (max-height:880px){
+ body.fit .td-stats>div{padding:6px 20px}
+ body.fit .td-stats b{font-size:19px}
+ body.fit .td-head h1{font-size:21px}
+ body.fit .td-kicker{display:none}
+ body.fit .td-list-foot{display:none}
+ body.fit .td-row{min-height:50px;padding-block:6px}
+ body.fit .td-steps{padding-block:7px}
+ body.fit .td-panel-head{padding-block:8px}
+ body.fit .td-panel-body{gap:8px;padding:10px 24px 0}
+ body.fit .td-lead{font-size:14px}
+ body.fit .td-pair>div{padding:4px 12px}
+ body.fit .td-facts th,body.fit .td-facts td{padding:3px 0}
+ body.fit .td-field input{min-height:38px}
+ body.fit .td-links{display:none}
+ body.fit .td-table-box{max-height:190px}
+}
