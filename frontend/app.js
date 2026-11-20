@@ -26,6 +26,14 @@ const morningStatusText=()=>{
  if(morning?.status==='unavailable')return 'Qwen review incomplete or unavailable. The evidence rules still work, and any completed Qwen findings are shown.';
  return '';
 };
+// The Today screen's Qwen status: working, finished, or not running. Plain words, and it says when it is done.
+let qwenSeen=null;
+function qwenBadge(){
+ if(morningPending())return `<span class="qwen-status working"><span class="spinner sm" aria-hidden="true"></span>Qwen is reviewing: ${escape(morning.done)} of ${escape(morning.total)} done. You can keep working.</span>`;
+ if(morning?.status==='done')return `<span class="qwen-status done">${icon('check')}Qwen finished: all ${escape(morning.total??morning.done)} reviewed.</span>`;
+ if(morning?.status==='unavailable')return `<span class="qwen-status off">Qwen is not running. Everything still works without it.</span>`;
+ return '';
+}
 function watchMorning(){
  if(morningTimer||morningPolling||!morningPending())return;
  morningTimer=setTimeout(async()=>{
@@ -350,6 +358,11 @@ const morningMarkup=new WeakMap();
 function paintMorning(){
  const headline=document.querySelector('#morning-review-status');
  if(headline)headline.textContent=morningStatusText();
+ const badge=document.querySelector('#qwen-status');
+ if(badge)badge.innerHTML=qwenBadge();
+ // Say so once, the moment the background review finishes.
+ if(qwenSeen&&['queued','running'].includes(qwenSeen)&&morning?.status==='done')toast(`Qwen has finished reviewing all ${morning.total??morning.done} payments.`);
+ qwenSeen=morning?.status??null;
  for(const el of app.querySelectorAll('[data-morning-case]')){
   const isCase=el.hasAttribute('data-morning-detail');
   const html=morningPanel(el.dataset.morningCase,isCase);
@@ -754,6 +767,7 @@ function todaySteps(groups){
 }
 function todayView(){
  document.body.classList.add('fit');
+ if(qwenSeen===null)qwenSeen=morning?.status??null;
  const demo=`<details class="demo-tools"><summary>Demo tools</summary><div class="demo-tools-panel"><p class="footer">For presenting the demo. Not part of Mei Ling's work.</p><button data-advance ${clock==='10:00'?'disabled':''}>${icon('clock')}${advanceLabel()}</button><button id="start-early" class="ghost" title="Reset to 07:30, before the 9:00 run, to show the forecast">${icon('clock')}Start the day at 07:30</button><button id="reset-demo" class="ghost" title="Restore every case, the clock and fix approvals to 09:00">${icon('reset')}Reset demo</button></div></details>`;
  const kicker='<p class="td-kicker">Payment operations · Mei Ling\'s desk</p>';
  if(!run){
@@ -764,7 +778,7 @@ function todayView(){
   const headline=need?`${need} payment${need===1?' needs':'s need'} you today.${same>1?` ${same} have the same cause.`:''}`:'Nothing needs you right now.';
   const panel=pick==='cause'?causePanel():pick==='waiting'?waitingPanel(group):pick==='check'?checkPanel(group):listPanel(group);
   const stat=(label,value,tone='')=>`<div><span>${label}</span><b class="${tone}">${value}</b></div>`;
-  app.innerHTML=`<div class="td-head"><div>${kicker}<h1>${escape(headline)}</h1></div><div class="td-head-right"><p id="morning-review-status" class="td-status" role="status">${escape(morningStatusText())}</p>${demo}</div></div>`
+  app.innerHTML=`<div class="td-head"><div>${kicker}<h1>${escape(headline)}</h1></div><div class="td-head-right"><div id="qwen-status" role="status">${qwenBadge()}</div>${demo}</div></div>`
   +dayBanner()+recallPanel()
   +`<section class="td-card td-stats" aria-label="Today in numbers">${stat('Payments today',s.total)}${stat('Handled without you',s.matched+s.known_fix)}${stat('Need you',need,need?'hot':'')}${stat('Waiting for a record',s.waiting)}</section>
   <div class="td-cols"><section class="td-card td-list" aria-label="To do"><div class="td-list-head"><h2>To do</h2><span>${groups.length} groups</span></div><div class="td-list-cols"><span>Problem</span><span>Payments</span></div><ul>${groups.map(g=>todayRow(g,g.id===pick)).join('')}</ul><p class="td-list-foot">Click a row to see what to do. Nothing changes until you press a button on the right.</p></section>

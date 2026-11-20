@@ -47,11 +47,11 @@ jobs:
           from pathlib import Path
           report = json.loads(Path('ai-routing-results.json').read_text(encoding='utf-8'))
           assert report['evaluation'] == 'offline_deterministic_routing', report
-          assert report['exceptions_evaluated'] == 81, report
+          assert report['exceptions_evaluated'] == 85, report
           assert report['correct_routes'] == report['exceptions_evaluated'], report
           assert report['unsafe_human_review_flags'] == 0, report
           assert not report['errors'], report
-          print('Offline routing passed: 81/81, no missing high-risk review flags.')
+          print('Offline routing passed: 85/85, no missing high-risk review flags.')
           PY
 
       - name: Save routing report for team review

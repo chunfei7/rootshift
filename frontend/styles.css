@@ -965,3 +965,9 @@ textarea[aria-invalid=true],input[aria-invalid=true]{border-color:var(--brand);b
  body.fit .td-links{display:none}
  body.fit .td-table-box{max-height:190px}
 }
+
+/* Qwen's background review: working, finished, or not running */
+.qwen-status{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:500;border:1px solid var(--line-strong);border-radius:999px;padding:4px 12px;background:var(--surface);color:var(--ink-2)}
+.qwen-status.done{color:#14613a;background:var(--ok-tint);border-color:var(--ok-line)}
+.qwen-status.done .i{width:14px;height:14px}
+.qwen-status.off{color:var(--ink-3)}
