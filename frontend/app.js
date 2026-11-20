@@ -6,6 +6,7 @@ import {createApi,loadDeskWorkspace} from './api.mjs';
 import {readCaseInvestigation} from './case-investigation.mjs';
 import {fields,normalise,candidates,classify,canLink} from './engine.mjs';
 import {dataSourcesUsed} from './data-sources.mjs';
+import {todayGroups,needsYou,defaultGroup,trustStatus} from './today.mjs';
 const app=document.querySelector('#app');
 const escape=s=>String(s??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money=l=>new Intl.NumberFormat('en-SG',{style:'currency',currency:l.currency}).format(l.amount_minor/100);
@@ -588,7 +589,7 @@ function forecastView(){
  on('#start-early',startEarly);on('#reset-demo',e=>resetDemo(e.currentTarget));
 }
 function startEarly(){
- act(async()=>{await api('/forecast/start',{});selected=null;returnCase=null;latestTestReport=null;ruleEditing=false;for(const k in investigations)delete investigations[k];run=null;suggestedDraft=null;showChallenge=false;quickDeskAnswers.clear();openWhy.clear();deskTab='needs';view='desk';page=1;query='';filter='All statuses';type='All types';},'It is 07:30. The 9:00 run has not started.');
+ act(async()=>{await api('/forecast/start',{});selected=null;returnCase=null;latestTestReport=null;ruleEditing=false;for(const k in investigations)delete investigations[k];run=null;suggestedDraft=null;showChallenge=false;quickDeskAnswers.clear();openWhy.clear();deskTab='needs';todayPick=null;view='desk';page=1;query='';filter='All statuses';type='All types';},'It is 07:30. The 9:00 run has not started.');
 }
 function prepareEarlyFix(){
  return act(async()=>{
@@ -602,7 +603,7 @@ function startMorningRun(){
 function dayBanner(){
  const r=dayStart?.phase==='after_run'&&dayStart.result;if(!r)return '';
  return r.approved_early
-  ?`<div class="notice ok morning-banner">${icon('check')}<p><strong>${r.prevented} exceptions never opened.</strong> You approved the fix at ${escape(r.approved_at)}, so the 9:00 run matched those payments as it found them. Forecast: ${r.forecast_with_fix} would open. Actual: ${r.opened_for_people}.</p></div>`
+  ?`<div class="notice ok morning-banner">${icon('check')}<p><strong>${r.prevented} problems stopped before they started.</strong> You approved the fix at ${escape(r.approved_at)}, so the 9:00 run matched those payments the moment it found them and they never reached your list. Forecast: ${r.forecast_with_fix} would open. Actual: ${r.opened_for_people}.</p></div>`
   :`<div class="notice morning-banner">${icon('clock')}<p><strong>Forecast at 07:30: ${r.forecast_without_fix} exceptions. Actual: ${r.exceptions_found}.</strong> The fix was not approved before the run, so the payments that share one cause are waiting for one approval below.</p></div>`;
 }
 // ---------- Recall: a reported spot-check problem puts the fix's matches under review ----------
@@ -655,6 +656,146 @@ function wireRecall(){
  on('#recall-approve',()=>{const reason=recallReason('#recall-approve-reason','Give a reason for approving the fix.');if(!reason)return;
   act(()=>api('/validation/rules/'+RULE+'/approve',{approver:'DEMO-APPROVER',reason}),'Fix approved again. New payments with this pattern are fixed automatically.');});
 }
+// ---------- Today: the morning as a short to-do list ----------
+// One row per kind of problem on the left; what to do about the picked row on the right.
+// Every count and outcome comes from the backend; this screen only lays it out.
+let todayPick=null;
+const chip=(text,tone='')=>`<span class="td-chip ${tone}">${escape(text)}</span>`;
+const signedMoney=(currency,minor)=>(minor>=0?'+':'−')+money({currency,amount_minor:Math.abs(minor)});
+function todayData(){
+ const groups=todayGroups({cases,outcome:id=>runCase(id)?.outcome});
+ // The picked row stays picked while she works on it, so she sees it turn to Done.
+ const pick=todayPick=groups.some(g=>g.id===todayPick)?todayPick:defaultGroup(groups);
+ return {groups,pick,group:groups.find(g=>g.id===pick)};
+}
+function todayRow(g,picked){
+ const end=g.done?`${chip('Done','ok')}<span class="td-count" aria-hidden="true">${icon('check')}</span>`:`${chip(g.tag)}<span class="td-count">${g.items.length}</span>`;
+ return `<li><button class="td-row${picked?' picked':''}" data-today="${g.id}" aria-pressed="${picked}"><span class="td-row-text"><b>${escape(g.title)}</b><span>${escape(g.items.length?g.hint:'Nothing left here')}</span></span><span class="td-row-end">${end}</span></button></li>`;
+}
+const panelHead=(title,chipHtml)=>`<div class="td-panel-head"><h2>${escape(title)}</h2>${chipHtml}</div>`;
+function causePanel(){
+ const pc=prefixCases(),total=pc.length,done=pc.filter(c=>c.status==='Resolved').length,eligible=pc.filter(c=>c.status!=='Resolved'&&readyToResolve(c)).length;
+ if(!total)return panelHead('No shared cause today',chip('Nothing to do'))+`<div class="td-panel-body"><p>No group of payments shares one cause this morning.</p></div>`;
+ const entry=ruleEntries.filter(r=>r.rule_id===RULE).at(-1),example=pc.find(c=>c.settlements.length===1)||pc[0],s=example.settlements[0];
+ const report=latestTestReport&&entry&&latestTestReport.version===entry.version?latestTestReport.result:null;
+ const tested=entry?.status==='TESTED_PASS',failed=entry?.status==='TESTED_FAIL',allDone=done===total;
+ const early=dayStart?.result?.approved_early;
+ const spot=cases.map(c=>c.raw?.spot_check?.status).filter(Boolean);
+ const trust=trustStatus({approved,suspended:entry?.status==='REVOKED'||(!approved&&!!recall&&!recall.reapproved),checks:{pending:spot.filter(x=>x==='pending').length,confirmed:spot.filter(x=>x==='confirmed').length,problem:spot.filter(x=>x==='problem').length}});
+ const state=allDone?chip(early?'Stopped before they started':'All fixed','ok'):approved?chip('Approved','ok'):tested?chip('Fix tested and ready','ok'):failed?chip('Fix failed its tests','warn'):chip('Needs a fix');
+ const facts=[
+  report?['Tested on trick cases',`Passed ${escape(report.challenges?.passed)} of ${escape(report.challenges?.total)}`]:null,
+  report?['Wrong matches on today\'s payments',escape(report.replay?.candidate?.wrong_matches??report.replay?.candidate?.score?.wrong_matches??0)]:null,
+  ['Still checked on every payment','Amount, account and date'],
+  ['Trust level',`<strong>${escape(trust.level)}.</strong> ${escape(trust.detail)}`],
+  entry?.rule?['Only applies to',`${escape(SYS_NAME[entry.rule.source_system]||entry.rule.source_system||'every system')}, file version ${escape(entry.rule.format_version||'any')}`]:null,
+ ].filter(Boolean);
+ let action;
+ if(allDone)action=`<div class="notice ok">${icon('check')}<p><strong>${early?`${total} problems stopped before they started.`:`All ${total} matched and checked.`}</strong> ${early?'The fix was approved at 07:30, so they never reached your list. ':''}The original records are unchanged.</p></div>`;
+ else if(approved)action=`<div class="td-actions"><button class="primary" id="fix-apply" ${eligible?'':'disabled'}>Fix all ${eligible}</button><span class="td-note">${done} of ${total} done. Amount, account and date are checked again on each one.</span></div>`;
+ else if(tested)action=`<div class="td-field"><label for="fix-reason">Why are you approving this?</label><input id="fix-reason" type="text" placeholder="e.g. Tested, and it only covers Settlement B's new format"></div>
+  <div class="td-actions"><button class="primary" id="fix-approve">Approve the fix</button><span class="td-note">A manager approves once. After that, one in ten is sent to you to double-check.</span></div>`;
+ else if(!entry||!OPEN.includes(entry.status))action=`<div class="td-actions"><button class="primary" id="fix-agent">Prepare and test the fix</button><span class="td-note">Nothing changes until a manager approves it.</span></div>`;
+ else action=`<div class="notice warn">${icon('alert')}<p>${failed?'This fix failed its tests, so it cannot be approved.':'This fix has not been tested yet.'} Open the Fixes page to review it.</p></div>`;
+ return panelHead(`${total} payments, one cause`,`<span class="td-chips">${state}${chip('Trust: '+trust.level,trust.tone)}</span>`)+`<div class="td-panel-body">
+ <p class="td-lead">This morning Settlement system B started adding <code>${PREFIX}</code> to the front of every reference. Our records don't have it, so the two sides stopped matching. Amount, account and date are still the same.</p>
+ ${s?`<div class="td-pair"><div><span>Their record says</span><b class="mono">${prefixRef(s.reference)}</b></div><div><span>Our record says</span><b class="mono">${escape(example.l.reference)}</b></div></div>`:''}
+ <table class="td-facts"><tbody>${facts.map(([k,v])=>`<tr><th scope="row">${k}</th><td>${v}</td></tr>`).join('')}</tbody></table>
+ ${action}
+ <div class="td-links"><button class="td-link" id="today-see-cause">See the ${total} payments</button><button class="td-link" id="fix-details">Full fix and test report</button></div></div>`;
+}
+const LIST_TEXT={
+ two:[n=>`${n} payment${n===1?' has':'s have'} two problems at once`,`The reference has the extra <code>${PREFIX}</code> and the amount is different too. Fixing the reference would hide the money difference, so ROOTSHIFT will not fix these.`],
+ amount:[n=>`${n} payment${n===1?'':'s'} where the amounts differ`,'The reference matches but the money doesn\'t. ROOTSHIFT never changes an amount. It suggests sending each one to the settlement team to confirm.'],
+ unclear:[n=>`${n} payment${n===1?'':'s'} with no clear match`,'More than one record on the other side fits, or none does. ROOTSHIFT will not guess. Open a payment to see the records side by side and choose.'],
+ overdue:[n=>`${n} payment${n===1?' is':'s are'} still missing after the deadline`,'The other side never sent these records and the 10:00 deadline has passed, so a person follows up.'],
+};
+function listPanel(g){
+ const [title,text]=LIST_TEXT[g.id],n=g.items.length,money2=g.id==='two'||g.id==='amount';
+ if(g.done)return panelHead(title(g.total).replace(/^\d+ /,''),chip('Done','ok'))+`<div class="td-panel-body"><div class="notice ok">${icon('check')}<p><strong>All ${g.total} decided.</strong> Nothing is left in this group.</p></div><div class="td-links"><button class="td-link" id="to-queue">See them in All payments</button></div></div>`;
+ if(!n)return panelHead(g.title,chip('Nothing to do'))+`<div class="td-panel-body"><p>No payments are in this group today.</p></div>`;
+ const head=money2?'<th>Payment</th><th class="num">Our record</th><th class="num">Their record</th><th class="num">Difference</th>':'<th>Payment</th><th class="num">Amount</th><th>What we found</th>';
+ const row=c=>{const s=c.settlements[0],open=`<button class="td-link mono" data-open="${escape(c.id)}">${escape(c.id)}</button>`;
+  if(money2)return `<tr><td>${open}</td><td class="num mono">${money(c.l)}</td><td class="num mono">${s?money(s):'—'}</td><td class="num mono"><b>${s?signedMoney(c.l.currency,s.amount_minor-c.l.amount_minor):'—'}</b></td></tr>`;
+  const found=g.id==='overdue'?'No record received':c.settlements.length>1?`${c.settlements.length} records fit equally well`:c.settlements.length===1?'One record, but it does not match':'No record fits';
+  return `<tr><td>${open}</td><td class="num mono">${money(c.l)}</td><td>${found}</td></tr>`;};
+ return panelHead(title(n),chip(g.id==='two'?'Not fixed on purpose':'A person decides','warn'))+`<div class="td-panel-body">
+ <p class="td-lead">${text}</p>
+ ${g.id==='two'?`<div class="notice accent">${icon('alert')}<p><strong>Not fixed on purpose.</strong> The approved fix could match these on the reference alone. ROOTSHIFT holds them back, because that would hide the money difference in the last column.</p></div>`:''}
+ <div class="td-table-box"><table class="td-table"><thead><tr>${head}</tr></thead><tbody>${g.items.map(row).join('')}</tbody></table></div>
+ <div class="td-actions"><button class="primary" data-today-review="${g.id}">Send ${n===1?'it':'all '+n} for review</button><button class="td-link" data-open="${escape(g.items[0].id)}">Open them one by one</button></div></div>`;
+}
+function waitingPanel(g){
+ const n=g.items.length;
+ if(!n)return panelHead('Waiting for a record',chip(g.total?'Done':'Nothing to do',g.total?'ok':''))+`<div class="td-panel-body"><p>No payments are waiting for a record right now.</p></div>`;
+ return panelHead(`${n} payment${n===1?' is':'s are'} waiting for a record`,chip('Nothing to do yet'))+`<div class="td-panel-body">
+ <p class="td-lead">The other side hasn't sent these yet. Most arrive by 09:15 and match on their own. Any still missing at 10:00 come back to you.</p>
+ <table class="td-facts"><tbody><tr><th scope="row">Next check</th><td>${clock==='09:00'?'09:15':'10:00'}</td></tr><tr><th scope="row">Deadline</th><td>10:00</td></tr></tbody></table>
+ <div class="td-actions"><button data-advance ${clock==='10:00'?'disabled':''}>${icon('clock')}${advanceLabel()}</button><span class="td-note">Demo only. In real use the records arrive on their own.</span></div></div>`;
+}
+function checkPanel(g){
+ const list=cases.filter(c=>c.raw?.spot_check),pending=g.items.length;
+ const label={pending:'Waiting for you',confirmed:'Looks right',problem:'Problem reported'};
+ return panelHead(pending?`Double-check ${pending} automatic fix${pending===1?'':'es'}`:'Double-checks',pending?chip('Check'):chip('Done','ok'))+`<div class="td-panel-body">
+ <p class="td-lead">ROOTSHIFT fixed these on its own. One in ${escape(list[0]?.raw.spot_check.every??10)} is sent to you to make sure it got them right. If one looks wrong, say so: the fix is switched off until a manager reviews it.</p>
+ <div class="td-table-box"><table class="td-table"><thead><tr><th>Payment</th><th class="num">Amount</th><th>Your check</th></tr></thead><tbody>${list.map(c=>{const s=c.raw.spot_check;return `<tr><td><button class="td-link mono" data-open="${escape(c.id)}">${escape(c.id)}</button></td><td class="num mono">${money(c.l)}</td><td>${s.status==='pending'?`<span class="td-row-actions"><button data-spot="confirmed" data-case="${escape(c.id)}">Looks right</button><button data-spot="problem" data-case="${escape(c.id)}">Report a problem</button></span>`:`<span class="spot-${escape(s.status)}">${label[s.status]||escape(s.status)}</span>`}</td></tr>`;}).join('')}</tbody></table></div>
+ ${pending?`<div class="td-field"><label for="spot-note">What looked wrong (only needed to report a problem)</label><input id="spot-note" type="text" maxlength="200"></div>`:''}</div>`;
+}
+function todaySteps(groups){
+ const steps=deskSteps(),n=prefixCases().length;
+ const labels=["Check today's payments",'Approve the fix',`Fix the ${n} payments`,'Wait for late records','Decide the rest'];
+ const at=steps.findIndex(s=>!s.done);
+ const item=(s,i)=>s.done?`<li class="done"><span class="n" aria-hidden="true">${icon('check')}</span>${escape(labels[i])}<span class="sr-only"> (done)</span></li>`
+  :i===at?`<li class="current" aria-current="step"><span class="n" aria-hidden="true">${i+1}</span><button class="td-link" data-step="${i}">${escape(labels[i])}</button></li>`
+  :`<li><span class="n" aria-hidden="true">${i+1}</span>${escape(labels[i])}</li>`;
+ return `<nav class="td-steps" aria-label="Steps for this morning"><b>${at<0?'Morning done':`Step ${at+1} of ${steps.length}`}</b><ol>${steps.map(item).join('<li class="gap" aria-hidden="true"></li>')}</ol>${at<0?'<button class="primary" id="guide-results">See the results</button>':''}</nav>`;
+}
+function todayView(){
+ const demo=`<details class="demo-tools"><summary>Demo tools</summary><div class="demo-tools-panel"><p class="footer">For presenting the demo. Not part of Mei Ling's work.</p><button data-advance ${clock==='10:00'?'disabled':''}>${icon('clock')}${advanceLabel()}</button><button id="start-early" class="ghost" title="Reset to 07:30, before the 9:00 run, to show the forecast">${icon('clock')}Start the day at 07:30</button><button id="reset-demo" class="ghost" title="Restore every case, the clock and fix approvals to 09:00">${icon('reset')}Reset demo</button></div></details>`;
+ const kicker='<p class="td-kicker">Payment operations · Mei Ling\'s desk</p>';
+ if(!run){
+  app.innerHTML=`<div class="td-head"><div>${kicker}<h1>Good morning, Mei Ling.</h1></div><div class="td-head-right">${demo}</div></div>`+dayBanner()+recallPanel()
+  +`<section class="td-card td-start"><h2>Today's batch: ${backendMetrics.total_ledger_transactions} payments</h2><p>ROOTSHIFT matches the ones that agree and sorts the rest into a short list for you.</p><button class="primary big" id="run-start">Check today's payments</button></section>`;
+ }else{
+  const {groups,pick,group}=todayData(),need=needsYou(groups),same=groups.find(g=>g.id==='cause').items.length,s=run.summary;
+  const headline=need?`${need} payment${need===1?' needs':'s need'} you today.${same>1?` ${same} have the same cause.`:''}`:'Nothing needs you right now.';
+  const panel=pick==='cause'?causePanel():pick==='waiting'?waitingPanel(group):pick==='check'?checkPanel(group):listPanel(group);
+  const stat=(label,value,tone='')=>`<div><span>${label}</span><b class="${tone}">${value}</b></div>`;
+  app.innerHTML=`<div class="td-head"><div>${kicker}<h1>${escape(headline)}</h1></div><div class="td-head-right"><p id="morning-review-status" class="td-status" role="status">${escape(morningStatusText())}</p>${demo}</div></div>`
+  +dayBanner()+recallPanel()
+  +`<section class="td-card td-stats" aria-label="Today in numbers">${stat('Payments today',s.total)}${stat('Handled without you',s.matched+s.known_fix)}${stat('Need you',need,need?'hot':'')}${stat('Waiting for a record',s.waiting)}</section>
+  <div class="td-cols"><section class="td-card td-list" aria-label="To do"><div class="td-list-head"><h2>To do</h2><span>${groups.length} groups</span></div><div class="td-list-cols"><span>Problem</span><span>Payments</span></div><ul>${groups.map(g=>todayRow(g,g.id===pick)).join('')}</ul><p class="td-list-foot">Click a row to see what to do. Nothing changes until you press a button on the right.</p></section>
+  <section class="td-card td-panel" id="today-panel" aria-label="Details" aria-live="polite">${panel}</section></div>`
+  +todaySteps(groups);
+ }
+ const on=(sel,fn)=>document.querySelector(sel)?.addEventListener('click',fn);
+ on('#run-start',prepareDesk);on('#guide-results',()=>{view='metrics';render();});
+ on('#reset-demo',e=>resetDemo(e.currentTarget));on('#start-early',startEarly);wireRecall();
+ on('#fix-apply',resolveGroup);on('#fix-agent',prepareFix);on('#fix-approve',approveFix);
+ on('#fix-details',()=>{view='rules';render();});on('#to-queue',()=>{view='queue';render();});
+ on('#today-see-cause',()=>{view='queue';type='Prefix mismatch';filter='All statuses';query='';page=1;render();});
+ document.querySelectorAll('[data-advance]').forEach(b=>b.onclick=advance);
+ document.querySelectorAll('[data-today]').forEach(b=>b.onclick=()=>{todayPick=b.dataset.today;render();});
+ document.querySelectorAll('[data-step]').forEach(b=>b.onclick=()=>{
+  const i=Number(b.dataset.step),groups=todayData().groups;
+  if(i===0)return prepareDesk();
+  todayPick=i<3?'cause':i===3?(groups.find(g=>g.id==='waiting')?.items.length?'waiting':'overdue'):defaultGroup(groups);
+  if(!groups.some(g=>g.id===todayPick))todayPick=defaultGroup(groups);
+  render();document.querySelector('#today-panel')?.scrollIntoView({behavior:'smooth',block:'nearest'});
+ });
+ document.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>{selected=cases.find(c=>c.id===b.dataset.open);render();});
+ document.querySelectorAll('[data-spot]').forEach(b=>b.onclick=()=>{
+  const id=b.dataset.case,result=b.dataset.spot,note=document.querySelector('#spot-note')?.value.trim()||'';
+  if(result==='problem'&&!note){toast('Say what looked wrong first.');document.querySelector('#spot-note')?.focus();return;}
+  act(()=>api('/cases/'+encodeURIComponent(id)+'/spot-check',{result,note,actor:'DEMO-ANALYST'}),result==='confirmed'?`${id}: double-check done.`:`${id}: problem reported. The fix is switched off.`);
+ });
+ document.querySelectorAll('[data-today-review]').forEach(b=>b.onclick=()=>{
+  const g=todayData().groups.find(x=>x.id===b.dataset.todayReview);if(!g?.items.length)return;
+  const reviews=g.items.map(c=>{const d=amtDraft(runCase(c.id)||{case_id:c.id});
+   return {id:c.id,decision:d?.recommended_decision||'ESCALATE',reason:d?`Accepted recommendation: ${d.reason}`:g.id==='overdue'?'Past the 10:00 deadline and the settlement record is still missing.':(c.raw.risk?.reason||'A person must decide this case.')};});
+  act(async()=>reportBatchFailures(await api('/cases/batch/review',{reviews})),reviews.length>1?`${reviews.length} payments sent for review.`:`${reviews[0].id} sent for review.`);
+ });
+}
 function prepareDesk(){
  return act(async()=>{},'Desk ready. See what needs you.',{prepare:true});
 }
@@ -676,7 +817,7 @@ function approveFix(){
  act(()=>api('/validation/rules/'+RULE+'/approve',{approver:'DEMO-APPROVER',reason}),dayStart?.phase==='before_run'?'Fix approved at 07:30. Those exceptions will not open at 9:00.':'Fix approved. Next: apply it to the payments.');
 }
 
-const badge=c=>`<span class="badge ${c.status.toLowerCase()}">${escape(STATUS_TEXT[c.status]||c.status)}</span>${underReview(c.id)?'<span class="under-review">Under review</span>':''}`;
+const badge=c=>`<span class="badge ${c.status.toLowerCase()}">${escape(STATUS_TEXT[c.status]||c.status)}</span>${underReview(c.id)?'<span class="under-review">Under review</span>':''}${c.raw?.proposed_action==='ESCALATE_MIXED'&&c.status!=='Resolved'?'<span class="under-review">Not fixed on purpose</span>':''}`;
 // Risk decides who acts: low = the system (1 in 10 fixes is spot-checked), medium = a manager signs off, high = a person every time.
 const riskBadge=c=>{const r=c.raw?.risk;return r?`<span class="risk risk-${escape(r.level.toLowerCase())}" title="${escape(r.reason)}">${escape(r.level)} risk</span>`:''};
 const AGENT_NAMES={reference:'Reference agent',late_payment:'Late-payment agent',amount:'Amount agent',missing_or_duplicate:'Missing or duplicate agent'};
@@ -706,19 +847,19 @@ function render(){
   b.classList.toggle('active',active);
   if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');
  });
- document.querySelector('#breadcrumb').textContent=selected?selected.id:({desk:'Orchestrator desk',queue:'All cases',rules:'Fixes',metrics:'Results',audit:'Audit trail',demo:'Demo tools',evaluation:'Qwen evaluation'})[view];
+ document.querySelector('#breadcrumb').textContent=selected?selected.id:({desk:'Today',queue:'All payments',rules:'Fixes',metrics:'Results',audit:'Audit trail',demo:'Demo tools',evaluation:'Qwen evaluation'})[view];
  const early=dayStart?.phase==='before_run';
  document.querySelector('#clock').textContent=`${early?dayStart.time:clock} SGT`;
  // Open each new screen at the top; re-renders of the same screen keep their place.
  const screen=selected?'case:'+selected.id:view;if(screen!==render.screen){render.screen=screen;caseSection="overview";window.scrollTo(0,0)}
  if(!backendMetrics.total_ledger_transactions){selected=null;return emptyState();}
- if(selected){const c=selected;if(!investigations[c.id])void ensureInvestigation(c);detail();return;}if(view==='rules')return rules();if(view==='metrics')return metrics();if(view==='audit')return auditView();if(view==='evaluation')return mountEvaluation(app,{cases,api});if(view==='demo')return demoView();if(view==='queue')return queue();if(early)return forecastView();deskView();
+ if(selected){const c=selected;if(!investigations[c.id])void ensureInvestigation(c);detail();return;}if(view==='rules')return rules();if(view==='metrics')return metrics();if(view==='audit')return auditView();if(view==='evaluation')return mountEvaluation(app,{cases,api});if(view==='demo')return demoView();if(view==='queue')return queue();if(early)return forecastView();todayView();
 }
 
 function nextAction(c){return c.status==='Resolved'?'View receipt':c.status==='Escalated'?'With a reviewer':c.type==='Delayed settlement'?(readyToResolve(c)?'Confirm match':related(c).length?'Review evidence':'Wait for settlement'):c.type==='Prefix mismatch'?(approved?'Match records':'Approve the fix first'):'Review evidence'}
 
 function queue(){
- app.innerHTML=heading('All cases','Every payment where the two records don’t match. The Orchestrator desk shows the ones that need you.','<div class="heading-actions"><button id="to-desk">Back to the desk</button></div>')
+ app.innerHTML=heading('All payments','Every payment where the two records don’t match. Today shows the ones that need you.','<div class="heading-actions"><button id="to-desk">Back to the desk</button></div>')
  +composition()
  +`<section class="panel"><div class="toolbar"><input id="search" type="search" aria-label="Search cases" placeholder="Search case or transaction reference" value="${escape(query)}"><select id="status" aria-label="Filter by status">${['All statuses','New','Pending','Ready for review','Resolved','Escalated'].map(x=>`<option value="${x}" ${x===filter?'selected':''}>${STATUS_TEXT[x]||x}</option>`).join('')}</select><select id="type" aria-label="Filter by type">${['All types',...Object.keys(TYPES)].map(x=>`<option ${x===type?'selected':''}>${x}</option>`).join('')}</select><button class="ghost" id="clear-case-filters" hidden>Clear filters</button><span class="spacer"></span><span id="result-count" class="footer" style="margin:0"></span></div>
  <div class="table-wrap"><table><thead><tr><th>Case / reference</th><th>Exception type</th><th class="num">Amount</th><th>Status</th><th>Next action</th></tr></thead><tbody id="rows"></tbody></table></div><nav class="pager" id="pager" aria-label="Case pages"></nav></section>`;
@@ -931,7 +1072,7 @@ function resolveGroup(){
 function resetDemo(btn){
  if(!btn.classList.contains('confirm')){btn.classList.add('confirm');btn.innerHTML=`${icon('reset')}Click again to reset`;clearTimeout(resetDemo.t);resetDemo.t=setTimeout(()=>{if(btn.isConnected){btn.classList.remove('confirm');btn.innerHTML=`${icon('reset')}Reset demo`}},4000);return;}
  clearTimeout(resetDemo.t);
- act(async()=>{await api('/demo/reset',{});selected=null;returnCase=null;latestTestReport=null;ruleEditing=false;for(const k in investigations)delete investigations[k];run=null;suggestedDraft=null;showChallenge=false;quickDeskAnswers.clear();openWhy.clear();deskTab='needs';view='desk';page=1;query='';filter='All statuses';type='All types';},'Demo reset. All cases, the clock and rule approvals are back to the start.',{prepare:true});
+ act(async()=>{await api('/demo/reset',{});selected=null;returnCase=null;latestTestReport=null;ruleEditing=false;for(const k in investigations)delete investigations[k];run=null;suggestedDraft=null;showChallenge=false;quickDeskAnswers.clear();openWhy.clear();deskTab='needs';todayPick=null;view='desk';page=1;query='';filter='All statuses';type='All types';},'Demo reset. All cases, the clock and rule approvals are back to the start.',{prepare:true});
 }
 async function advance(){
  if(clock==='10:00'||busy)return;

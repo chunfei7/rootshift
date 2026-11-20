@@ -1,0 +1,112 @@
+// The Today screen groups the morning's payments into a short to-do list.
+// Run: node --test frontend/today.test.mjs
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { todayGroups, needsYou, defaultGroup } from './today.mjs';
+
+const c = (id, type, status = 'New', raw = {}) => ({ id, type, status, raw });
+const outcomes = (map) => (id) => map[id];
+
+const morning = () => {
+  const cases = [
+    c('CASE-0001', 'Unmatched transaction', 'New', { proposed_action: 'ESCALATE_MIXED' }),
+    c('CASE-0002', 'Prefix mismatch'),
+    c('CASE-0003', 'Prefix mismatch'),
+    c('CASE-0004', 'Amount mismatch'),
+    c('CASE-0005', 'Ambiguous match'),
+    c('CASE-0006', 'Unmatched transaction', 'New', { proposed_action: 'HUMAN_REVIEW_REQUIRED' }),
+    c('CASE-0007', 'Delayed settlement', 'Pending'),
+  ];
+  const outcome = outcomes({
+    'CASE-0001': 'needs_person', 'CASE-0002': 'needs_person', 'CASE-0003': 'needs_person',
+    'CASE-0004': 'needs_person', 'CASE-0005': 'needs_person', 'CASE-0006': 'needs_person',
+    'CASE-0007': 'waiting',
+  });
+  return { cases, outcome };
+};
+
+const byId = (groups) => Object.fromEntries(groups.map(g => [g.id, g]));
+
+test('the morning is grouped by kind of problem, in a fixed order, with counts', () => {
+  const groups = todayGroups(morning());
+  assert.deepEqual(groups.map(g => g.id), ['cause', 'two', 'amount', 'unclear', 'waiting']);
+  const g = byId(groups);
+  assert.deepEqual(g.cause.items.map(x => x.id), ['CASE-0002', 'CASE-0003']);
+  assert.deepEqual(g.two.items.map(x => x.id), ['CASE-0001']);
+  assert.deepEqual(g.amount.items.map(x => x.id), ['CASE-0004']);
+  // A payment that fits no pattern sits with the unclear matches, not with the two-problem ones.
+  assert.deepEqual(g.unclear.items.map(x => x.id), ['CASE-0005', 'CASE-0006']);
+  assert.deepEqual(g.waiting.items.map(x => x.id), ['CASE-0007']);
+  assert.equal(g.cause.tag, 'One fix');
+  assert.equal(g.amount.tag, 'You decide');
+  assert.equal(g.waiting.tag, 'Wait');
+  // Waiting payments need nothing from her yet.
+  assert.equal(needsYou(groups), 6);
+  assert.equal(defaultGroup(groups), 'cause');
+});
+
+test('a group empties as its payments are fixed or decided, and stays in the list as done', () => {
+  const { cases, outcome } = morning();
+  cases[1].status = 'Resolved';
+  cases[2].status = 'Resolved';
+  cases[3].raw.reviewer = { decision: 'ESCALATE' };
+  cases[3].status = 'Escalated';
+  const g = byId(todayGroups({ cases, outcome }));
+  assert.equal(g.cause.items.length, 0);
+  assert.equal(g.cause.done, true);
+  assert.equal(g.cause.total, 2);
+  assert.equal(g.amount.items.length, 0);
+  assert.equal(g.amount.done, true);
+  assert.equal(g.two.done, false);
+  // With the shared cause cleared, the next group that needs her comes first.
+  assert.equal(defaultGroup(todayGroups({ cases, outcome })), 'two');
+});
+
+test('late payments past the deadline come to her; spot-checks appear once a fix has run', () => {
+  const { cases, outcome: base } = morning();
+  cases[1].status = 'Resolved';
+  cases[1].raw.spot_check = { status: 'pending', every: 10 };
+  cases[2].status = 'Resolved';
+  cases[2].raw.spot_check = { status: 'confirmed', every: 10 };
+  const outcome = (id) => (id === 'CASE-0007' ? 'needs_person' : base(id));
+  const groups = todayGroups({ cases, outcome });
+  assert.deepEqual(groups.map(g => g.id), ['cause', 'two', 'amount', 'unclear', 'overdue', 'waiting', 'check']);
+  const g = byId(groups);
+  assert.deepEqual(g.overdue.items.map(x => x.id), ['CASE-0007']);
+  assert.equal(g.waiting.items.length, 0);
+  assert.deepEqual(g.check.items.map(x => x.id), ['CASE-0002']);
+  assert.equal(g.check.total, 2);
+  assert.equal(g.check.tag, 'Check');
+  // Spot-checks are a task but not an unresolved payment.
+  assert.equal(needsYou(groups), 5);
+});
+
+test('with nothing left, the default group is the first one and nothing needs her', () => {
+  const groups = todayGroups({ cases: [], outcome: () => undefined });
+  assert.deepEqual(groups.map(g => g.id), ['cause', 'two', 'amount', 'unclear', 'waiting']);
+  assert.equal(needsYou(groups), 0);
+  assert.equal(defaultGroup(groups), 'cause');
+});
+
+import { trustStatus } from './today.mjs';
+
+test('a fix earns trust in steps, and loses it when a double-check fails', () => {
+  const none = { pending: 0, confirmed: 0, problem: 0 };
+  assert.equal(trustStatus({ approved: false, suspended: false, checks: none }).level, 'Not trusted yet');
+  // Approved, but nobody has double-checked its work yet.
+  const probation = trustStatus({ approved: true, suspended: false, checks: { pending: 4, confirmed: 0, problem: 0 } });
+  assert.equal(probation.level, 'On probation');
+  assert.equal(probation.tone, 'warn');
+  assert.match(probation.detail, /0 of 4/);
+  assert.equal(trustStatus({ approved: true, suspended: false, checks: { pending: 1, confirmed: 3, problem: 0 } }).level, 'On probation');
+  // Every double-check came back clean.
+  const trusted = trustStatus({ approved: true, suspended: false, checks: { pending: 0, confirmed: 4, problem: 0 } });
+  assert.equal(trusted.level, 'Trusted');
+  assert.equal(trusted.tone, 'ok');
+  // A failed double-check switches it off, whatever else is true.
+  const off = trustStatus({ approved: false, suspended: true, checks: { pending: 3, confirmed: 0, problem: 1 } });
+  assert.equal(off.level, 'Switched off');
+  assert.equal(off.tone, 'warn');
+  // Approved with nothing to double-check yet is still probation, not trusted.
+  assert.equal(trustStatus({ approved: true, suspended: false, checks: none }).level, 'On probation');
+});

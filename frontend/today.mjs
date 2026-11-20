@@ -1,0 +1,98 @@
+// The Today screen: the morning's payments as a short to-do list, one row per kind of problem.
+// Pure grouping only. The backend decides every outcome; this just sorts what it reports.
+
+const GROUPS = [
+  { id: 'cause', title: 'Same cause', hint: 'One fix clears all of them', tag: 'One fix' },
+  { id: 'two', title: 'Two problems at once', hint: 'Reference and amount both differ', tag: 'You decide' },
+  { id: 'amount', title: 'Amounts differ', hint: 'The money is not the same', tag: 'You decide' },
+  { id: 'unclear', title: 'No clear match', hint: 'More than one record fits, or none does', tag: 'You decide' },
+  { id: 'overdue', title: 'Still missing after the deadline', hint: 'The record never arrived', tag: 'You decide', optional: true },
+  { id: 'waiting', title: 'Waiting for a record', hint: 'Most arrive by 09:15', tag: 'Wait' },
+  { id: 'check', title: 'Double-check', hint: 'One in ten automatic fixes', tag: 'Check', optional: true },
+];
+
+// Which group a payment belongs to, whatever its current state.
+function kindOf(c) {
+  if (c.type === 'Prefix mismatch') return 'cause';
+  if (c.type === 'Amount mismatch') return 'amount';
+  if (c.type === 'Delayed settlement') return 'late';
+  if (c.type === 'Unmatched transaction' && c.raw?.proposed_action === 'ESCALATE_MIXED') return 'two';
+  return 'unclear';
+}
+
+/*
+  cases:   the desk's cases ({id, type, status, raw})
+  outcome: id -> 'needs_person' | 'waiting' | 'matched' | 'known_fix' (from the backend's run)
+  Returns every group in a fixed order. items are the payments still open in that group;
+  total is how many it ever held; done means it had some and none are left.
+*/
+export function todayGroups({ cases, outcome }) {
+  const decided = (c) => Boolean(c.raw?.reviewer?.decision);
+  const open = { cause: [], two: [], amount: [], unclear: [], overdue: [], waiting: [], check: [] };
+  const total = { cause: 0, two: 0, amount: 0, unclear: 0, overdue: 0, waiting: 0, check: 0 };
+
+  for (const c of cases) {
+    const kind = kindOf(c);
+    const state = outcome(c.id);
+
+    if (c.raw?.spot_check) {
+      total.check += 1;
+      if (c.raw.spot_check.status === 'pending') open.check.push(c);
+    }
+
+    if (kind === 'late') {
+      if (state === 'waiting') { total.waiting += 1; open.waiting.push(c); }
+      else if (state === 'needs_person') { total.overdue += 1; if (!decided(c)) open.overdue.push(c); }
+      continue;
+    }
+
+    total[kind] += 1;
+    if (kind === 'cause') {
+      if (c.status !== 'Resolved' && c.status !== 'Escalated' && !decided(c)) open.cause.push(c);
+    } else if (state === 'needs_person' && !decided(c)) {
+      open[kind].push(c);
+    }
+  }
+
+  return GROUPS
+    .filter((g) => !g.optional || total[g.id] > 0)
+    .map(({ optional, ...g }) => ({
+      ...g,
+      items: open[g.id],
+      total: total[g.id],
+      done: total[g.id] > 0 && open[g.id].length === 0,
+    }));
+}
+
+// Payments that need a decision or a fix from a person right now.
+export function needsYou(groups) {
+  return groups
+    .filter((g) => g.tag === 'One fix' || g.tag === 'You decide')
+    .reduce((sum, g) => sum + g.items.length, 0);
+}
+
+// The row to open first: the first one with something she can act on.
+export function defaultGroup(groups) {
+  const actionable = groups.find((g) => g.items.length && g.tag !== 'Wait');
+  return (actionable || groups[0]).id;
+}
+
+/*
+  How far a fix is trusted, in plain words. It starts untrusted, is on probation once a
+  manager approves it, is trusted when every double-check has come back clean, and is
+  switched off the moment a double-check reports a problem.
+  checks: how many of its automatic fixes are flagged for a double-check, by result.
+*/
+export function trustStatus({ approved, suspended, checks }) {
+  const flagged = checks.pending + checks.confirmed + checks.problem;
+  if (suspended) {
+    return { level: 'Switched off', tone: 'warn', detail: 'A double-check reported a problem. A manager must review it before it can work again.' };
+  }
+  if (!approved) {
+    return { level: 'Not trusted yet', tone: '', detail: 'It cannot change anything until a manager approves it.' };
+  }
+  if (flagged && !checks.pending && !checks.problem) {
+    return { level: 'Trusted', tone: 'ok', detail: `All ${flagged} double-checks came back clean. One in ten is still checked.` };
+  }
+  return { level: 'On probation', tone: 'warn', detail: flagged ? `${checks.confirmed} of ${flagged} double-checks done so far.` : 'Approved. Its work will be double-checked, one in ten.' };
+}
