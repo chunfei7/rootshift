@@ -329,6 +329,43 @@ table.audit td{vertical-align:top}table.audit td.details{white-space:normal;over
 .empty-db{max-width:640px;margin:40px auto;text-align:left}
 
 
+/* Paired replay charts and the plain-language Results legend. */
+.replay-pair{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;margin-top:20px}
+.replay-pair .replay-chart{min-width:0;margin:0;padding:clamp(14px,2vw,22px)}
+.replay-pair .replay-chart figcaption{margin-bottom:16px}
+.replay-pair .pie-layout{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+.replay-pair .report-pie{width:clamp(112px,12vw,155px);height:auto;aspect-ratio:1;justify-self:center}
+.replay-pair .pie-legend{min-width:0;width:100%}
+.replay-pair .pie-legend li{display:grid;grid-template-columns:12px minmax(0,1fr) auto;gap:8px;padding:7px 0}
+.replay-pair .pie-legend strong{margin:0}
+.replay-caption{margin:8px 0 18px}
+@media(min-width:760px){.replay-pair--both{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(min-width:1140px){.replay-pair .pie-layout{grid-template-columns:auto minmax(0,1fr);gap:clamp(14px,1.6vw,24px)}}
+
+.k-no-record{background:#243850}
+.result-problem{position:static;min-width:220px;font-size:14px;text-align:left;white-space:normal;vertical-align:middle;text-transform:none;letter-spacing:normal}
+.result-problem-name{display:flex;align-items:center;gap:8px;color:var(--ink);font-weight:650}
+.result-problem-name .swatch{flex-shrink:0}
+.result-problem p{font-size:13px;font-weight:400;color:var(--ink-3);line-height:1.4;margin:5px 0 0 19px}
+/* Results starts with actionable payment counts, with audit numbers available on demand. */
+.results-overview h2,.results-breakdown h2{margin:0}
+.results-overview>p{margin:6px 0 16px;color:var(--ink-2);max-width:none}
+.results-status-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:0}
+.results-status{padding:12px 14px;border:1px solid var(--line);border-radius:var(--radius);background:var(--surface-2);min-width:0}
+.results-status dt{font-weight:650;font-size:13px;color:var(--ink-2)}
+.results-status dd{margin:0}
+.results-status dd strong{display:block;font-size:28px;font-variant-numeric:tabular-nums;letter-spacing:-.025em;line-height:1.1;margin:4px 0 6px}
+.results-status dd span{display:block;font-size:12px;color:var(--ink-3);line-height:1.4}
+.results-status--action{background:var(--brand-tint,#fff7f8);border-color:var(--brand-line,#f2d5db)}
+.results-status--action dd strong{color:var(--brand)}
+.results-breakdown .panel-head{flex-wrap:wrap;gap:4px 12px}
+.results-breakdown table{min-width:730px}
+.results-breakdown .result-total{font-weight:650}
+.results-details summary{color:var(--ink);font-weight:650;cursor:pointer}
+.results-details .kpis{margin:12px 0 0}
+@media(max-width:760px){.results-status-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.table-wrap[tabindex]:focus-visible{outline:2px solid var(--info);outline-offset:3px}
+
 /* Simulation and issue distribution charts */
 .replay-chart{margin:20px 0;padding:24px;border:1px solid #e1e4e8;border-radius:10px;background:#fff}
 .replay-chart figcaption{font-weight:700;font-size:18px;margin-bottom:20px}

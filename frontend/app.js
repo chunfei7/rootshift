@@ -1,7 +1,7 @@
 import {caseBrief} from './case-brief.mjs';
 import {mountEvaluation} from './ai-evaluation.mjs';
 import {proposalDraft} from './proposal-draft.mjs';
-import {renderTestReport,renderCaseDistribution} from './report-view.mjs';
+import {renderTestReport,renderCaseDistribution} from './report-view.mjs?v=fixes-results-2';
 import {createApi,loadDeskWorkspace} from './api.mjs';
 import {readCaseInvestigation} from './case-investigation.mjs';
 import {fields,normalise,candidates,classify,canLink} from './engine.mjs';
@@ -967,17 +967,32 @@ const PLAIN_TYPE={'Prefix mismatch':'Same cause','Delayed settlement':'Waiting f
 const typeName=c=>c.raw?.proposed_action==='ESCALATE_MIXED'?'Two problems':PLAIN_TYPE[c.type]||c.type;
 const prefixRef=r=>r.startsWith(PREFIX)?`<mark>${PREFIX}</mark>${escape(r.slice(PREFIX.length))}`:escape(r);
 
-// The 200 transactions as one bar: matched, plus each open exception type.
+// Plain descriptions for reporting only. Case routing and matching still use the backend types.
+const RESULT_PROBLEMS={
+ prefix:{label:'Payment reference differs',short:'Reference differs',detail:'Only the reference format changed, such as an added prefix.'},
+ amount:{label:'Payment amounts differ',short:'Amounts differ',detail:'The amounts in our record and their record do not agree.'},
+ delayed:{label:'Waiting for a settlement record',short:'Waiting for a record',detail:'The expected record did not arrive in time for the initial match.'},
+ ambiguous:{label:'More than one possible match',short:'Multiple possible matches',detail:'Several records could fit, so ROOTSHIFT needs a person to check.'},
+ two:{label:'Reference and amount both differ',short:'Two problems',detail:'A reference fix cannot clear the difference in money.'},
+ unmatched:{label:'No matching record found',short:'No matching record',detail:'ROOTSHIFT did not find a record it could link to this payment.'},
+ other:{label:'Other matching problem',short:'Other problem',detail:'Open the payment to review why it could not be matched.'}
+};
+const resultProblem=c=>c.type==='Unmatched transaction'&&c.raw?.proposed_action==='ESCALATE_MIXED'
+ ?'two':TYPES[c.type]||'other';
+const problemColor=k=>k==='two'||k==='other'?'unmatched':k==='unmatched'?'no-record':k;
 function composition(){
  const open=cases.filter(c=>c.status!=='Resolved');
- const plainOnly=cases.some(c=>c.type==='Unmatched transaction'&&c.raw?.proposed_action!=='ESCALATE_MIXED');
- const segs=CHART.map(([k,l])=>[k,k==='unmatched'&&plainOnly?'No record fits, or two problems':l,k==='matched'?(backendMetrics.exact_matches_reconciled+backendMetrics.automatically_resolved_exceptions):open.filter(c=>TYPES[c.type]===k).length]);
+ const openByProblem=new Map();
+ for(const c of open){const k=resultProblem(c);openByProblem.set(k,(openByProblem.get(k)||0)+1);}
+ const segs=[['matched','Matched',backendMetrics.exact_matches_reconciled+backendMetrics.automatically_resolved_exceptions],
+  ...Object.entries(RESULT_PROBLEMS).filter(([k])=>openByProblem.has(k))
+   .map(([k,v])=>[problemColor(k),v.short,openByProblem.get(k)])];
  const n=counts();
  return `<section class="panel composition" aria-label="Reconciliation status of all transactions">
   <div class="composition-top"><span class="composition-total"><strong>${backendMetrics.total_ledger_transactions}</strong>transactions in today's batch</span>
   <span class="tally"><span><b>${n.resolved}</b>resolved</span><span><b>${n.pending}</b>pending</span><span><b>${cases.length-n.resolved-n.pending}</b>need attention</span></span></div>
   <div class="bar" role="img" aria-label="${segs.map(([,l,v])=>`${l} ${v}`).join(', ')}">${segs.map(([k,,v])=>`<span class="k-${k}" style="flex-grow:${v}"></span>`).join('')}</div>
-  <ul class="legend">${segs.map(([k,l,v])=>`<li><span class="swatch k-${k}"></span>${l} <b>${v}</b></li>`).join('')}</ul></section>`;
+  <ul class="legend">${segs.map(([k,l,v])=>`<li><span class="swatch k-${k}" aria-hidden="true"></span>${l} <b>${v}</b></li>`).join('')}</ul></section>`;
 }
 
 function heading(title,sub,actions=''){return `<div class="heading"><div><h1>${title}</h1>${sub?`<p>${sub}</p>`:''}</div>${actions}</div>`}
@@ -1425,33 +1440,51 @@ const fmtMin=m=>m==null?'—':m<1?'under 1 min':`${Math.round(m)} min`;
 
 // ---------- Performance (Process Owner) ----------
 function metrics(){
- const stats=cases.map(c=>({c,...caseStats(c)}));
- const resolved=stats.filter(s=>s.c.status==='Resolved'),auto=stats.filter(s=>s.auto&&!underReview(s.c.id)),oneClick=stats.filter(s=>s.byPerson);
- const touched=stats.filter(s=>s.human>0).length;
+ const stage=c=>underReview(c.id)?'review':c.status==='Resolved'?'matched':c.status==='Pending'?'waiting':c.status==='Escalated'?'review':'action';
+ const stats=cases.map(c=>({c,...caseStats(c),stage:stage(c)}));
+ const tally=list=>list.reduce((n,x)=>(n[x.stage]++,n),{matched:0,action:0,waiting:0,review:0});
+ const now=tally(stats);
+ const resolved=stats.filter(x=>x.stage==='matched');
+ const auto=resolved.filter(x=>x.auto);
  const ruleHuman=ruleEvents.filter(e=>actorKind(e.actor)==='person').length;
  const batches=new Set(cases.flatMap(c=>c.events.filter(e=>actorKind(e.actor)==='person').map(batchOf).filter(Boolean)));
- const humanActions=stats.reduce((t,s)=>t+s.human,0)+ruleHuman+batches.size;
+ const caseActions=stats.reduce((t,x)=>t+x.human,0);
+ const humanActions=caseActions+ruleHuman+batches.size;
  const acc=backendMetrics.verified_auto_resolution_accuracy||{};
- const times=resolved.map(s=>s.minutes).filter(m=>m!=null);
- const pct=(a,b)=>b?Math.round(a/b*100)+'%':'—';
+ const times=resolved.map(x=>x.minutes).filter(m=>m!=null);
  const tile=(value,label,sub)=>`<div class="kpi"><div class="kpi-value">${value}</div><div class="kpi-label">${label}</div><p>${sub}</p></div>`;
- const types=[...new Set(cases.map(typeName))];
- // Payments matched under a fix approved before the 9:00 run never reached a person's queue.
+ const problems=new Map();
+ for(const stat of stats){const key=resultProblem(stat.c);if(!problems.has(key))problems.set(key,[]);problems.get(key).push(stat);}
+ const types=Object.keys(RESULT_PROBLEMS).filter(key=>problems.has(key));
  const prevented=cases.filter(c=>c.events.some(e=>e.type==='PREVENTED_BY_EARLY_APPROVAL')).length;
- const row=t=>{const s=stats.filter(x=>typeName(x.c)===t);const r=s.filter(x=>x.c.status==='Resolved');const tm=r.map(x=>x.minutes).filter(m=>m!=null);
-  return `<tr><td><span class="type"><span class="swatch k-${TYPES[s[0].c.type]}"></span>${escape(t)}</span></td><td class="num">${s.length}</td><td class="num">${r.length}</td><td class="num">${s.filter(x=>x.auto).length}</td><td class="num">${s.filter(x=>x.c.status==='Pending').length}</td><td class="num">${s.filter(x=>x.c.status!=='Resolved'&&x.c.status!=='Pending').length}</td><td class="num">${fmtMin(avg(tm))}</td><td class="num">${s.reduce((t,x)=>t+x.human,0)+new Set(s.flatMap(x=>x.c.events.filter(e=>actorKind(e.actor)==='person').map(batchOf).filter(Boolean))).size}</td></tr>`};
- app.innerHTML=heading('Results','How the exceptions in today\'s batch were handled, measured from the saved audit trail.')+dayBanner()+composition()
- +`<section class="kpis" aria-label="Key measures">
-  ${prevented?tile(`${cases.length-prevented}<span class="of">/ ${cases.length}</span>`,'Exceptions that opened',`The run found ${cases.length}. ${prevented} were covered by the fix approved at 07:30 and matched as the run found them, so they never reached the queue.`):''}
-  ${tile(`${resolved.length}<span class="of">/ ${cases.length}</span>`,'Exceptions resolved',`${pct(resolved.length,cases.length)} of today's exceptions are matched and verified.`)}
-  ${tile(auto.length,'Resolved with no person involved',`Rechecks that closed on their own. ${oneClick.length} more closed after one analyst click.`)}
-  ${tile(humanActions,'Human actions recorded so far',`${resolved.length?`Assumed manual baseline: at least ${resolved.length} decision${resolved.length===1?'':'s'} to close the ${resolved.length} resolved case${resolved.length===1?'':'s'} by hand, one each. `:''}Recorded: ${[touched?`${touched} on individual case${touched===1?'':'s'}`:'',ruleHuman?`${ruleHuman} on the proposed fix`:'',batches.size?`${batches.size} Apply fix click${batches.size===1?'':'s'}`:''].filter(Boolean).join(', ')||'none yet'}.`)}
-  ${tile(fmtMin(avg(times)),'Average time to resolve',`From detection to verified match, on the demo clock (${times.length} case${times.length===1?'':'s'}).`)}
-  ${tile(acc.denominator?`${Math.min(acc.numerator,acc.denominator)}<span class="of">/ ${acc.denominator}</span>`:'—','Links that passed verification',acc.denominator?'Every link is re-checked after it is made. Failed checks keep the case open.':'No links made yet.')}
+ const reviewed=stats.filter(x=>underReview(x.c.id)).length;
+ const statusCards=[
+  ['action','Needs a decision','Someone still needs to act on these.'],
+  ['waiting','Waiting for a record','The matching record hasn’t arrived yet.'],
+  ['review','With a reviewer',reviewed?`${reviewed} ${reviewed===1?'match is':'matches are'} under review following a recall.`:'These were sent to someone to check.'],
+  ['matched','Matched','ROOTSHIFT linked and checked both records.']
+ ];
+ const row=t=>{const list=problems.get(t),problem=RESULT_PROBLEMS[t],n=tally(list);
+  return `<tr><th scope="row" class="result-problem"><div class="result-problem-name"><span class="swatch k-${problemColor(t)}" aria-hidden="true"></span><span>${problem.label}</span></div><p>${problem.detail}</p></th><td class="num result-total">${list.length}</td><td class="num">${n.action}</td><td class="num">${n.waiting}</td><td class="num">${n.review}</td><td class="num">${n.matched}</td></tr>`};
+ const total=backendMetrics.total_ledger_transactions;
+ const totalText=Number.isFinite(total)?`Of ${total} payments in this batch, `:'In this batch, ';
+ const mainSummary=cases.length?`${totalText}${cases.length} needed a closer look. Here’s where those payments are now.`:'No payment problems have been recorded in this run yet.';
+ app.innerHTML=heading('Results','See what happened to payments that needed a closer look.')+dayBanner()
+ +`<section class="panel results-overview" aria-labelledby="results-status-title"><h2 id="results-status-title">Where things stand</h2>
+  <p>${mainSummary}</p>
+  <dl class="results-status-grid">${statusCards.map(([key,label,detail])=>`<div class="results-status results-status--${key}"><dt>${label}</dt><dd><strong>${now[key]}</strong><span>${detail}</span></dd></div>`).join('')}</dl>
  </section>
- <section class="panel"><div class="panel-head"><h2>By kind of problem</h2><p>What happened to each kind of problem.</p></div>
- <div class="table-wrap"><table><thead><tr><th>Exception type</th><th class="num">Cases</th><th class="num">Resolved</th><th class="num">No person needed</th><th class="num">Waiting</th><th class="num">Still open</th><th class="num">Avg time to resolve</th><th class="num">Human actions</th></tr></thead><tbody>${types.map(row).join('')}</tbody></table></div>
- <p class="footer">Times use the demo clock, which only moves when you advance it, so cases matched at 09:00 show under 1 minute. Amount mismatches are never resolved automatically; they always go to a person.${prevented?` The ${prevented} payments matched under the fix approved before the run each keep a case record for audit, and are counted here as resolved with no person needed.`:''}</p></section>
+ <section class="panel results-breakdown"><div class="panel-head"><h2>What went wrong?</h2><p>One row for each kind of problem.</p></div>
+ ${types.length?`<div class="table-wrap" role="region" aria-label="Results by kind of problem" tabindex="0"><table><thead><tr><th scope="col">Problem</th><th scope="col" class="num">Total</th>${statusCards.map(([,label])=>`<th scope="col" class="num">${label}</th>`).join('')}</tr></thead><tbody>${types.map(row).join('')}</tbody></table></div>`:'<p>No problems to break down yet.</p>'}
+ <p class="footer">Payments with different amounts are reviewed by a person, even if their references can be matched.${prevented?` The ${prevented} payments fixed before they reached the queue still have case records for audit.`:''}</p></section>
+ <details class="panel results-details"><summary>See matching and audit metrics</summary>
+  <div class="kpis" aria-label="Audit metrics">
+  ${tile(auto.length,'Matched automatically','The system linked these records without an individual confirmation.')}
+  ${tile(humanActions,'Actions taken by people',`${caseActions} on individual cases, ${ruleHuman} on the proposed fix, and ${batches.size} batch ${batches.size===1?'action':'actions'}.`)}
+  ${tile(fmtMin(avg(times)),'Average time to match',`Measured on the demo clock for ${times.length} verified ${times.length===1?'case':'cases'}.`)}
+  ${tile(acc.denominator?`${Math.min(acc.numerator,acc.denominator)}<span class="of">/ ${acc.denominator}</span>`:'—','Matches that passed re-check',acc.denominator?'Every new match is checked again. A failed check keeps the case open.':'No matches have been checked yet.')}
+  </div>
+ </details>
  <section class="panel"><h2>Refresh or start over</h2><p>Refresh reloads the latest saved results. Reset demo restores every case, the clock and rule approvals to 09:00.</p><div class="actions"><button id="reset">Refresh from backend</button><button id="reset-demo" class="ghost">${icon('reset')}Reset demo</button><button class="ghost" id="to-audit">View audit trail</button></div></section>`;
  document.querySelector('#reset').onclick=()=>act(async()=>{},'Latest backend state loaded.');
  document.querySelector('#reset-demo').onclick=e=>resetDemo(e.currentTarget);
