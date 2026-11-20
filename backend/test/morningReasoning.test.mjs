@@ -3,6 +3,11 @@ import { createServer } from 'node:http';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { test } from 'node:test';
 import { requestJson, startIsolatedBackend } from './orchestratorHarness.mjs';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 async function fixture(t) {
   const state = {starts:[], polls:0, release:false, phase:'pending'};
@@ -45,7 +50,8 @@ async function fixture(t) {
   t.after(() => {provider.closeAllConnections();provider.close();});
   const backend = await startIsolatedBackend({
     aiServiceUrl:'http://127.0.0.1:'+provider.address().port,
-    env:{ROOTSHIFT_MORNING_AI:'on'},
+    // These tests cover a full live review: no saved findings are loaded.
+    env:{ROOTSHIFT_MORNING_AI:'on',ROOTSHIFT_MORNING_LIVE:'all',ROOTSHIFT_MORNING_SAVED_FILE:join(tmpdir(),'rootshift-no-saved-review.json')},
   });
   t.after(backend.stop);
   return {
@@ -133,4 +139,95 @@ test('a lost Qwen job preserves the usable desk, and only a demo reset permits a
   await until(async()=>(await api(progress)).status==='unavailable');
   assert.equal(state.starts.length,2);
   assert.equal((await api(workspace)).run.summary.total,204);
+});
+
+// A provider that reviews every case it is sent, or loses the job when told to.
+async function reviewer(t) {
+  const state = {starts:[], lose:false};
+  const server = createServer(async (req,res) => {
+    const url = new URL(req.url,'http://127.0.0.1');
+    const reply = (code,data) => res.writeHead(code,{'Content-Type':'application/json'}).end(JSON.stringify(data));
+    if (url.pathname === '/orchestrate-batch/start') {
+      const chunks = [];
+      for await (const chunk of req) chunks.push(chunk);
+      state.starts.push(JSON.parse(Buffer.concat(chunks)).cases);
+      return reply(200,{job_id:'review',status:'running',total:state.starts.at(-1).length});
+    }
+    if (url.pathname === '/orchestrate-batch/jobs/review') {
+      if (state.lose) return reply(404,{detail:'Job lost'});
+      const completed = state.starts.at(-1).map(c => ({
+        case_id:c.case_id, mode:'qwen-agent', ai_explanation:'Qwen looked at '+c.case_id+' in run '+state.starts.length+'.',
+        orchestrator:{ai:true,choice:'amount',rules_check:'agreed'}, specialists:['amount'],
+        handoffs:[{from:'orchestrator',to:'amount',message:'Check it'}], trace:[],
+      }));
+      return reply(200,{status:'done',done:completed.length,completed,result:{cases:completed}});
+    }
+    return reply(404,{detail:'Unknown test route'});
+  });
+  await new Promise(resolve => server.listen(0,'127.0.0.1',resolve));
+  t.after(() => {server.closeAllConnections();server.close();});
+  return {state, url:'http://127.0.0.1:'+server.address().port};
+}
+
+test('a saved review is shown at once, labelled, and only a small sample goes to Qwen live', async t => {
+  const dir = mkdtempSync(join(tmpdir(),'rootshift-saved-review-'));
+  t.after(() => rmSync(dir,{force:true,recursive:true}));
+  const file = join(dir,'morning-saved.json');
+  const ai = await reviewer(t);
+  const start = async env => {
+    const backend = await startIsolatedBackend({aiServiceUrl:ai.url,
+      env:{ROOTSHIFT_MORNING_AI:'on',ROOTSHIFT_MORNING_SAVED_FILE:file,...env}});
+    t.after(backend.stop);
+    const api = async (path,body) => {
+      const response = await requestJson(backend.base+'/api/'+path, body === undefined ? {} : {method:'POST',body});
+      assert.equal(response.status,200,JSON.stringify(response.body));
+      return response.body;
+    };
+    return {backend,api};
+  };
+
+  // 1. No saved file yet: every case goes to Qwen, and the finished review is saved.
+  const first = await start({});
+  await first.api(prepare,{});
+  const full = await until(async()=>{const s=await first.api(progress);return s.status==='done'&&s;});
+  assert.equal(ai.state.starts[0].length,85);
+  assert.deepEqual([full.done,full.live_total,full.live_done,full.saved],[85,85,85,0]);
+  execFileSync(process.execPath,[fileURLToPath(new URL('../saveMorningReview.mjs',import.meta.url))],
+    {env:{...process.env,ROOTSHIFT_DB_PATH:first.backend.dbPath,ROOTSHIFT_MORNING_SAVED_FILE:file},stdio:'pipe'});
+  assert.equal(Object.keys(JSON.parse(readFileSync(file,'utf8')).rows).length,85);
+  await first.backend.stop();
+
+  // 2. A fresh demo: 75 saved findings appear straight away and 10 cases go to Qwen live.
+  const second = await start({});
+  const opened = await second.api(prepare,{});
+  assert.deepEqual([opened.morning_ai.total,opened.morning_ai.live_total,opened.morning_ai.saved],[85,10,75]);
+  const done = await until(async()=>{const s=await second.api(progress);return s.status==='done'&&s;});
+  assert.deepEqual([done.done,done.live_done,done.saved],[85,10,75]);
+  const sample = ai.state.starts[1];
+  assert.equal(sample.length,10);
+  assert.ok(new Set(sample.map(c=>c.type)).size >= 3,'the live sample covers several kinds of problem');
+  const desk = await second.api(workspace);
+  const liveIds = new Set(sample.map(c=>c.case_id));
+  const reviewed = desk.run.cases.filter(c=>c.morning_ai);
+  assert.equal(reviewed.length,85);
+  for (const c of reviewed) {
+    assert.equal(Boolean(c.morning_ai.saved),!liveIds.has(c.case_id),c.case_id);
+    assert.match(c.morning_ai.ai_explanation,liveIds.has(c.case_id)?/in run 2\./:/in run 1\./);
+  }
+  const savedCase = desk.cases.find(c=>!liveIds.has(c.case_id));
+  const events = savedCase.audit_events.filter(e=>e.event_type==='MORNING_AI_REVIEW');
+  assert.equal(events.length,1);
+  assert.match(events[0].details,/^Saved Qwen advisory review shown/);
+  // A decision still hides the finding, saved or not.
+  await second.api('cases/batch/review',{reviews:[{id:savedCase.case_id,decision:'ESCALATE',reason:'Checked by a person'}]});
+  assert.equal((await second.api(workspace)).run.cases.find(c=>c.case_id===savedCase.case_id).morning_ai,undefined);
+  await second.backend.stop();
+
+  // 3. Qwen goes away mid-run: the live sample falls back to its saved findings.
+  ai.state.lose = true;
+  const third = await start({ROOTSHIFT_MORNING_LIVE:'4'});
+  await third.api(prepare,{});
+  const fallback = await until(async()=>{const s=await third.api(progress);return s.status!=='queued'&&s.status!=='running'&&s;});
+  assert.equal(ai.state.starts[2].length,4);
+  assert.deepEqual([fallback.status,fallback.done,fallback.live_done,fallback.saved],['done',85,0,85]);
 });

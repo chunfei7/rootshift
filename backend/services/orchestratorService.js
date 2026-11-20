@@ -38,6 +38,9 @@ const AI_SERVICE_URL =
 
 const BATCH_TIMEOUT_MS =
   Number(process.env.AI_BATCH_TIMEOUT_MS) || 120000;
+// A full live morning review (every case sent to Qwen) takes several minutes.
+const MORNING_FULL_TIMEOUT_MS =
+  Number(process.env.AI_MORNING_FULL_TIMEOUT_MS) || Math.max(BATCH_TIMEOUT_MS, 900000);
 
 db.exec(`
   CREATE TABLE IF NOT EXISTS orchestrator_runs (
@@ -144,7 +147,11 @@ function present(saved, details = getCaseDetails(), metrics = getMetrics(), morn
     const finding = morningFinding(morning, c);
     // Display the model's reasoning separately. Never replace the deterministic
     // recommendation, execution status, risk, or the person's saved decision.
-    if (finding) current.morning_ai = buildCase(c, finding);
+    if (finding) {
+      current.morning_ai = buildCase(c, finding);
+      // Kept from an earlier Qwen run, not asked this morning. The desk labels it.
+      if (finding.saved) current.morning_ai.saved = true;
+    }
     return current;
   });
 
@@ -439,7 +446,8 @@ export function getDeskWorkspace({startMorning = false} = {}) {
   const validation = syncValidation();
   if (startMorning && saved && metrics.simulation_time === "09:00" &&
       (!currentJob || currentJob.saved || currentJob.failed)) {
-    queueMorningReasoning(cases.filter(c => c.status !== "Resolved"), callAi, {timeout:BATCH_TIMEOUT_MS});
+    queueMorningReasoning(cases.filter(c => c.status !== "Resolved"), callAi,
+      {timeout:BATCH_TIMEOUT_MS, longTimeout:MORNING_FULL_TIMEOUT_MS});
   }
   const morning = readMorningReasoning();
   return {cases, metrics, run: saved ? present(saved, cases, metrics, morning) : null,

@@ -21,17 +21,20 @@ const caseEvidenceKey=c=>JSON.stringify([c.status,c.raw.related_settlements,c.ra
 let refreshVersion=0;
 let morning=null,morningTimer=null,morningPolling=false;
 const morningPending=()=>['queued','running'].includes(morning?.status);
+// Some findings are asked of Qwen in this run; the rest are kept from an earlier Qwen run. Say which.
+const savedNote=()=>morning?.saved?` ${morning.saved} more are saved from an earlier Qwen review.`:'';
+const liveDone=()=>morning?.live_done??morning?.done??0,liveTotal=()=>morning?.live_total??morning?.total??0;
 const morningStatusText=()=>{
- if(morningPending())return 'Qwen advisory review in the background · '+morning.done+' of '+morning.total+' exceptions reviewed. You can keep working.';
- if(morning?.status==='done')return 'Qwen review complete · '+morning.routed+' routed by Qwen · '+morning.investigated+' investigated by Qwen specialists.';
+ if(morningPending())return 'Qwen advisory review in the background · '+liveDone()+' of '+liveTotal()+' exceptions reviewed live.'+savedNote()+' You can keep working.';
+ if(morning?.status==='done')return 'Qwen review complete · '+morning.routed+' routed by Qwen · '+morning.investigated+' investigated by Qwen specialists.'+(morning.saved?' '+liveDone()+' reviewed live this morning; '+morning.saved+' saved from an earlier Qwen review.':'');
  if(morning?.status==='unavailable')return 'Qwen review incomplete or unavailable. The evidence rules still work, and any completed Qwen findings are shown.';
  return '';
 };
 // The Today screen's Qwen status: working, finished, or not running. Plain words, and it says when it is done.
 let qwenSeen=null;
 function qwenBadge(){
- if(morningPending())return `<span class="qwen-status working"><span class="spinner sm" aria-hidden="true"></span>Qwen is reviewing: ${escape(morning.done)} of ${escape(morning.total)} done. You can keep working.</span>`;
- if(morning?.status==='done')return `<span class="qwen-status done">${icon('check')}Qwen finished: all ${escape(morning.total??morning.done)} reviewed.</span>`;
+ if(morningPending())return `<span class="qwen-status working"><span class="spinner sm" aria-hidden="true"></span>Qwen is reviewing: ${escape(liveDone())} of ${escape(liveTotal())} done.${escape(savedNote())} You can keep working.</span>`;
+ if(morning?.status==='done')return `<span class="qwen-status done">${icon('check')}${morning.saved?`Qwen finished: ${escape(liveDone())} reviewed live, ${escape(morning.saved)} saved from an earlier Qwen review.`:`Qwen finished: all ${escape(morning.total??morning.done)} reviewed.`}</span>`;
  // Some done, then stopped: the review was cut off (for example by a restart). None done: Qwen is off.
  if(morning?.status==='unavailable')return morning.done>0
   ?`<span class="qwen-status off">Qwen's review was interrupted at ${escape(morning.done)} of ${escape(morning.total)}. Reset the demo to run it again.</span>`
@@ -345,7 +348,10 @@ function morningPanel(id,caseView=false,open=true){
    :'No morning Qwen report is available for this case.';
   return `<p class="case-report-empty" role="status">${status}</p>`;
  }
- const label=finding.mode==='qwen-agent'?'Qwen specialist findings from the morning run'
+ const label=finding.saved?(finding.mode==='qwen-agent'?'Qwen specialist findings · saved from an earlier Qwen review'
+   :finding.mode==='partial-fallback'?'Saved Qwen routing · specialist review incomplete'
+   :'Qwen routing · saved from an earlier Qwen review')
+  :finding.mode==='qwen-agent'?'Qwen specialist findings from the morning run'
   :finding.mode==='partial-fallback'?'Morning Qwen routing · specialist review incomplete'
   :'Qwen routing from the morning run';
  if(caseView)return `<details class="case-report" name="case-reports" data-case-fold="morning" ${open?'open':''}>
@@ -371,7 +377,7 @@ function paintMorning(){
  const strip=document.querySelector('#agents-strip');
  if(strip&&!strip.querySelector('.td-who[open]'))strip.outerHTML=agentsStrip();
  // Say so once, the moment the background review finishes.
- if(qwenSeen&&['queued','running'].includes(qwenSeen)&&morning?.status==='done')toast(`Qwen has finished reviewing all ${morning.total??morning.done} payments.`);
+ if(qwenSeen&&['queued','running'].includes(qwenSeen)&&morning?.status==='done')toast(morning.saved?`Qwen has finished reviewing ${liveDone()} payments live. ${morning.saved} more are saved from an earlier review.`:`Qwen has finished reviewing all ${morning.total??morning.done} payments.`);
  qwenSeen=morning?.status??null;
  for(const el of app.querySelectorAll('[data-morning-case]')){
   const isCase=el.hasAttribute('data-morning-detail');
