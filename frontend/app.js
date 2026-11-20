@@ -1464,8 +1464,9 @@ function metrics(){
   ['review','With a reviewer',reviewed?`${reviewed} ${reviewed===1?'match is':'matches are'} under review following a recall.`:'These were sent to someone to check.'],
   ['matched','Matched','ROOTSHIFT linked and checked both records.']
  ];
+ const statusCell=(stage,count)=>`<td class="num"><span class="result-count ${count===0?'result-count--zero':stage==='action'?'result-count--action':'result-count--active'}">${count}</span></td>`;
  const row=t=>{const list=problems.get(t),problem=RESULT_PROBLEMS[t],n=tally(list);
-  return `<tr><th scope="row" class="result-problem"><div class="result-problem-name"><span class="swatch k-${problemColor(t)}" aria-hidden="true"></span><span>${problem.label}</span></div><p>${problem.detail}</p></th><td class="num result-total">${list.length}</td><td class="num">${n.action}</td><td class="num">${n.waiting}</td><td class="num">${n.review}</td><td class="num">${n.matched}</td></tr>`};
+  return `<tr><th scope="row" class="result-problem"><div class="result-problem-name"><span class="swatch k-${problemColor(t)}" aria-hidden="true"></span><span>${problem.label}</span></div><p>${problem.detail}</p></th><td class="num result-total">${list.length}</td>${statusCards.map(([stage])=>statusCell(stage,n[stage])).join('')}</tr>`};
  const total=backendMetrics.total_ledger_transactions;
  const totalText=Number.isFinite(total)?`Of ${total} payments in this batch, `:'In this batch, ';
  const mainSummary=cases.length?`${totalText}${cases.length} needed a closer look. Here’s where those payments are now.`:'No payment problems have been recorded in this run yet.';
