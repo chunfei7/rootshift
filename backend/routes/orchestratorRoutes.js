@@ -11,11 +11,31 @@ import {
   startOrchestratorRun
 } from "../services/orchestratorService.js";
 import { morningStatus } from "../services/morningReasoning.js";
+import { approveMomSpecialist } from "../services/momAgentService.js";
+import { askQwenForSpecialist } from "../services/orchestratorService.js";
 
 const router = express.Router();
 
 router.get("/morning-ai", (req, res) => {
   res.set("Cache-Control", "no-store").json(morningStatus());
+});
+
+// Demo manager action. The candidate and replay inputs are server-owned.
+router.post("/mom/:id/approve", (req, res) => {
+  try {
+    res.json(approveMomSpecialist(req.params.id, req.body?.reason));
+  } catch (error) {
+    res.status(error.status || 500).json({ error: error.message });
+  }
+});
+
+// Qwen may write the drafted specialist's instructions. Its scope, replay and approval do not change.
+router.post("/mom/:id/ask-qwen", async (req, res) => {
+  try {
+    res.json(await askQwenForSpecialist(req.params.id));
+  } catch (error) {
+    res.status(error.status || 500).json({ error: error.message });
+  }
 });
 
 /*

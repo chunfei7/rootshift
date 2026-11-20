@@ -6,9 +6,9 @@ const GROUPS = [
   { id: 'two', title: 'Two problems at once', hint: 'Reference and amount both differ', tag: 'Human review' },
   { id: 'amount', title: 'Amounts differ', hint: 'The money is not the same', tag: 'Human review' },
   { id: 'unclear', title: 'No clear match', hint: 'More than one record fits, or none does', tag: 'Human review' },
+  { id: 'novel', title: 'New kind of problem', hint: 'A pattern no specialist knew', tag: 'Human review', optional: true },
   { id: 'overdue', title: 'Still missing after the deadline', hint: 'The record never arrived', tag: 'Human review', optional: true },
-  { id: 'undone', title: 'With a reviewer', hint: 'Taken out of the automatic fix', tag: 'Human review', optional: true },
-  { id: 'review', title: 'Under review', hint: 'Their fix is switched off until a manager decides', tag: 'Human review', optional: true },
+  { id: 'review', title: 'Under review', hint: 'Their fix is suspended until a manager decides', tag: 'Human review', optional: true },
   { id: 'waiting', title: 'Waiting for a record', hint: 'The other side has not sent it yet', tag: 'Wait' },
   { id: 'check', title: 'Double-check', hint: 'One in ten automatic fixes', tag: 'Check', optional: true },
 ];
@@ -19,6 +19,7 @@ function kindOf(c) {
   if (c.type === 'Amount mismatch') return 'amount';
   if (c.type === 'Delayed settlement') return 'late';
   if (c.type === 'Unmatched transaction' && c.raw?.proposed_action === 'ESCALATE_MIXED') return 'two';
+  if (c.raw?.novel_pattern) return 'novel';
   return 'unclear';
 }
 
@@ -26,13 +27,14 @@ function kindOf(c) {
   cases:   the desk's cases ({id, type, status, raw})
   outcome: id -> 'needs_person' | 'waiting' | 'matched' | 'known_fix' (from the backend's run)
   underReview: id -> true while the fix that matched this payment is suspended (a recall)
+  checksPaused: true while the fix is suspended, so its double-checks are not waiting for her
   Returns every group in a fixed order. items are the payments still open in that group;
   total is how many it ever held; done means it had some and none are left.
 */
-export function todayGroups({ cases, outcome, underReview = () => false }) {
+export function todayGroups({ cases, outcome, underReview = () => false, checksPaused = false }) {
   const decided = (c) => Boolean(c.raw?.reviewer?.decision);
-  const open = { cause: [], two: [], amount: [], unclear: [], overdue: [], undone: [], review: [], waiting: [], check: [] };
-  const total = { cause: 0, two: 0, amount: 0, unclear: 0, overdue: 0, undone: 0, review: 0, waiting: 0, check: 0 };
+  const open = { cause: [], two: [], amount: [], unclear: [], novel: [], overdue: [], review: [], waiting: [], check: [] };
+  const total = { cause: 0, two: 0, amount: 0, unclear: 0, novel: 0, overdue: 0, review: 0, waiting: 0, check: 0 };
 
   for (const c of cases) {
     const kind = kindOf(c);
@@ -40,7 +42,7 @@ export function todayGroups({ cases, outcome, underReview = () => false }) {
 
     if (c.raw?.spot_check) {
       total.check += 1;
-      if (c.raw.spot_check.status === 'pending') open.check.push(c);
+      if (c.raw.spot_check.status === 'pending' && !checksPaused) open.check.push(c);
     }
 
     if (kind === 'late') {
@@ -53,10 +55,10 @@ export function todayGroups({ cases, outcome, underReview = () => false }) {
 
     total[kind] += 1;
     if (kind === 'cause') {
-      // A match that was undone, or a payment sent to a reviewer, still needs a person.
-      if (c.status === 'Escalated') { total.undone += 1; if (!decided(c)) open.undone.push(c); }
+      // A match that was undone is with a reviewer: sentForReview counts it, so it is not on her list.
+      if (c.status === 'Escalated') continue;
       // Matched, but the fix is suspended: it is not handled until a manager decides.
-      else if (underReview(c.id)) { total.review += 1; open.review.push(c); }
+      if (underReview(c.id)) { total.review += 1; open.review.push(c); }
       else if (c.status !== 'Resolved' && !decided(c)) open.cause.push(c);
     } else if (state === 'needs_person' && !decided(c)) {
       open[kind].push(c);
@@ -76,7 +78,8 @@ export function todayGroups({ cases, outcome, underReview = () => false }) {
 // Payments a person has handed to a reviewer and that are not matched yet. They are no longer
 // on her list, but they are still part of the batch, so the tiles must show them.
 export function sentForReview(cases) {
-  return cases.filter((c) => c.raw?.reviewer?.decision && c.status !== 'Resolved').length;
+  return cases.filter((c) => c.status !== 'Resolved' &&
+    (c.raw?.reviewer?.decision || (c.type === 'Prefix mismatch' && c.status === 'Escalated'))).length;
 }
 
 // Payments that need a decision or a fix from a person right now.
@@ -95,13 +98,13 @@ export function defaultGroup(groups) {
 /*
   How far a fix is trusted, in plain words. It starts untrusted, is on probation once a
   manager approves it, is trusted when every double-check has come back clean, and is
-  switched off the moment a double-check reports a problem.
+  suspended the moment a double-check reports a problem.
   checks: how many of its automatic fixes are flagged for a double-check, by result.
 */
 export function trustStatus({ approved, suspended, checks, carriedTrusted = false }) {
   const flagged = checks.pending + checks.confirmed + checks.problem;
   if (suspended) {
-    return { level: 'Switched off', tone: 'warn', detail: 'A double-check reported a problem. A manager must review it before it can work again.' };
+    return { level: 'Suspended', tone: 'warn', detail: 'A double-check reported a problem. A manager must review it before it can work again.' };
   }
   if (!approved) {
     return { level: 'Not trusted yet', tone: '', detail: 'It cannot change anything until a manager approves it.' };
@@ -148,7 +151,7 @@ export function fixTrail({ proposedBy, status } = {}) {
   if (status === 'PROPOSED') return [proposed, { label: 'Not tested yet', state: 'now' }, { label: 'Manager approves', state: 'todo' }];
   if (status === 'TESTED_FAIL') return [proposed, { label: 'Failed its tests', state: 'bad' }, { label: 'Cannot be approved', state: 'todo' }];
   const last = status === 'APPROVED' ? { label: 'Manager approved', state: 'done' }
-    : status === 'REVOKED' ? { label: 'Switched off', state: 'bad' }
+    : status === 'REVOKED' ? { label: 'Suspended', state: 'bad' }
     : status === 'TESTED_PASS' ? { label: 'Waiting for a manager', state: 'now' }
     : { label: 'Withdrawn', state: 'todo' };
   return [proposed, { label: 'Rules tested', state: 'done' }, last];

@@ -50,6 +50,7 @@ export async function startIsolatedBackend({ aiServiceUrl, env = {} } = {}) {
   const port = await findFreePort();
   const base = `http://127.0.0.1:${port}`;
   const app = join(root, 'backend', 'app.js');
+  const dbPath = join(tempDir, 'demo-test.db');
   const child = spawn(process.execPath, [app], {
     cwd: root,
     env: {
@@ -57,7 +58,7 @@ export async function startIsolatedBackend({ aiServiceUrl, env = {} } = {}) {
       ROOTSHIFT_MORNING_AI: 'off',
       ...env,
       PORT: String(port),
-      ROOTSHIFT_DB_PATH: join(tempDir, 'demo-test.db'),
+      ROOTSHIFT_DB_PATH: dbPath,
       ...(aiServiceUrl ? { AI_SERVICE_URL: aiServiceUrl } : {}),
     },
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -94,7 +95,7 @@ export async function startIsolatedBackend({ aiServiceUrl, env = {} } = {}) {
 
     const reset = await requestJson(base + '/api/demo/reset', { method: 'POST', body: {} });
     assert.equal(reset.status, 200, `Demo reset failed: ${JSON.stringify(reset.body)}`);
-    return { base, stop };
+    return { base, stop, dbPath };
   } catch (error) {
     await stop();
     throw error;

@@ -107,3 +107,15 @@ def suggest_fix_route(payload: FixRequest, use_qwen: bool = True):
         return suggest_fix(payload.examples, payload.attempts, use_qwen=use_qwen)
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
+
+
+class SpecialistDraftRequest(BaseModel):
+    pattern: dict[str, Any] = Field(default_factory=dict)
+    examples: list[dict[str, Any]] = Field(default_factory=list)
+
+
+@app.post('/draft-specialist')
+def draft_specialist_route(payload: SpecialistDraftRequest, use_qwen: bool = True):
+    """The Mom agent writes a new read-only specialist's instructions. Advisory only; a manager approves."""
+    from .mom_agent import draft_specialist
+    return draft_specialist(payload.pattern, payload.examples, use_qwen=use_qwen)

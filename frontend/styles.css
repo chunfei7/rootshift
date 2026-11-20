@@ -24,6 +24,14 @@
   scrollbar-color:#c3c8cf transparent;
 }
 *{box-sizing:border-box}
+.mom-card+.mom-card{border-top:1px solid var(--line);margin-top:16px;padding-top:16px}
+.mom-status{display:inline-block;padding:4px 9px;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--surface-2);font-weight:650;font-size:.86rem}
+.mom-status.tested_pass{color:var(--info);background:var(--info-tint);border-color:var(--info-line)}
+.mom-status.tested_fail{color:var(--warn);background:var(--warn-tint);border-color:var(--warn-line)}
+.mom-status.approved{color:var(--ok);background:var(--ok-tint);border-color:var(--ok-line)}
+.mom-approval{display:grid;gap:8px;margin-top:12px;max-width:36rem}
+.mom-approval button{justify-self:start}
+.mom-evidence{overflow-wrap:anywhere}
 body{margin:0}
 ::selection{background:#dbe5f3;color:var(--ink)}
 .mono,code{font-family:ui-monospace,monospace;font-size:.92em}
@@ -415,7 +423,7 @@ details.inject-panel>summary{cursor:pointer;font-weight:600}details.inject-panel
    spacing and alignment rather than colour. Placed last so it wins over the
    older per-feature rules above.
    ========================================================================== */
-#app{max-width:1240px;padding:28px 40px 64px}
+#app{max-width:none;padding:28px 40px 64px}
 h1{font-size:26px;font-weight:700;letter-spacing:-.015em}
 h2{font-size:16px;font-weight:650}
 .heading{margin-bottom:20px}
@@ -1134,3 +1142,48 @@ body.fit .td-panel-body:has(.td-qwen) .td-lead{display:none}
 .td-head-end{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px 12px}
 .td-head-end .primary{min-height:40px;padding:0 20px;font-size:15px;border-radius:8px;white-space:nowrap}
 .td-stats{margin-bottom:16px}
+
+
+/* New kinds of problem: what the Generalist spotted and the specialist the Mom agent drafted */
+.td-mom{margin:0 0 18px}
+.mom-card{display:grid;gap:12px}
+.mom-card+.mom-card{border-top:1px solid var(--line);margin-top:6px;padding-top:18px}
+.mom-card-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:8px 16px}
+.mom-card-head h3{margin:0 0 2px;font-size:16px}
+.mom-card-head p{color:var(--ink-2)}
+.mom-parts{grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px 28px}
+.mom-part b{display:block;font-size:12px;font-weight:600;color:var(--ink-3);margin-bottom:2px}
+.mom-part ol,.mom-part ul,.mom-checks{margin:0;padding-left:18px;display:grid;gap:2px}
+.mom-checks li.ok{color:#14613a}.mom-checks li.bad{color:#8a2a0b}
+.mom-approval{display:grid;gap:8px;border-top:1px solid var(--line);padding-top:12px;max-width:none}
+.mom-approval label{font-size:13px;font-weight:600}
+.mom-approval input{width:100%}
+.mom-evidence{overflow-wrap:anywhere}
+
+/* 07:30 page: the run button sits with the numbers, above the fold */
+.forecast .guide-next{margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
+
+/* Review round 2 */
+.td-agents li.new{border-color:var(--ok-line);background:var(--ok-tint)}
+.td-agents li.new em{font-style:normal;font-weight:700;color:#14613a}
+.td-panel-body .notice p,.morning-banner p,.td-mom .notice p,.recall p{max-width:none}
+.morning-banner strong{display:block;font-size:18px;line-height:1.3;margin-bottom:2px}
+.forecast-top{display:flex;flex-wrap:wrap;gap:20px 40px;align-items:flex-start;justify-content:space-between}
+.forecast-top>div:first-child{flex:1 1 420px;min-width:0}
+.forecast-act{flex:0 1 440px;display:grid;gap:8px;border:1px solid var(--line-strong);border-radius:10px;padding:14px 16px;background:var(--surface)}
+.forecast-act p{margin:0}
+.forecast-act label{font-size:13px;font-weight:600}
+.forecast-act input{width:100%}
+
+/* Review round 3 */
+#toast{left:0;right:0;margin-inline:auto;width:max-content;max-width:min(680px,92vw);font-size:15px;padding:14px 20px;text-align:center}
+.td-who-panel{max-height:max(240px,calc(100vh - 420px))}
+.td-row:focus-visible{outline-offset:-3px}
+.td-fixline .bad b,.td-fixline .bad{color:#8a2a0b}
+
+/* Review round 4: the agents strip and the step bar hold together when they grow */
+.td-agents-row{flex-wrap:wrap}
+.td-agents ul{flex:1 1 0;min-width:0;flex-wrap:wrap}
+.td-agents li.new b{display:block;max-width:230px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.td-who{margin-left:auto}
+@media(min-width:1000px){.td-steps ol{grid-template-columns:repeat(var(--steps,5),minmax(0,1fr))}}

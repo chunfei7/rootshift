@@ -146,6 +146,27 @@ test('overrule: matches are released, the fix passes one more test and earns app
   }
 });
 
+test('a report a manager overruled does not cost the fix its trust', async () => {
+  const { api, stop } = await startBackend();
+  try {
+    const { flagged } = await setup(api);
+    await report(api, flagged[0]);
+    await decide(api, 'overrule', 'Checked with the settlement team');
+    await api('/recall/retest', {});
+    assert.equal((await api(RULE + '/approve', { approver: 'DEMO-APPROVER', reason: 'Report overruled' })).body.status, 'APPROVED');
+    // Every other double-check comes back clean.
+    for (const c of (await workspace(api)).cases.filter(x => x.spot_check?.status === 'pending')) {
+      assert.equal((await api(`/cases/${c.case_id}/spot-check`, { result: 'confirmed', actor: 'DEMO-ANALYST' })).status, 200);
+    }
+    // The only "problem" on record is the one the manager overruled, so the trust is earned and carried.
+    const next = (await api('/forecast/next-day', {})).body;
+    assert.equal(next.carried.approved, true);
+    assert.equal(next.carried.trusted, true);
+  } finally {
+    await stop();
+  }
+});
+
 test('recall guards: wrong moment, missing reason, wrong person, repeats and resets', async () => {
   const { api, stop } = await startBackend();
   try {

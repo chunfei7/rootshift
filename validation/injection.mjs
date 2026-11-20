@@ -9,6 +9,7 @@ export const INJECTION_TYPES = {
   PREFIX_COLLISION: 'Prefixed and unprefixed settlement normalise to the same reference; must block',
   WRONG_VERSION: 'OCBC- prefix from Settlement B v1; outside the rule scope, must stay an exception',
   TWO_PROBLEMS: 'Settlement B v2 adds OCBC- prefix AND the amount is 50.00 higher; the prefix fix must not hide the amount, a person decides',
+  NOVEL_REFERENCE_SUFFIX: 'Settlement B v3 adds a literal suffix; collect evidence for a read-only specialist',
 };
 
 const SAMPLES = [
@@ -74,6 +75,10 @@ export class Injector {
       case 'WRONG_VERSION':
         out.settlements.push(settlement('', { reference: 'OCBC-' + reference, format_version: '1' }));
         out.expected = { before_rule: 'EXCEPTION', after_rule: 'EXCEPTION' };
+        break;
+      case 'NOVEL_REFERENCE_SUFFIX':
+        out.settlements.push(settlement('', { reference: reference + '~BATCH', format_version: '3' }));
+        out.expected = { before_rule: 'EXCEPTION', after_rule: 'EXCEPTION', category: 'NOVEL_REFERENCE' };
         break;
     }
     return out;
