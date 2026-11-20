@@ -80,7 +80,7 @@ for scenario, count in groups:
                           **({'expected_specialists': ['reference', 'amount'], 'expected_risk_level': 'high'}
                              if scenario == 'mixed_reference_amount' else {})))
 
-logs.append(dict(event_id='LOG-EXPORT-B-CHANGE', timestamp='2026-10-19T07:30:00+08:00',
+logs.append(dict(event_id='LOG-EXPORT-B-CHANGE', timestamp='2026-10-19T06:45:00+08:00',
                  source_system='SETTLEMENT_B', event_type='EXPORT_CONFIG_CHANGE',
                  format_version='2', batch_id='B-20261019-01',
                  message='Export version 2 prepends literal OCBC- to outbound reference values. Amounts and account tokens are unchanged.'))

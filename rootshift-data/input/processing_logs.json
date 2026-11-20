@@ -181,7 +181,7 @@
   },
   {
     "event_id": "LOG-EXPORT-B-CHANGE",
-    "timestamp": "2026-10-19T07:30:00+08:00",
+    "timestamp": "2026-10-19T06:45:00+08:00",
     "source_system": "SETTLEMENT_B",
     "event_type": "EXPORT_CONFIG_CHANGE",
     "format_version": "2",
