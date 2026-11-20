@@ -45,6 +45,15 @@ class MomAgentTests(unittest.TestCase):
         self.assertEqual(len(card['check_first']), 5)
         self.assertIn('the card payment company', card['covers'])
 
+    def test_a_company_is_named_once_even_when_the_model_also_wrote_its_code(self):
+        card = _clean_card({'covers': 'Payments from the card payment company (SETTLEMENT_B), not SETTLEMENT_A, the bank transfer company.',
+                            'job': 'Explain it.', 'check_first': ['Check it is SETTLEMENT_B, the card payment company.', 'b', 'c'],
+                            'never': ['Guess.'], 'hand_to_person': ['Anything unclear.']})
+        self.assertEqual(card['covers'].count('the card payment company'), 1)
+        self.assertEqual(card['covers'].count('the bank transfer company'), 1)
+        self.assertEqual(card['check_first'][0].count('the card payment company'), 1)
+        self.assertNotIn('()', card['covers'])
+
 
 if __name__ == '__main__':
     unittest.main()
