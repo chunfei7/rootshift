@@ -40,7 +40,8 @@ import {
 
 import {
   clearOrchestratorRun,
-  forgetOrchestratorJob
+  forgetOrchestratorJob,
+  runFixAgent
 } from "./orchestratorService.js";
 
 import {
@@ -388,6 +389,26 @@ export function prepareEarlyFix() {
   const report = syncValidation().testRule(RULE_ID);
   cache = null;
   return { passed: report.rule.status === "TESTED_PASS", version: report.rule.version };
+}
+
+/*
+  Before the run, ask Qwen to propose the fix from the incoming file.
+  The tests decide. If Qwen is down or its fix fails, the rules fix
+  from the same file is kept (or prepared), so a tested fix is never lost.
+*/
+export async function askQwenEarly({ useQwen = true } = {}) {
+  if (state()?.phase !== "before_run") {
+    throw fail(409, "The morning run has already started. Use the fix on the desk.");
+  }
+  const pattern = checkIncomingFile().main_pattern;
+  if (!pattern || !pattern.everything_else_agrees) {
+    throw fail(422, "The incoming file shows no shared pattern to fix.");
+  }
+  try {
+    return await runFixAgent({ useQwen, examples: pattern.examples, fallback: prepareEarlyFix });
+  } finally {
+    cache = null;
+  }
 }
 
 /*

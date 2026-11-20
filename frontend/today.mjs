@@ -104,7 +104,7 @@ export function trustStatus({ approved, suspended, checks, carriedTrusted = fals
   if (flagged && !checks.pending && !checks.problem) {
     return { level: 'Trusted', tone: 'ok', detail: `All ${flagged} double-checks came back clean. One in ten is still checked.` };
   }
-  return { level: 'On probation', tone: 'warn', detail: flagged ? `${checks.confirmed} of ${flagged} double-checks done so far.` : 'Approved. Its work will be double-checked, one in ten.' };
+  return { level: 'On probation', tone: 'note', detail: flagged ? `On probation until its double-checks pass: ${checks.confirmed} of ${flagged} done so far.` : 'New fix: on probation until its double-checks pass, one in ten.' };
 }
 
 /*
@@ -126,4 +126,22 @@ export function agentBoard(runCases, { prevented = () => false } = {}) {
       return { key, assigned: mine.length, reviewed: mine.filter((r) => r.morning_ai).length };
     }),
   };
+}
+
+/*
+  Who did what on a fix: who proposed it, whether the rules tested it, and where approval stands.
+  Qwen is named only when Qwen wrote that version (proposed_by ROOTSHIFT-AGENT).
+*/
+export function fixTrail({ proposedBy, status } = {}) {
+  if (!status) return [];
+  const who = proposedBy === 'ROOTSHIFT-AGENT' ? 'Qwen'
+    : proposedBy === 'ROOTSHIFT-RULES' || proposedBy === 'SYSTEM' ? 'Rules' : 'A person';
+  const proposed = { label: `${who} proposed`, state: 'done' };
+  if (status === 'PROPOSED') return [proposed, { label: 'Not tested yet', state: 'now' }, { label: 'Manager approves', state: 'todo' }];
+  if (status === 'TESTED_FAIL') return [proposed, { label: 'Failed its tests', state: 'bad' }, { label: 'Cannot be approved', state: 'todo' }];
+  const last = status === 'APPROVED' ? { label: 'Manager approved', state: 'done' }
+    : status === 'REVOKED' ? { label: 'Switched off', state: 'bad' }
+    : status === 'TESTED_PASS' ? { label: 'Waiting for a manager', state: 'now' }
+    : { label: 'Withdrawn', state: 'todo' };
+  return [proposed, { label: 'Rules tested', state: 'done' }, last];
 }

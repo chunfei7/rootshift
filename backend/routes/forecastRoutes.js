@@ -5,6 +5,7 @@ import {
   startEarlyMorning,
   startNextMorning,
   prepareEarlyFix,
+  askQwenEarly,
   runMorning
 } from "../services/forecastService.js";
 
@@ -18,6 +19,7 @@ const router = express.Router();
   POST /start   reset the demo to 07:30, before the 9:00 run
   POST /next-day  the next morning: fresh payments, approved fix and trust kept
   POST /fix     prepare and test a fix scoped from the incoming file
+  POST /ask-qwen  ask Qwen to propose the fix; the tests decide and the rules fix is kept if it fails
   POST /run     start the real 9:00 run
   =========================================================
 */
@@ -41,6 +43,10 @@ router.post("/next-day", (req, res) => {
 
 router.post("/fix", (req, res) => {
   try { res.json(prepareEarlyFix()); } catch (error) { send(res, error); }
+});
+
+router.post("/ask-qwen", async (req, res) => {
+  try { res.json(await askQwenEarly({ useQwen: req.query.use_qwen !== "false" })); } catch (error) { send(res, error); }
 });
 
 router.post("/run", (req, res) => {

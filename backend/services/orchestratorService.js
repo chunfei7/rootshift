@@ -462,7 +462,7 @@ function registerPreparedFix(rule) {
   return {passed:report.rule.status === "TESTED_PASS", version:report.rule.version};
 }
 
-export async function runFixAgent({ useQwen = true } = {}) {
+export async function runFixAgent({ useQwen = true, examples = null, fallback = prepareScopedFix } = {}) {
   const v = syncValidation();
   if (v.registry.versions.some((x) => x.rule.id === RULE_ID && x.status === "APPROVED")) {
     const error = new Error("A fix is already approved.");
@@ -470,7 +470,7 @@ export async function runFixAgent({ useQwen = true } = {}) {
     throw error;
   }
 
-  const examples = getCaseDetails()
+  examples ??= getCaseDetails()
     .filter((c) => c.type === "Prefix mismatch" && c.status !== "Resolved")
     .slice(0, 6)
     .map((c) => {
@@ -484,7 +484,18 @@ export async function runFixAgent({ useQwen = true } = {}) {
       };
     });
 
+  const latestVersion = () =>
+    syncValidation().registry.versions.filter((x) => x.rule.id === RULE_ID).at(-1);
+  const isOpen = (x) => Boolean(x) && OPEN.includes(x.status);
+
+  // The fix that was available before Qwen was asked. It must survive a failed or unreachable try.
+  const first = latestVersion();
+  const kept = isOpen(first)
+    ? { rule: { ...first.rule }, proposed_by: first.proposed_by, evidence: first.evidence, version: first.version }
+    : null;
+
   const attempts = [];
+  let accepted = false;
   for (let n = 1; n <= MAX_FIX_TRIES; n++) {
     const suggestion = await callAi(
       `/suggest-fix?use_qwen=${useQwen ? "true" : "false"}`,
@@ -494,13 +505,17 @@ export async function runFixAgent({ useQwen = true } = {}) {
       attempts.push({ try: n, error: suggestion.error });
       break;
     }
+    // Only an answer Qwen actually wrote is recorded as the agent's fix.
+    if (suggestion.mode !== "qwen-agent") {
+      attempts.push({ try: n, error: "Qwen did not answer, so there is no AI suggestion to test." });
+      break;
+    }
 
     const service = syncValidation();
-    const latest = service.registry.versions.filter((x) => x.rule.id === RULE_ID).at(-1);
-    if (latest && OPEN.includes(latest.status)) {
+    if (isOpen(latestVersion())) {
       service.withdraw(RULE_ID, {
         actor: "ROOTSHIFT-AGENT",
-        reason: n > 1 ? "Replaced by a narrower try after failed tests." : "Replaced by the Reference agent's suggestion."
+        reason: n > 1 ? "Replaced by a narrower try after failed tests." : "Set aside while Qwen's suggestion is tested."
       });
     }
 
@@ -512,12 +527,13 @@ export async function runFixAgent({ useQwen = true } = {}) {
       ...(scope.source_system ? { source_system: scope.source_system } : {}),
       ...(scope.format_version ? { format_version: scope.format_version } : {})
     };
-    service.propose(rule, "ROOTSHIFT-AGENT", `Reference agent, try ${n}: ${suggestion.reason}`);
+    service.propose(rule, "ROOTSHIFT-AGENT", `Qwen Reference agent, try ${n}: ${suggestion.reason}`);
     const result = service.testRule(RULE_ID);
     const passed = Boolean(result.challenges.pass && result.replay.safe);
 
     attempts.push({
       try: n,
+      version: result.rule.version,
       rule: scope,
       reason: suggestion.reason,
       mode: suggestion.mode,
@@ -536,14 +552,42 @@ export async function runFixAgent({ useQwen = true } = {}) {
       }
     });
     if (passed) {
+      accepted = true;
       break;
     }
   }
 
-  const last = attempts.at(-1);
+  // Qwen's fix did not make it. Put back the fix that was there, or prepare the rules fix.
+  let restored = false;
+  if (!accepted) {
+    const now = latestVersion();
+    if (isOpen(now) && now.proposed_by === "ROOTSHIFT-AGENT") {
+      syncValidation().withdraw(RULE_ID, {
+        actor: "ROOTSHIFT-AGENT",
+        reason: "Qwen's suggestion did not pass its tests. The earlier fix is kept."
+      });
+    }
+    if (!isOpen(latestVersion())) {
+      if (kept) {
+        syncValidation().propose(kept.rule, kept.proposed_by, kept.evidence);
+        syncValidation().testRule(RULE_ID);
+        restored = true;
+      } else if (fallback) {
+        try { fallback(); restored = true; } catch { /* no shared pattern: a person takes over */ }
+      }
+    } else {
+      restored = true;
+    }
+  }
+
+  const current = latestVersion();
   return {
     attempts,
-    passed: Boolean(last?.passed),
-    handed_to_person: !last?.passed
+    passed: accepted,
+    kept: !accepted && restored && isOpen(current),
+    current: isOpen(current)
+      ? { version: current.version, status: current.status, proposed_by: current.proposed_by }
+      : null,
+    handed_to_person: !accepted && !isOpen(current)
   };
 }

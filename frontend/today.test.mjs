@@ -96,7 +96,8 @@ test('a fix earns trust in steps, and loses it when a double-check fails', () =>
   // Approved, but nobody has double-checked its work yet.
   const probation = trustStatus({ approved: true, suspended: false, checks: { pending: 4, confirmed: 0, problem: 0 } });
   assert.equal(probation.level, 'On probation');
-  assert.equal(probation.tone, 'warn');
+  // Probation is expected, not an error: it is shown as a note, never as a warning.
+  assert.equal(probation.tone, 'note');
   assert.match(probation.detail, /0 of 4/);
   assert.equal(trustStatus({ approved: true, suspended: false, checks: { pending: 1, confirmed: 3, problem: 0 } }).level, 'On probation');
   // Every double-check came back clean.
@@ -108,7 +109,9 @@ test('a fix earns trust in steps, and loses it when a double-check fails', () =>
   assert.equal(off.level, 'Switched off');
   assert.equal(off.tone, 'warn');
   // Approved with nothing to double-check yet is still probation, not trusted.
-  assert.equal(trustStatus({ approved: true, suspended: false, checks: none }).level, 'On probation');
+  const fresh = trustStatus({ approved: true, suspended: false, checks: none });
+  assert.equal(fresh.level, 'On probation');
+  assert.match(fresh.detail, /until its double-checks pass/);
 });
 
 test('trust earned on an earlier day carries into the next morning', () => {
@@ -179,4 +182,23 @@ test('payments stopped by a fix approved before the run were never sent to an ag
   assert.equal(board.byFix, 1);
   assert.equal(board.specialists.find((s) => s.key === 'reference').assigned, 1);
   assert.equal(agentBoard(rows).byFix, 0);
+});
+
+import { fixTrail } from './today.mjs';
+
+test('the fix card says who proposed, who tested and who approves, and names Qwen only when Qwen wrote it', () => {
+  const labels = (x) => fixTrail(x).map((s) => `${s.label}:${s.state}`);
+  assert.deepEqual(labels({ proposedBy: 'ROOTSHIFT-RULES', status: 'TESTED_PASS' }),
+    ['Rules proposed:done', 'Rules tested:done', 'Waiting for a manager:now']);
+  assert.deepEqual(labels({ proposedBy: 'ROOTSHIFT-AGENT', status: 'TESTED_PASS' }),
+    ['Qwen proposed:done', 'Rules tested:done', 'Waiting for a manager:now']);
+  assert.deepEqual(labels({ proposedBy: 'ROOTSHIFT-AGENT', status: 'APPROVED' }),
+    ['Qwen proposed:done', 'Rules tested:done', 'Manager approved:done']);
+  assert.deepEqual(labels({ proposedBy: 'ROOTSHIFT-RULES', status: 'TESTED_FAIL' }),
+    ['Rules proposed:done', 'Failed its tests:bad', 'Cannot be approved:todo']);
+  assert.deepEqual(labels({ proposedBy: 'DEMO-ANALYST', status: 'PROPOSED' }),
+    ['A person proposed:done', 'Not tested yet:now', 'Manager approves:todo']);
+  assert.deepEqual(labels({ proposedBy: 'ROOTSHIFT-RULES', status: 'REVOKED' }),
+    ['Rules proposed:done', 'Rules tested:done', 'Switched off:bad']);
+  assert.deepEqual(fixTrail({}), []);
 });
