@@ -313,9 +313,11 @@ export function startEarlyMorning() {
 }
 
 /*
-  The next morning. Fresh payments arrive, but an approved fix, the
-  trust it earned and the tests it learned all carry over, so a problem
-  ROOTSHIFT has already been told about needs nothing from anyone.
+  The next morning. The demo has one synthetic file, so it is replayed
+  as the next day's batch: the payments, references and case numbers are
+  the same as day 1. What carries over is real: an approved fix, the
+  trust it earned and the tests it learned, so a problem ROOTSHIFT has
+  already been told about needs nothing from anyone.
 */
 export function startNextMorning() {
   const previous = meta();
