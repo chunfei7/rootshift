@@ -759,7 +759,8 @@ function todayRow(g,picked){
  const end=g.done?`${chip('Done','ok')}<span class="td-count" aria-hidden="true">${icon('check')}</span>`:`${chip(g.tag)}<span class="td-count">${g.items.length}</span>`;
  return `<li><button class="td-row${picked?' picked':''}" data-today="${g.id}" aria-pressed="${picked}"><span class="td-row-text"><b>${escape(g.title)}</b><span>${escape(g.items.length?g.hint:'Nothing left here')}</span></span><span class="td-row-end">${end}</span></button></li>`;
 }
-const panelHead=(title,chipHtml)=>`<div class="td-panel-head"><h2>${escape(title)}</h2>${chipHtml}</div>`;
+// The main button for a panel sits in its header, next to the status, so it is always in view.
+const panelHead=(title,chipHtml,action='')=>`<div class="td-panel-head"><h2>${escape(title)}</h2><span class="td-head-end">${chipHtml}${action}</span></div>`;
 // ---------- Who did what on a fix, and Qwen's own tries ----------
 // Qwen may suggest a fix. The same tests decide, and the fix that was already there is kept if Qwen's fails.
 const fixTrailHtml=entry=>{const t=fixTrail({proposedBy:entry?.proposed_by,status:entry?.status});return t.length?`<ol class="td-trail" aria-label="Who did what">${t.map(s=>`<li class="${s.state}">${escape(s.label)}</li>`).join('')}</ol>`:'';};
@@ -795,15 +796,16 @@ function causePanel(){
   ['Trust level',`<strong>${escape(trust.level)}.</strong> ${escape(trust.detail)}`],
   entry?.rule?['Only applies to',`${escape(SYS_NAME[entry.rule.source_system]||entry.rule.source_system||'every system')}, file version ${escape(entry.rule.format_version||'any')}`]:null,
  ].filter(Boolean);
- let action;
+ let action,headAction='';
  if(allDone)action=`<div class="notice ok">${icon('check')}<p><strong>${early?`${total} problems stopped before they started.`:`All ${total} matched and checked.`}</strong> ${dayStart?.result?.no_approval_needed?'Nobody had to approve anything today: ROOTSHIFT was already told about this problem. ':early?'The fix was approved at 07:30, so they never reached your list. ':''}The original records are unchanged.</p></div>`;
- else if(approved)action=`<div class="td-actions"><button class="primary" id="fix-apply" ${eligible?'':'disabled'}>Fix all ${eligible}</button><span class="td-note">${done} of ${total} done. Amount, account and date are checked again on each one.</span></div>`;
- else if(tested)action=`<div class="td-foot td-signoff"><div class="td-signoff-head"><b>Manager sign-off</b>${chip('Demo role: Manager','note')}<span class="td-note">Mei Ling plays the manager in this demo. Whoever proposed a fix cannot approve it.</span></div>
+ else if(approved){headAction=`<button class="primary" id="fix-apply" ${eligible?'':'disabled'}>Fix all ${eligible}</button>`;action=`<p class="td-note">${done} of ${total} done. Press Fix all ${eligible} at the top. Amount, account and date are checked again on each one.</p>`;}
+ else if(tested){headAction='<button class="primary" id="fix-approve">Approve as manager</button>';action=`<div class="td-foot td-signoff"><div class="td-signoff-head"><b>Manager sign-off</b>${chip('Demo role: Manager','note')}<span class="td-note">Mei Ling plays the manager in this demo. Whoever proposed a fix cannot approve it.</span></div>
   <div class="td-field"><label for="fix-reason">Manager's reason</label><input id="fix-reason" type="text" placeholder="e.g. Tested, and it only covers the card payment company's new format"></div>
-  <div class="td-actions"><button class="primary" id="fix-approve">Approve as manager</button>${entry.proposed_by==='ROOTSHIFT-AGENT'?'':askQwenButton()}</div></div>`;
- else if(!entry||!OPEN.includes(entry.status))action=`<div class="td-actions"><button class="primary" id="fix-agent">Prepare and test the fix</button>${askQwenButton()}<span class="td-note">Nothing changes until a manager approves it.</span></div>`;
+  ${entry.proposed_by==='ROOTSHIFT-AGENT'?'':`<div class="td-actions">${askQwenButton()}<span class="td-note">Optional. The tested fix stays if Qwen's does not pass.</span></div>`}</div>`;
+}
+ else if(!entry||!OPEN.includes(entry.status)){headAction='<button class="primary" id="fix-agent">Prepare and test the fix</button>';action=`<div class="td-actions">${askQwenButton()}<span class="td-note">Nothing changes until a manager approves it.</span></div>`;}
  else action=`<div class="notice warn">${icon('alert')}<p>${failed?'This fix failed its tests, so it cannot be approved.':'This fix has not been tested yet.'} Open the Fixes page to review it.</p></div>${failed?`<div class="td-actions">${askQwenButton()}</div>`:''}`;
- return panelHead(`${total} payments, one cause`,`<span class="td-chips">${state}${chip('Trust: '+trust.level,trust.tone)}</span>`)+`<div class="td-panel-body">
+ return panelHead(`${total} payments, one cause`,`<span class="td-chips">${state}${chip('Trust: '+trust.level,trust.tone)}</span>`,headAction)+`<div class="td-panel-body">
  <p class="td-lead">The card payment company started adding <code>${PREFIX}</code> to the front of every reference this morning, so its records stopped matching ours. Amount, account and date still agree.</p>
  ${s?`<div class="td-pair"><div><span>Their record says</span><b class="mono">${prefixRef(s.reference)}</b></div><div><span>Our record says</span><b class="mono">${escape(example.l.reference)}</b></div></div>`:''}
  ${report?`<p class="td-fixline"><span><b>${total}</b> payments affected</span><span><b>${escape(report.challenges?.passed)} of ${escape(report.challenges?.total)}</b> tests passed</span><span><b>${escape(report.replay?.candidate?.wrong_matches??report.replay?.candidate?.score?.wrong_matches??0)}</b> wrong matches in the rehearsal</span></p>`:''}
@@ -833,12 +835,12 @@ function listPanel(g){
  const gaps=g.id==='amount'?g.items.map(c=>c.settlements[0]?c.settlements[0].amount_minor-c.l.amount_minor:null):[];
  const sameGap=gaps.length>1&&gaps[0]!==null&&gaps.every(x=>x===gaps[0]);
  const clue=sameGap?`<div class="td-agent-note"><b>Possibly one cause</b><span>All ${n} of their records are ${(Math.abs(gaps[0])/100).toFixed(2)} ${gaps[0]>0?'higher':'lower'} than ours. That is a clue, not proof, and ROOTSHIFT never fixes money. Ask the other side once, not ${n} times.</span></div>`:'';
- return panelHead(title(n),chip(g.id==='two'?'Not fixed on purpose':'A person decides','warn'))+`<div class="td-panel-body">
+ return panelHead(title(n),chip(g.id==='two'?'Not fixed on purpose':'A person decides','warn'),`<button class="primary" data-today-review="${g.id}">Send ${n===1?'it':'all '+n} for review</button>`)+`<div class="td-panel-body">
  <p class="td-lead">${text}</p>
  ${agentNote(g)}${clue}
  ${g.id==='two'?`<div class="notice accent">${icon('alert')}<p><strong>Not fixed on purpose.</strong> The approved fix could match these on the reference alone. ROOTSHIFT holds them back, because that would hide the money difference in the last column.</p></div>`:''}
  <div class="td-table-box"><table class="td-table"><thead><tr>${head}</tr></thead><tbody>${g.items.map(row).join('')}</tbody></table></div>
- <div class="td-actions"><button class="primary" data-today-review="${g.id}">Send ${n===1?'it':'all '+n} for review</button><button class="td-link" data-open="${escape(g.items[0].id)}">Open them one by one</button><span class="td-note">A reviewer takes ${n===1?'it':'them'}. Nothing is matched and no amount changes.</span></div></div>`;
+ <div class="td-actions"><button class="td-link" data-open="${escape(g.items[0].id)}">Open them one by one</button><span class="td-note">A reviewer takes ${n===1?'it':'them'}. Nothing is matched and no amount changes.</span></div></div>`;
 }
 // Payments a person now holds because of a recall: matches under review, and a match that was undone.
 function heldPanel(g){
@@ -878,7 +880,8 @@ function todaySteps(groups){
  return `<nav class="td-steps" aria-label="Steps for this morning"><b>${at<0?'Morning done':`Step ${at+1} of ${steps.length}`}</b><ol>${steps.map(item).join('<li class="gap" aria-hidden="true"></li>')}</ol>${at<0?'<button id="guide-results">See the results</button><button class="primary" data-next-day>Go to the next morning</button>':''}</nav>`;
 }
 function todayView(){
- document.body.classList.add('fit');
+ // Today scrolls like a normal page; the numbers bar stays pinned under the top bar.
+ document.body.classList.remove('fit');
  if(qwenSeen===null)qwenSeen=morning?.status??null;
  const demo=`<details class="demo-tools"><summary>Demo tools</summary><div class="demo-tools-panel"><p class="footer">For presenting the demo. Not part of Mei Ling's work.</p><button data-advance ${clock==='10:00'?'disabled':''}>${icon('clock')}${advanceLabel()}</button><button id="start-early" class="ghost" title="Reset to 07:30, before the 9:00 run, to show the forecast">${icon('clock')}Start the day at 07:30</button><button data-send-new class="ghost" ${approved?'':'disabled'} title="${approved?'Ten new payments in the card payment company\'s new format, and one with two problems. None has been seen before.':'Approve the fix first. New payments before then would change the data the fix was tested on.'}">${icon('layers')}Send 11 new payments</button><button data-next-day class="ghost" title="The next morning. The demo replays the same file as that day's batch. An approved fix and the trust it earned carry over.">${icon('clock')}Go to the next morning</button><button id="reset-demo" class="ghost" title="Restore every case, the clock and fix approvals to 09:00">${icon('reset')}Reset demo</button></div></details>`;
  const forecastBtn=!approved&&!recall&&(dayStart?.day||1)===1&&clock==='09:00'?`<button id="see-forecast" title="Goes back to 07:30, before the 9:00 run, and shows what the run will find.">${icon('clock')}Preview the 07:30 forecast</button>`:'';
@@ -892,12 +895,14 @@ function todayView(){
   const headline=need?`${need} payment${need===1?' needs':'s need'} you today.${same>1?` ${same} have the same cause.`:''}`:`Nothing needs you right now.${sentForReview(cases)?` ${sentForReview(cases)} ${sentForReview(cases)===1?'is':'are'} with a reviewer.`:''}`;
   const panel=pick==='cause'?causePanel():pick==='waiting'?waitingPanel(group):pick==='check'?checkPanel(group):pick==='review'||pick==='undone'?heldPanel(group):listPanel(group);
   const stat=(label,value,tone='')=>`<div><span>${label}</span><b class="${tone}">${value}</b></div>`;
-  app.innerHTML=`<div class="td-head"><div>${kicker}<h1>${escape(headline)}</h1></div><div class="td-head-right">${forecastBtn}${demo}</div></div>`
+  app.innerHTML=`<section class="td-card td-stats" aria-label="Today in numbers">${stat('Payments today',s.total)}${stat('Handled without you',s.matched+s.known_fix-(groups.find(g=>g.id==='review')?.items.length||0))}${stat('Need you',need,need?'hot':'')}${stat('Sent for review',sentForReview(cases))}${stat('Waiting for a record',s.waiting)}</section>`
+  +todaySteps(groups)
+  +`<div class="td-head"><div>${kicker}<h1>${escape(headline)}</h1></div><div class="td-head-right">${forecastBtn}${demo}</div></div>`
   +dayBanner()+arrivalBanner()+recallPanel()
-  +`<section class="td-card td-stats" aria-label="Today in numbers">${stat('Payments today',s.total)}${stat('Handled without you',s.matched+s.known_fix-(groups.find(g=>g.id==='review')?.items.length||0))}${stat('Need you',need,need?'hot':'')}${stat('Sent for review',sentForReview(cases))}${stat('Waiting for a record',s.waiting)}</section>${agentsStrip()}
+  +`${agentsStrip()}
   <div class="td-cols"><section class="td-card td-list" aria-label="To do"><div class="td-list-head"><h2>To do</h2><span>${groups.length} groups</span></div><div class="td-list-cols"><span>Problem</span><span>Payments</span></div><ul>${groups.map(g=>todayRow(g,g.id===pick)).join('')}</ul><p class="td-list-foot">Click a row to see what to do. Nothing changes until you press a button on the right.</p></section>
   <section class="td-card td-panel" id="today-panel" aria-label="Details" aria-live="polite">${panel}</section></div>`
-  +todaySteps(groups);
+  ;
  }
  const on=(sel,fn)=>document.querySelector(sel)?.addEventListener('click',fn);
  on('#run-start',prepareDesk);on('#guide-results',()=>{view='metrics';render();});
