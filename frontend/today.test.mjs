@@ -122,3 +122,26 @@ test('trust earned on an earlier day carries into the next morning', () => {
   // Without the earlier trust, an approved fix with nothing checked is on probation.
   assert.equal(trustStatus({ approved: true, suspended: false, checks: none, carriedTrusted: false }).level, 'On probation');
 });
+
+import { agentBoard } from './today.mjs';
+
+test('the agent board counts what the lead agent sent to each specialist and what Qwen has reviewed', () => {
+  const rc = (case_id, specialists, reviewed = false) => ({ case_id, specialists, ...(reviewed ? { morning_ai: { mode: 'qwen-agent', ai_explanation: 'Found it.' } } : {}) });
+  const board = agentBoard([
+    rc('CASE-0001', ['reference', 'amount'], true),
+    rc('CASE-0002', ['reference']),
+    rc('CASE-0003', ['reference'], true),
+    rc('CASE-0004', ['amount']),
+    rc('CASE-0005', ['late_payment']),
+    rc('CASE-0006', ['missing_or_duplicate'], true),
+    rc('CASE-0007', []),
+  ]);
+  assert.equal(board.sent, 6);
+  assert.equal(board.reviewed, 3);
+  assert.equal(board.toTwo, 1);
+  assert.deepEqual(board.specialists.map(s => [s.key, s.assigned, s.reviewed]), [
+    ['reference', 3, 2], ['amount', 2, 1], ['late_payment', 1, 0], ['missing_or_duplicate', 1, 1],
+  ]);
+  // Nothing sent yet: every specialist is listed with zero.
+  assert.deepEqual(agentBoard([]).specialists.map(s => s.assigned), [0, 0, 0, 0]);
+});

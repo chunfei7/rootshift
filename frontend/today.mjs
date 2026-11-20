@@ -99,3 +99,21 @@ export function trustStatus({ approved, suspended, checks, carriedTrusted = fals
   }
   return { level: 'On probation', tone: 'warn', detail: flagged ? `${checks.confirmed} of ${flagged} double-checks done so far.` : 'Approved. Its work will be double-checked, one in ten.' };
 }
+
+/*
+  What the lead agent sent to each specialist, and how many of those Qwen has reviewed so far.
+  runCases: the backend run's cases ({case_id, specialists, morning_ai?}).
+*/
+export function agentBoard(runCases) {
+  const keys = ['reference', 'amount', 'late_payment', 'missing_or_duplicate'];
+  const sent = runCases.filter((r) => r.specialists?.length);
+  return {
+    sent: sent.length,
+    reviewed: sent.filter((r) => r.morning_ai).length,
+    toTwo: sent.filter((r) => r.specialists.length > 1).length,
+    specialists: keys.map((key) => {
+      const mine = sent.filter((r) => r.specialists.includes(key));
+      return { key, assigned: mine.length, reviewed: mine.filter((r) => r.morning_ai).length };
+    }),
+  };
+}
