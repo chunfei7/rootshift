@@ -690,6 +690,7 @@ function demoView(){
  <div class="actions"><select id="demo-inject-type" aria-label="Demo exception type">${[['PREFIX_MISMATCH','Prefix mismatch'],['AMOUNT_MISMATCH','Amount mismatch'],['DELAYED_SETTLEMENT','Delayed settlement'],['AMBIGUOUS','Ambiguous match'],['WRONG_VERSION','Wrong format version'],['PREFIX_COLLISION','Prefix collision']].map(([value,label])=>`<option value="${value}">${label}</option>`).join('')}</select><button class="primary" id="demo-inject">Inject exception</button></div>
  <p class="footer">${unresolved} open cases · ${clock} SGT. An exact match or collision may be handled without creating a new exception case.</p></section>
  <section class="panel demo-panel"><h2>Show what happens next</h2><p>Advance the simulated clock to receive delayed settlements. Safe, unique matches resolve after the backend checks pass.</p><div class="actions"><button id="demo-advance" ${clock==='10:00'?'disabled':''}>${advanceLabel()}</button><button id="demo-queue">Open exception queue</button><button id="demo-audit">View audit trail</button></div></section>
+ <section class="panel demo-panel"><h2>Show the 07:30 forecast</h2><p>Go back to 07:30, before the 9:00 run. ROOTSHIFT forecasts the morning's exceptions, and a fix approved early stops the ones that share a cause from opening.</p><button class="primary" id="demo-start-early">${icon('clock')}Start the day at 07:30</button></section>
  <section class="panel demo-panel"><h2>Start over</h2><p>Reset restores the synthetic cases, clock and rule approvals. This requires two clicks.</p><button class="ghost" id="reset-demo">${icon('reset')}Reset demo</button></section>`;
  document.querySelector('#open-evaluation').onclick=()=>{view='evaluation';render();};
  document.querySelector('#demo-next-payment').onclick=()=>act(async()=>{
@@ -699,6 +700,7 @@ function demoView(){
  },'One synthetic payment received. The backend checked it using the active rules.');
  document.querySelector('#demo-inject').onclick=()=>{const kind=document.querySelector('#demo-inject-type').value;act(async()=>{const result=await api('/simulation/inject',{type:kind});view='queue';if(result.case){type=result.case.type;query='';filter='All statuses';page=1;}},'Synthetic transaction injected. Queue and totals refreshed.');};
  document.querySelector('#demo-advance').onclick=advance;
+ document.querySelector('#demo-start-early').onclick=startEarly;
  document.querySelector('#demo-queue').onclick=()=>{view='queue';render();};
  document.querySelector('#demo-audit').onclick=()=>{view='audit';render();};
  document.querySelector('#reset-demo').onclick=e=>resetDemo(e.currentTarget);
@@ -1098,10 +1100,13 @@ function metrics(){
  const pct=(a,b)=>b?Math.round(a/b*100)+'%':'—';
  const tile=(value,label,sub)=>`<div class="kpi"><div class="kpi-value">${value}</div><div class="kpi-label">${label}</div><p>${sub}</p></div>`;
  const types=[...new Set(cases.map(c=>c.type))];
+ // Payments matched under a fix approved before the 9:00 run never reached a person's queue.
+ const prevented=cases.filter(c=>c.events.some(e=>e.type==='PREVENTED_BY_EARLY_APPROVAL')).length;
  const row=t=>{const s=stats.filter(x=>x.c.type===t);const r=s.filter(x=>x.c.status==='Resolved');const tm=r.map(x=>x.minutes).filter(m=>m!=null);
   return `<tr><td><span class="type"><span class="swatch k-${TYPES[t]}"></span>${t}</span></td><td class="num">${s.length}</td><td class="num">${r.length}</td><td class="num">${s.filter(x=>x.auto).length}</td><td class="num">${s.filter(x=>x.c.status==='Pending').length}</td><td class="num">${s.filter(x=>x.c.status!=='Resolved'&&x.c.status!=='Pending').length}</td><td class="num">${fmtMin(avg(tm))}</td><td class="num">${s.reduce((t,x)=>t+x.human,0)+new Set(s.flatMap(x=>x.c.events.filter(e=>actorKind(e.actor)==='person').map(batchOf).filter(Boolean))).size}</td></tr>`};
- app.innerHTML=heading('Results','How the exceptions in today\'s batch were handled, measured from the saved audit trail.')+composition()
+ app.innerHTML=heading('Results','How the exceptions in today\'s batch were handled, measured from the saved audit trail.')+dayBanner()+composition()
  +`<section class="kpis" aria-label="Key measures">
+  ${prevented?tile(`${cases.length-prevented}<span class="of">/ ${cases.length}</span>`,'Exceptions that opened',`The run found ${cases.length}. ${prevented} were covered by the fix approved at 07:30 and matched as the run found them, so they never reached the queue.`):''}
   ${tile(`${resolved.length}<span class="of">/ ${cases.length}</span>`,'Exceptions resolved',`${pct(resolved.length,cases.length)} of today's exceptions are matched and verified.`)}
   ${tile(auto.length,'Resolved with no person involved',`Rechecks that closed on their own. ${oneClick.length} more closed after one analyst click.`)}
   ${tile(humanActions,'Human actions recorded so far',`${resolved.length?`Assumed manual baseline: at least ${resolved.length} decision${resolved.length===1?'':'s'} to close the ${resolved.length} resolved case${resolved.length===1?'':'s'} by hand, one each. `:''}Recorded: ${[touched?`${touched} on individual case${touched===1?'':'s'}`:'',ruleHuman?`${ruleHuman} on the proposed fix`:'',batches.size?`${batches.size} Apply fix click${batches.size===1?'':'s'}`:''].filter(Boolean).join(', ')||'none yet'}.`)}
@@ -1110,7 +1115,7 @@ function metrics(){
  </section>
  <section class="panel"><div class="panel-head"><h2>By exception type</h2><p>What happened to each kind of exception.</p></div>
  <div class="table-wrap"><table><thead><tr><th>Exception type</th><th class="num">Cases</th><th class="num">Resolved</th><th class="num">No person needed</th><th class="num">Waiting</th><th class="num">Still open</th><th class="num">Avg time to resolve</th><th class="num">Human actions</th></tr></thead><tbody>${types.map(row).join('')}</tbody></table></div>
- <p class="footer">Times use the demo clock, which only moves when you advance it, so cases matched at 09:00 show under 1 minute. Amount mismatches are never resolved automatically; they always go to a person.</p></section>
+ <p class="footer">Times use the demo clock, which only moves when you advance it, so cases matched at 09:00 show under 1 minute. Amount mismatches are never resolved automatically; they always go to a person.${prevented?` The ${prevented} payments matched under the fix approved before the run each keep a case record for audit, and are counted here as resolved with no person needed.`:''}</p></section>
  <section class="panel"><h2>Refresh or start over</h2><p>Refresh reloads the latest saved results. Reset demo restores every case, the clock and rule approvals to 09:00.</p><div class="actions"><button id="reset">Refresh from backend</button><button id="reset-demo" class="ghost">${icon('reset')}Reset demo</button><button class="ghost" id="to-audit">View audit trail</button></div></section>`;
  document.querySelector('#reset').onclick=()=>act(async()=>{},'Latest backend state loaded.');
  document.querySelector('#reset-demo').onclick=e=>resetDemo(e.currentTarget);
