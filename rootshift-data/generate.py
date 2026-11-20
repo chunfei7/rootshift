@@ -30,10 +30,10 @@ for scenario, count in groups:
                       business_date='2026-10-19', direction='OUTBOUND')
         ledger.append(dict(ledger_id=lid, source_system='LEDGER_A',
                            expected_settlement_system=source,
-                           booked_at='2026-10-19T08:00:00+08:00', **common))
+                           booked_at='2026-10-19T06:00:00+08:00', **common))
         settlement = dict(settlement_id=sid, source_system=source,
                           format_version='2' if source == 'SETTLEMENT_B' else '1',
-                          received_at='2026-10-19T08:30:00+08:00', **common)
+                          received_at='2026-10-19T07:00:00+08:00', **common)
         candidates = [sid]
         action = 'MATCH'
         after_rule = 'MATCH'
@@ -59,7 +59,7 @@ for scenario, count in groups:
             action = after_rule = 'PENDING'
             arrives = offset < 16
             final = 'MATCH' if arrives else 'ESCALATE_OVERDUE'
-            logs.append(dict(event_id=f'LOG-{lid}', timestamp='2026-10-19T08:50:00+08:00',
+            logs.append(dict(event_id=f'LOG-{lid}', timestamp='2026-10-19T07:20:00+08:00',
                              source_system=source, reference=ref, event_type='PROCESSING',
                              message='Settlement processing has not completed.',
                              deadline_at='2026-10-19T10:00:00+08:00'))
@@ -105,9 +105,9 @@ for gap in EXTRA_MIXED_GAPS:
                   business_date='2026-10-19', direction='OUTBOUND')
     ledger.append(dict(ledger_id=lid, source_system='LEDGER_A',
                        expected_settlement_system='SETTLEMENT_B',
-                       booked_at='2026-10-19T08:00:00+08:00', **common))
+                       booked_at='2026-10-19T06:00:00+08:00', **common))
     settlements.append(dict(settlement_id=sid, source_system='SETTLEMENT_B', format_version='2',
-                            received_at='2026-10-19T08:30:00+08:00',
+                            received_at='2026-10-19T07:00:00+08:00',
                             **dict(common, reference='OCBC-' + ref,
                                    amount_minor=common['amount_minor'] + gap)))
     truth.append(dict(ledger_id=lid, scenario='mixed_reference_amount', candidate_settlement_ids=[sid],

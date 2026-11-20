@@ -587,7 +587,7 @@ function forecastView(){
   ?(m.carried?.approved
    ?`<div class="notice ok">${icon('check')}<p><strong>Already handled. Nothing to approve.</strong> ROOTSHIFT was told about this problem on day ${escape(m.carried.approved_on_day)}. The same fix covers today's ${e.already_handled} payments.</p></div><p>${chip('Trust: '+(m.carried.trusted?'Trusted':'On probation'),m.carried.trusted?'ok':'warn')}</p><p class="footer">The rules still check amount, account and date on every payment, and one in ten is sent to you to double-check. Demo note: day ${escape(m.day)} replays the same synthetic file, so the payments are the same as day 1.</p>`
    :`<div class="notice ok">${icon('check')}<p><strong>Fix approved at ${escape(m.time)}.</strong> ${e.preventable} exceptions will not open at 9:00. The rules still check every payment before linking it.</p></div>`)
-  :`<ol class="fix-steps"><li class="${tested?'done':'current'}"><b>1. Review the suggested fix</b><span>Its scope comes from the incoming file. The backend checks counterexamples and rehearses today's file. Nothing changes yet.</span>${!entry||!OPEN.includes(entry.status)?'<button id="fix-agent" class="primary">Prepare and test fix</button>':''}${entry?.status==='PROPOSED'?'<p>Test this version on the Fixes page.</p>':''}${failed?`<div class="notice warn">${icon('alert')}<p>This version failed its tests. Review or narrow its scope on the Fixes page.</p></div>`:''}</li>
+  :`<ol class="fix-steps"><li class="${tested?'done':'current'}"><b>1. Review the suggested fix</b><span>Its scope comes from the incoming file. The backend checks counterexamples and rehearses today's file. Nothing changes yet.</span>${!entry||!OPEN.includes(entry.status)?'<button id="fix-agent" class="primary">Prepare and test fix</button>':''}${entry?.status==='PROPOSED'?'<p>Test this version on the Fixes page.</p>':''}${failed?`<div class="notice warn">${icon('alert')}<p>This fix failed its tests, so it stays switched off. You can still start the 9:00 run: these payments will open for a person. The failed test is on the Fixes page.</p></div>`:''}</li>
   <li class="${tested?'current':''}"><b>2. Approve it before the run</b><span>A manager signs off once, with a reason.</span>${tested?`<p class="fix-result ok">${icon('check')}${escape(tests)}</p><label for="fix-reason">Reason</label><textarea id="fix-reason" placeholder="e.g. Tests passed; the fix only covers the card payment company's new file format."></textarea><button class="primary" id="fix-approve">Approve fix</button>`:''}</li></ol>`;
  const types=Object.entries(e.by_type).sort((a,b)=>b[1]-a[1]).map(([t,c])=>{const f=FORECAST_TYPE[t]||[t.toLowerCase(),''];return `<li class="${t==='Prefix mismatch'?(ok?'prevented':'cause-row'):''}"><b>${c}</b><span><strong>${escape(f[0])}</strong>${escape(t==='Prefix mismatch'&&ok?(m.carried?.approved?`Covered by the fix approved on day ${m.carried.approved_on_day}. They will not open.`:'Covered by the fix you approved. They will not open.'):f[1])}</span></li>`;}).join('');
  app.innerHTML=heading(m.day>1?`Day ${m.day}: before the morning run`:'Before the morning run',`Good morning, Mei Ling. It is ${escape(m.time)}${m.day>1?' on day '+m.day:''} and the 9:00 run has not started. This is what it will find.`,actions)
@@ -719,12 +719,13 @@ const clip=(s,n=150)=>{s=String(s||'');return s.length>n?s.slice(0,n-1).trimEnd(
 function agentsStrip(){
  if(!run)return '';
  noteFindings();
- const board=agentBoard(run.cases),working=morningPending(),off=morning?.status==='unavailable';
+ const stopped=new Set(cases.filter(c=>c.events.some(e=>e.type==='PREVENTED_BY_EARLY_APPROVAL')).map(c=>c.id));
+ const board=agentBoard(run.cases,{prevented:id=>stopped.has(id)}),working=morningPending(),off=morning?.status==='unavailable';
  const spec=s=>`<li class="${s.assigned&&s.reviewed===s.assigned?'done':''}"><b>${escape(agentName(s.key))}</b><span>${s.assigned} sent${s.assigned?` · ${s.reviewed} reviewed`:''}</span></li>`;
  const line=latestFinding?`<p class="td-agents-latest"><b>${escape(agentName(latestFinding.agent))} · ${escape(latestFinding.case_id)}:</b> ${escape(clip(latestFinding.text))}</p>`
   :`<p class="td-agents-latest">${working?'The specialists are investigating. Their findings appear here as they arrive.':off?'Qwen is not running, so the specialists have not reported. The rules sorted every payment, and everything still works.':'The lead agent has sent each problem to its specialist.'}</p>`;
  return `<section class="td-card td-agents" id="agents-strip" aria-label="Agents at work">
- <div class="td-agents-row"><div class="td-lead-agent"><b>Lead agent</b><span>Sent ${board.sent} problems${board.toTwo?`, ${board.toTwo} to two agents`:''}</span></div>
+ <div class="td-agents-row"><div class="td-lead-agent"><b>Lead agent</b><span>Sent ${board.sent} problems${board.toTwo?`, ${board.toTwo} to two agents`:''}${board.byFix?`. ${board.byFix} more never opened`:''}</span></div>
  <span class="td-agents-arrow" aria-hidden="true">${icon('arrow')}</span>
  <ul>${board.specialists.map(spec).join('')}</ul>
  <details class="td-who"><summary>Who does what</summary><div class="td-who-panel"><div class="roster">${Object.entries(AGENTS).map(([k,a])=>`<div class="agent ${k==='person'?'person':k==='orchestrator'?'lead':''}"><b>${escape(k==='orchestrator'?'Lead agent (orchestrator)':a.name)}</b><p>${escape(a.role)}</p></div>`).join('')}</div><p class="footer">Agents read and explain. Rules match and check. People approve fixes and decide every risky payment.</p></div></details></div>
@@ -741,7 +742,7 @@ function agentNote(g){
 }
 const reviewedMark=id=>runCase(id)?.morning_ai?`<span class="td-reviewed" title="Reviewed by a Qwen specialist">${icon('check')}<span class="sr-only">Reviewed by Qwen</span></span>`:'';
 function todayData(){
- const groups=todayGroups({cases,outcome:id=>runCase(id)?.outcome});
+ const groups=todayGroups({cases,outcome:id=>runCase(id)?.outcome,underReview});
  // The picked row stays picked while she works on it, so she sees it turn to Done.
  const pick=todayPick=groups.some(g=>g.id===todayPick)?todayPick:defaultGroup(groups);
  return {groups,pick,group:groups.find(g=>g.id===pick)};
@@ -805,6 +806,14 @@ function listPanel(g){
  <div class="td-table-box"><table class="td-table"><thead><tr>${head}</tr></thead><tbody>${g.items.map(row).join('')}</tbody></table></div>
  <div class="td-actions"><button class="primary" data-today-review="${g.id}">Send ${n===1?'it':'all '+n} for review</button><button class="td-link" data-open="${escape(g.items[0].id)}">Open them one by one</button></div></div>`;
 }
+// Payments a person now holds because of a recall: matches under review, and a match that was undone.
+function heldPanel(g){
+ const review=g.id==='review',n=g.items.length;
+ if(!n)return panelHead(g.title,chip('Done','ok'))+`<div class="td-panel-body"><p>Nothing is left in this group.</p></div>`;
+ return panelHead(review?`${n} match${n===1?' is':'es are'} under review`:`${n} payment${n===1?' is':'s are'} with a reviewer`,chip('A person decides','warn'))+`<div class="td-panel-body">
+ <p class="td-lead">${review?'The fix that matched these is switched off after a reported problem. Nothing has been undone. A manager decides in the panel at the top of the page. Until then they count as needing a person.':'These were taken out of the automatic fix, so a reviewer decides each one. A match that a manager undid after a report is listed here.'}</p>
+ <div class="td-table-box"><table class="td-table"><thead><tr><th>Payment</th><th class="num">Amount</th><th>Status</th></tr></thead><tbody>${g.items.map(c=>`<tr><td><button class="td-link mono" data-open="${escape(c.id)}">${escape(c.id)}</button></td><td class="num mono">${money(c.l)}</td><td>${review?'Matched, under review':'With a reviewer'}</td></tr>`).join('')}</tbody></table></div></div>`;
+}
 function waitingPanel(g){
  const n=g.items.length;
  if(!n)return panelHead('Waiting for a record',chip(g.total?'Done':'Nothing to do',g.total?'ok':''))+`<div class="td-panel-body"><p>No payments are waiting for a record right now.</p></div>`;
@@ -842,11 +851,11 @@ function todayView(){
  }else{
   const {groups,pick,group}=todayData(),need=needsYou(groups),same=groups.find(g=>g.id==='cause').items.length,s=run.summary;
   const headline=need?`${need} payment${need===1?' needs':'s need'} you today.${same>1?` ${same} have the same cause.`:''}`:'Nothing needs you right now.';
-  const panel=pick==='cause'?causePanel():pick==='waiting'?waitingPanel(group):pick==='check'?checkPanel(group):listPanel(group);
+  const panel=pick==='cause'?causePanel():pick==='waiting'?waitingPanel(group):pick==='check'?checkPanel(group):pick==='review'||pick==='undone'?heldPanel(group):listPanel(group);
   const stat=(label,value,tone='')=>`<div><span>${label}</span><b class="${tone}">${value}</b></div>`;
   app.innerHTML=`<div class="td-head"><div>${kicker}<h1>${escape(headline)}</h1></div><div class="td-head-right">${demo}</div></div>`
   +dayBanner()+arrivalBanner()+recallPanel()
-  +`<section class="td-card td-stats" aria-label="Today in numbers">${stat('Payments today',s.total)}${stat('Handled without you',s.matched+s.known_fix)}${stat('Need you',need,need?'hot':'')}${stat('Waiting for a record',s.waiting)}</section>${agentsStrip()}
+  +`<section class="td-card td-stats" aria-label="Today in numbers">${stat('Payments today',s.total)}${stat('Handled without you',s.matched+s.known_fix-(groups.find(g=>g.id==='review')?.items.length||0))}${stat('Need you',need,need?'hot':'')}${stat('Waiting for a record',s.waiting)}</section>${agentsStrip()}
   <div class="td-cols"><section class="td-card td-list" aria-label="To do"><div class="td-list-head"><h2>To do</h2><span>${groups.length} groups</span></div><div class="td-list-cols"><span>Problem</span><span>Payments</span></div><ul>${groups.map(g=>todayRow(g,g.id===pick)).join('')}</ul><p class="td-list-foot">Click a row to see what to do. Nothing changes until you press a button on the right.</p></section>
   <section class="td-card td-panel" id="today-panel" aria-label="Details" aria-live="polite">${panel}</section></div>`
   +todaySteps(groups);
@@ -909,6 +918,8 @@ const AGENT_NAMES={reference:'Reference agent',late_payment:'Late-payment agent'
 const DECISION_LABEL={ESCALATE:'Send for review',KEEP_OPEN:'Keep open for investigation'};
 const counts=()=>({resolved:cases.filter(c=>c.status==='Resolved').length,pending:cases.filter(c=>c.status==='Pending').length,escalated:cases.filter(c=>c.status==='Escalated').length});
 const prefixCases=()=>cases.filter(c=>c.type==='Prefix mismatch');
+// A payment with two problems is stored as an unmatched transaction; show what it actually is.
+const typeName=c=>c.raw?.proposed_action==='ESCALATE_MIXED'?'Two problems':c.type;
 const prefixRef=r=>r.startsWith(PREFIX)?`<mark>${PREFIX}</mark>${escape(r.slice(PREFIX.length))}`:escape(r);
 
 // The 200 transactions as one bar: matched, plus each open exception type.
@@ -989,7 +1000,7 @@ function rows(){
  const list=cases.filter(c=>(filter==='All statuses'||c.status===filter)&&(type==='All types'||c.type===type)&&(c.id+' '+c.l.reference).toLowerCase().includes(query.toLowerCase()));
  const pages=Math.max(1,Math.ceil(list.length/PAGE_SIZE));page=Math.min(Math.max(page,1),pages);
  const start=(page-1)*PAGE_SIZE,shown=list.slice(start,start+PAGE_SIZE);
- document.querySelector('#rows').innerHTML=shown.map(c=>`<tr><td><button class="case-link" data-case="${c.id}">${c.id}</button><span class="sub-ref">${escape(c.l.reference)}</span></td><td><span class="type"><span class="swatch k-${TYPES[c.type]}"></span>${c.type}</span>${riskBadge(c)}</td><td class="num">${money(c.l)}</td><td>${badge(c)}</td><td><button class="next queue-action" data-next-case="${escape(c.id)}" aria-label="${escape(nextAction(c))} for ${escape(c.id)}">${nextAction(c)}${icon('chevron')}</button></td></tr>`).join('')||'<tr><td colspan="5" class="empty">No cases match these filters. Clear the search or choose another status.</td></tr>';
+ document.querySelector('#rows').innerHTML=shown.map(c=>`<tr><td><button class="case-link" data-case="${c.id}">${c.id}</button><span class="sub-ref">${escape(c.l.reference)}</span></td><td><span class="type"><span class="swatch k-${TYPES[c.type]}"></span>${typeName(c)}</span>${riskBadge(c)}</td><td class="num">${money(c.l)}</td><td>${badge(c)}</td><td><button class="next queue-action" data-next-case="${escape(c.id)}" aria-label="${escape(nextAction(c))} for ${escape(c.id)}">${nextAction(c)}${icon('chevron')}</button></td></tr>`).join('')||'<tr><td colspan="5" class="empty">No cases match these filters. Clear the search or choose another status.</td></tr>';
  document.querySelector('#clear-case-filters').hidden=!query&&filter==='All statuses'&&type==='All types';
  document.querySelector('#result-count').textContent=list.length?`Showing ${start+1}–${start+shown.length} of ${list.length}${list.length<cases.length?` (filtered from ${cases.length})`:''} exceptions`:`0 of ${cases.length} exceptions`;
  const pager=document.querySelector('#pager');
@@ -1071,7 +1082,7 @@ function detail(){
    <details class="case-secondary" data-case-fold="checks"><summary>Matching checks</summary>${checksList}<p class="footer">ROOTSHIFT also checks that neither record is already linked and that the settlement matches only this bank record.</p></details>`;
  app.innerHTML=`<div class="case-workspace" data-case-workspace="${escape(c.id)}">
  <button class="back ghost case-back" id="back">${icon('back')}Back to ${({desk:'the desk',queue:'all cases',audit:'the audit trail'})[view]||'the desk'}</button>
- <header class="heading case-heading"><div><h1 tabindex="-1">${escape(c.id)} <span aria-hidden="true">·</span> ${escape(c.type)}</h1>
+ <header class="heading case-heading"><div><h1 tabindex="-1">${escape(c.id)} <span aria-hidden="true">·</span> ${escape(typeName(c))}</h1>
  <div class="heading-meta"><span class="mono">${escape(c.l.reference)}</span><span>${money(c.l)}</span>${badge(c)}${riskBadge(c)}</div></div></header>
  <div class="case-tabs" role="tablist" aria-label="Case sections">${Object.entries(CASE_SECTIONS).map(([key,label])=>
   `<button type="button" id="case-tab-${key}" data-case-tab="${key}" role="tab" aria-controls="case-panel-${key}">${label}</button>`).join('')}</div>
@@ -1369,7 +1380,7 @@ const fmtMin=m=>m==null?'—':m<1?'under 1 min':`${Math.round(m)} min`;
 // ---------- Performance (Process Owner) ----------
 function metrics(){
  const stats=cases.map(c=>({c,...caseStats(c)}));
- const resolved=stats.filter(s=>s.c.status==='Resolved'),auto=stats.filter(s=>s.auto),oneClick=stats.filter(s=>s.byPerson);
+ const resolved=stats.filter(s=>s.c.status==='Resolved'),auto=stats.filter(s=>s.auto&&!underReview(s.c.id)),oneClick=stats.filter(s=>s.byPerson);
  const touched=stats.filter(s=>s.human>0).length;
  const ruleHuman=ruleEvents.filter(e=>actorKind(e.actor)==='person').length;
  const batches=new Set(cases.flatMap(c=>c.events.filter(e=>actorKind(e.actor)==='person').map(batchOf).filter(Boolean)));
@@ -1390,7 +1401,7 @@ function metrics(){
   ${tile(auto.length,'Resolved with no person involved',`Rechecks that closed on their own. ${oneClick.length} more closed after one analyst click.`)}
   ${tile(humanActions,'Human actions recorded so far',`${resolved.length?`Assumed manual baseline: at least ${resolved.length} decision${resolved.length===1?'':'s'} to close the ${resolved.length} resolved case${resolved.length===1?'':'s'} by hand, one each. `:''}Recorded: ${[touched?`${touched} on individual case${touched===1?'':'s'}`:'',ruleHuman?`${ruleHuman} on the proposed fix`:'',batches.size?`${batches.size} Apply fix click${batches.size===1?'':'s'}`:''].filter(Boolean).join(', ')||'none yet'}.`)}
   ${tile(fmtMin(avg(times)),'Average time to resolve',`From detection to verified match, on the demo clock (${times.length} case${times.length===1?'':'s'}).`)}
-  ${tile(acc.denominator?`${acc.numerator}<span class="of">/ ${acc.denominator}</span>`:'—','Links that passed verification',acc.denominator?'Every link is re-checked after it is made. Failed checks keep the case open.':'No links made yet.')}
+  ${tile(acc.denominator?`${Math.min(acc.numerator,acc.denominator)}<span class="of">/ ${acc.denominator}</span>`:'—','Links that passed verification',acc.denominator?'Every link is re-checked after it is made. Failed checks keep the case open.':'No links made yet.')}
  </section>
  <section class="panel"><div class="panel-head"><h2>By exception type</h2><p>What happened to each kind of exception.</p></div>
  <div class="table-wrap"><table><thead><tr><th>Exception type</th><th class="num">Cases</th><th class="num">Resolved</th><th class="num">No person needed</th><th class="num">Waiting</th><th class="num">Still open</th><th class="num">Avg time to resolve</th><th class="num">Human actions</th></tr></thead><tbody>${types.map(row).join('')}</tbody></table></div>

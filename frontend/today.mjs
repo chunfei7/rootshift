@@ -7,6 +7,8 @@ const GROUPS = [
   { id: 'amount', title: 'Amounts differ', hint: 'The money is not the same', tag: 'You decide' },
   { id: 'unclear', title: 'No clear match', hint: 'More than one record fits, or none does', tag: 'You decide' },
   { id: 'overdue', title: 'Still missing after the deadline', hint: 'The record never arrived', tag: 'You decide', optional: true },
+  { id: 'undone', title: 'With a reviewer', hint: 'Taken out of the automatic fix', tag: 'You decide', optional: true },
+  { id: 'review', title: 'Under review', hint: 'Their fix is switched off until a manager decides', tag: 'You decide', optional: true },
   { id: 'waiting', title: 'Waiting for a record', hint: 'Most arrive by 09:15', tag: 'Wait' },
   { id: 'check', title: 'Double-check', hint: 'One in ten automatic fixes', tag: 'Check', optional: true },
 ];
@@ -23,13 +25,14 @@ function kindOf(c) {
 /*
   cases:   the desk's cases ({id, type, status, raw})
   outcome: id -> 'needs_person' | 'waiting' | 'matched' | 'known_fix' (from the backend's run)
+  underReview: id -> true while the fix that matched this payment is suspended (a recall)
   Returns every group in a fixed order. items are the payments still open in that group;
   total is how many it ever held; done means it had some and none are left.
 */
-export function todayGroups({ cases, outcome }) {
+export function todayGroups({ cases, outcome, underReview = () => false }) {
   const decided = (c) => Boolean(c.raw?.reviewer?.decision);
-  const open = { cause: [], two: [], amount: [], unclear: [], overdue: [], waiting: [], check: [] };
-  const total = { cause: 0, two: 0, amount: 0, unclear: 0, overdue: 0, waiting: 0, check: 0 };
+  const open = { cause: [], two: [], amount: [], unclear: [], overdue: [], undone: [], review: [], waiting: [], check: [] };
+  const total = { cause: 0, two: 0, amount: 0, unclear: 0, overdue: 0, undone: 0, review: 0, waiting: 0, check: 0 };
 
   for (const c of cases) {
     const kind = kindOf(c);
@@ -48,7 +51,11 @@ export function todayGroups({ cases, outcome }) {
 
     total[kind] += 1;
     if (kind === 'cause') {
-      if (c.status !== 'Resolved' && c.status !== 'Escalated' && !decided(c)) open.cause.push(c);
+      // A match that was undone, or a payment sent to a reviewer, still needs a person.
+      if (c.status === 'Escalated') { total.undone += 1; if (!decided(c)) open.undone.push(c); }
+      // Matched, but the fix is suspended: it is not handled until a manager decides.
+      else if (underReview(c.id)) { total.review += 1; open.review.push(c); }
+      else if (c.status !== 'Resolved' && !decided(c)) open.cause.push(c);
     } else if (state === 'needs_person' && !decided(c)) {
       open[kind].push(c);
     }
@@ -103,12 +110,15 @@ export function trustStatus({ approved, suspended, checks, carriedTrusted = fals
 /*
   What the lead agent sent to each specialist, and how many of those Qwen has reviewed so far.
   runCases: the backend run's cases ({case_id, specialists, morning_ai?}).
+  prevented: id -> true when a fix approved before the run matched the payment, so it never opened.
 */
-export function agentBoard(runCases) {
+export function agentBoard(runCases, { prevented = () => false } = {}) {
   const keys = ['reference', 'amount', 'late_payment', 'missing_or_duplicate'];
-  const sent = runCases.filter((r) => r.specialists?.length);
+  const routed = runCases.filter((r) => r.specialists?.length);
+  const sent = routed.filter((r) => !prevented(r.case_id));
   return {
     sent: sent.length,
+    byFix: routed.length - sent.length,
     reviewed: sent.filter((r) => r.morning_ai).length,
     toTwo: sent.filter((r) => r.specialists.length > 1).length,
     specialists: keys.map((key) => {

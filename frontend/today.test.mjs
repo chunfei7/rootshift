@@ -145,3 +145,38 @@ test('the agent board counts what the lead agent sent to each specialist and wha
   // Nothing sent yet: every specialist is listed with zero.
   assert.deepEqual(agentBoard([]).specialists.map(s => s.assigned), [0, 0, 0, 0]);
 });
+
+test('while a fix is suspended, its matches need a person and an undone match is not lost', () => {
+  const cases = [
+    c('CASE-0002', 'Prefix mismatch', 'Resolved'),
+    c('CASE-0003', 'Prefix mismatch', 'Resolved'),
+    c('CASE-0011', 'Prefix mismatch', 'Escalated'),
+    c('CASE-0004', 'Amount mismatch'),
+  ];
+  const outcome = outcomes({
+    'CASE-0002': 'known_fix', 'CASE-0003': 'known_fix', 'CASE-0011': 'needs_person', 'CASE-0004': 'needs_person',
+  });
+  const groups = todayGroups({ cases, outcome, underReview: (id) => id === 'CASE-0002' || id === 'CASE-0003' });
+  const g = byId(groups);
+  assert.deepEqual(g.review.items.map((x) => x.id), ['CASE-0002', 'CASE-0003']);
+  assert.deepEqual(g.undone.items.map((x) => x.id), ['CASE-0011']);
+  assert.equal(needsYou(groups), 4);
+
+  // With no recall, neither group is listed.
+  const plain = byId(todayGroups({ cases: [cases[0], cases[1], cases[3]], outcome }));
+  assert.equal(plain.review, undefined);
+  assert.equal(plain.undone, undefined);
+});
+
+test('payments stopped by a fix approved before the run were never sent to an agent', () => {
+  const rows = [
+    { case_id: 'A', specialists: ['reference'] },
+    { case_id: 'B', specialists: ['reference'] },
+    { case_id: 'C', specialists: ['amount'], morning_ai: {} },
+  ];
+  const board = agentBoard(rows, { prevented: (id) => id === 'A' });
+  assert.equal(board.sent, 2);
+  assert.equal(board.byFix, 1);
+  assert.equal(board.specialists.find((s) => s.key === 'reference').assigned, 1);
+  assert.equal(agentBoard(rows).byFix, 0);
+});
