@@ -110,3 +110,15 @@ test('a fix earns trust in steps, and loses it when a double-check fails', () =>
   // Approved with nothing to double-check yet is still probation, not trusted.
   assert.equal(trustStatus({ approved: true, suspended: false, checks: none }).level, 'On probation');
 });
+
+test('trust earned on an earlier day carries into the next morning', () => {
+  const none = { pending: 0, confirmed: 0, problem: 0 };
+  const carried = trustStatus({ approved: true, suspended: false, checks: none, carriedTrusted: true });
+  assert.equal(carried.level, 'Trusted');
+  assert.match(carried.detail, /earlier day/);
+  // Still trusted while today's double-checks are waiting, but not if one reports a problem.
+  assert.equal(trustStatus({ approved: true, suspended: false, checks: { pending: 4, confirmed: 0, problem: 0 }, carriedTrusted: true }).level, 'Trusted');
+  assert.equal(trustStatus({ approved: false, suspended: true, checks: { pending: 3, confirmed: 0, problem: 1 }, carriedTrusted: true }).level, 'Switched off');
+  // Without the earlier trust, an approved fix with nothing checked is on probation.
+  assert.equal(trustStatus({ approved: true, suspended: false, checks: none, carriedTrusted: false }).level, 'On probation');
+});

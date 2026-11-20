@@ -52,6 +52,16 @@ function save(data) {
   `).run(JSON.stringify(data));
 }
 
+/*
+  A new morning: the last recall is closed history, but what the
+  fix learned from it stays. Learned tests are kept.
+*/
+export function startNewDayRecall() {
+  const data = load();
+  data.recall = null;
+  save(data);
+}
+
 export function clearRecall() {
   db.prepare("DELETE FROM recall_state").run();
 }

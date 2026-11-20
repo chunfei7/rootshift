@@ -22,7 +22,8 @@ import db from "../database.js";
 
 import {
   runReconciliation,
-  getCurrentTime
+  getCurrentTime,
+  getCases
 } from "./reconciliationService.js";
 
 import {
@@ -51,7 +52,8 @@ import {
 } from "../seed.js";
 
 import {
-  clearRecall
+  clearRecall,
+  startNewDayRecall
 } from "./recallService.js";
 
 export const EARLY_TIME = "07:30";
@@ -72,11 +74,23 @@ function state() {
   return db.prepare("SELECT * FROM morning_state WHERE id = 1").get() || null;
 }
 
-function setState(phase, result = null) {
+const NOTHING_CARRIED = { approved: false, trusted: false, approved_on_day: null };
+
+/*
+  What the morning knows about itself: which day it is, what was
+  carried over from earlier days, and the result once the run is done.
+*/
+function meta() {
+  const row = state();
+  const saved = row?.result ? JSON.parse(row.result) : {};
+  return { day: saved.day || 1, carried: saved.carried || NOTHING_CARRIED, result: saved.result || null };
+}
+
+function setState(phase, { day = 1, carried = NOTHING_CARRIED, result = null } = {}) {
   db.prepare(`
     INSERT INTO morning_state (id, phase, result) VALUES (1, ?, ?)
     ON CONFLICT(id) DO UPDATE SET phase = excluded.phase, result = excluded.result
-  `).run(phase, result ? JSON.stringify(result) : null);
+  `).run(phase, JSON.stringify({ day, carried, result }));
   cache = null;
 }
 
@@ -246,7 +260,9 @@ function buildForecast() {
       // What reaches a person's queue at 9:00, with and without the fix.
       opening_without_fix: run.exceptions_found,
       opening_with_fix: run.exceptions_found - preventable,
-      preventable
+      preventable,
+      // Covered by a fix approved on an earlier day: nothing to approve today.
+      already_handled: meta().carried.approved ? run.closed_by_approved_fix : 0
     }
   };
 
@@ -264,8 +280,11 @@ export function getMorning() {
   if (!row) return { phase: "normal" };
 
   if (row.phase === "before_run") {
+    const { day, carried } = meta();
     return {
       phase: "before_run",
+      day,
+      carried,
       time: EARLY_TIME,
       run_time: getCurrentTime(),
       fix: fixStatus(),
@@ -273,10 +292,8 @@ export function getMorning() {
     };
   }
 
-  return {
-    phase: row.phase,
-    result: row.result ? JSON.parse(row.result) : null
-  };
+  const { day, carried, result } = meta();
+  return { phase: row.phase, day, carried, result };
 }
 
 /*
@@ -291,6 +308,42 @@ export function startEarlyMorning() {
   clearOrchestratorRun();
   forgetOrchestratorJob();
   setState("before_run");
+  syncValidation();
+  return getMorning();
+}
+
+/*
+  The next morning. Fresh payments arrive, but an approved fix, the
+  trust it earned and the tests it learned all carry over, so a problem
+  ROOTSHIFT has already been told about needs nothing from anyone.
+*/
+export function startNextMorning() {
+  const previous = meta();
+  const day = previous.day + 1;
+  const approved = fixApproved();
+  const checks = getCases().map((c) => c.spot_check).filter(Boolean);
+  const cleanToday = checks.length > 0 && checks.every((s) => s.status === "confirmed");
+  const carried = {
+    approved,
+    // Trust is earned when every double-check came back clean, and kept unless one reports a problem.
+    trusted: approved && !checks.some((s) => s.status === "problem") && (previous.carried.trusted || cleanToday),
+    approved_on_day: approved ? (previous.carried.approved_on_day ?? previous.day) : null
+  };
+  const registry = db.prepare("SELECT value FROM runtime_state WHERE key = 'registry'").get();
+
+  seedDemoData({ reconcile: false });
+  forgetCaseInvestigationJobs();
+  resetRuntime();
+  if (approved && registry) {
+    db.prepare(`
+      INSERT INTO runtime_state (key, value) VALUES ('registry', ?)
+      ON CONFLICT(key) DO UPDATE SET value = excluded.value
+    `).run(registry.value);
+  }
+  startNewDayRecall();
+  clearOrchestratorRun();
+  forgetOrchestratorJob();
+  setState("before_run", { day, carried });
   syncValidation();
   return getMorning();
 }
@@ -346,7 +399,10 @@ export function runMorning() {
   }
 
   const forecast = buildForecast().expected_at_run;
+  const { day, carried } = meta();
   const approvedEarly = fixApproved();
+  // Approved on an earlier day and still in force: today needed no approval at all.
+  const noApprovalNeeded = approvedEarly && carried.approved;
   const rule = approvedEarly ? syncValidation().activeRule() : null;
 
   let prevented = 0;
@@ -374,7 +430,9 @@ export function runMorning() {
         mark.run(
           row.case_id,
           getCurrentTime(),
-          `The ${rule.id} v${rule.version || 1} fix was approved at ${EARLY_TIME}, before the run. This payment was matched as the run found it and never waited for a person.`
+          noApprovalNeeded
+            ? `The ${rule.id} v${rule.version || 1} fix was approved on day ${carried.approved_on_day} and still applies. No approval was needed today: this payment was matched as the run found it and never waited for a person.`
+            : `The ${rule.id} v${rule.version || 1} fix was approved at ${EARLY_TIME}, before the run. This payment was matched as the run found it and never waited for a person.`
         );
       }
       prevented = covered.length;
@@ -383,15 +441,16 @@ export function runMorning() {
     const found = db.prepare("SELECT COUNT(*) AS n FROM reconciliation_cases").get().n;
     const open = db.prepare("SELECT COUNT(*) AS n FROM reconciliation_cases WHERE status <> 'Resolved'").get().n;
 
-    setState("after_run", {
+    setState("after_run", { day, carried, result: {
       approved_early: approvedEarly,
-      approved_at: approvedEarly ? EARLY_TIME : null,
+      approved_at: noApprovalNeeded ? `day ${carried.approved_on_day}` : approvedEarly ? EARLY_TIME : null,
+      no_approval_needed: noApprovalNeeded,
       forecast_without_fix: forecast.opening_without_fix,
       forecast_with_fix: forecast.opening_with_fix,
       exceptions_found: found,
       prevented,
       opened_for_people: open
-    });
+    } });
   })();
 
   syncValidation();

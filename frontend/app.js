@@ -578,17 +578,19 @@ function forecastView(){
  const m=dayStart,e=m.expected_at_run,p=m.incoming_file.main_pattern,n=m.notices[0],ok=m.fix.approved;
  const entry=ruleEntries.filter(r=>r.rule_id===RULE).at(-1),tested=entry?.status==='TESTED_PASS',failed=entry?.status==='TESTED_FAIL';
  const sys=x=>SYS_NAME[x]||x,ex=p?.examples?.[0];
- const actions=`<details class="demo-tools"><summary>Demo tools</summary><div class="demo-tools-panel"><p class="footer">For presenting the demo. Not part of Mei Ling's work.</p><button id="start-early" class="ghost">${icon('clock')}Restart at 07:30</button><button id="reset-demo" class="ghost" title="Restore every case, the clock and fix approvals to 09:00">${icon('reset')}Reset demo</button></div></details>`;
+ const actions=`<details class="demo-tools"><summary>Demo tools</summary><div class="demo-tools-panel"><p class="footer">For presenting the demo. Not part of Mei Ling's work.</p><button id="start-early" class="ghost">${icon('clock')}Restart day 1 at 07:30</button><button id="reset-demo" class="ghost" title="Restore every case, the clock and fix approvals to 09:00">${icon('reset')}Reset demo</button></div></details>`;
  const report=latestTestReport&&entry&&latestTestReport.version===entry.version?latestTestReport.result:null;
  const tests=report?`Passed ${report.challenges?.passed} of ${report.challenges?.total} tricky tests · ${report.replay?.candidate?.wrong_matches??report.replay?.candidate?.score?.wrong_matches??0} wrong matches when rehearsed on today's file`:'Tests passed';
  const side=ok
-  ?`<div class="notice ok">${icon('check')}<p><strong>Fix approved at ${escape(m.time)}.</strong> ${e.preventable} exceptions will not open at 9:00. The rules still check every payment before linking it.</p></div>`
+  ?(m.carried?.approved
+   ?`<div class="notice ok">${icon('check')}<p><strong>Already handled. Nothing to approve.</strong> ROOTSHIFT was told about this problem on day ${escape(m.carried.approved_on_day)}. The same fix covers today's ${e.already_handled} payments.</p></div><p>${chip('Trust: '+(m.carried.trusted?'Trusted':'On probation'),m.carried.trusted?'ok':'warn')}</p><p class="footer">The rules still check amount, account and date on every payment, and one in ten is sent to you to double-check.</p>`
+   :`<div class="notice ok">${icon('check')}<p><strong>Fix approved at ${escape(m.time)}.</strong> ${e.preventable} exceptions will not open at 9:00. The rules still check every payment before linking it.</p></div>`)
   :`<ol class="fix-steps"><li class="${tested?'done':'current'}"><b>1. Review the suggested fix</b><span>Its scope comes from the incoming file. The backend checks counterexamples and rehearses today's file. Nothing changes yet.</span>${!entry||!OPEN.includes(entry.status)?'<button id="fix-agent" class="primary">Prepare and test fix</button>':''}${entry?.status==='PROPOSED'?'<p>Test this version on the Fixes page.</p>':''}${failed?`<div class="notice warn">${icon('alert')}<p>This version failed its tests. Review or narrow its scope on the Fixes page.</p></div>`:''}</li>
   <li class="${tested?'current':''}"><b>2. Approve it before the run</b><span>A manager signs off once, with a reason.</span>${tested?`<p class="fix-result ok">${icon('check')}${escape(tests)}</p><label for="fix-reason">Reason</label><textarea id="fix-reason" placeholder="e.g. Tests passed; the fix only covers the card payment company's new file format."></textarea><button class="primary" id="fix-approve">Approve fix</button>`:''}</li></ol>`;
- const types=Object.entries(e.by_type).sort((a,b)=>b[1]-a[1]).map(([t,c])=>{const f=FORECAST_TYPE[t]||[t.toLowerCase(),''];return `<li class="${t==='Prefix mismatch'?(ok?'prevented':'cause-row'):''}"><b>${c}</b><span><strong>${escape(f[0])}</strong>${escape(t==='Prefix mismatch'&&ok?'Covered by the fix you approved. They will not open.':f[1])}</span></li>`;}).join('');
- app.innerHTML=heading('Before the morning run',`Good morning, Mei Ling. It is ${escape(m.time)} and the 9:00 run has not started. This is what it will find.`,actions)
+ const types=Object.entries(e.by_type).sort((a,b)=>b[1]-a[1]).map(([t,c])=>{const f=FORECAST_TYPE[t]||[t.toLowerCase(),''];return `<li class="${t==='Prefix mismatch'?(ok?'prevented':'cause-row'):''}"><b>${c}</b><span><strong>${escape(f[0])}</strong>${escape(t==='Prefix mismatch'&&ok?(m.carried?.approved?`Covered by the fix approved on day ${m.carried.approved_on_day}. They will not open.`:'Covered by the fix you approved. They will not open.'):f[1])}</span></li>`;}).join('');
+ app.innerHTML=heading(m.day>1?`Day ${m.day}: before the morning run`:'Before the morning run',`Good morning, Mei Ling. It is ${escape(m.time)}${m.day>1?' on day '+m.day:''} and the 9:00 run has not started. This is what it will find.`,actions)
  +`<section class="panel forecast" aria-label="Forecast for the 9:00 run">
-  <div class="forecast-nums"><div class="${ok?'was':''}"><b>${e.opening_without_fix}</b><span>exceptions expected at 9:00</span></div>${icon('arrow')}<div class="${ok?'now':''}"><b>${e.opening_with_fix}</b><span>${ok?'will open, now that the fix is approved':'if the fix is approved before the run'}</span></div></div>
+  <div class="forecast-nums"><div class="${ok?'was':''}"><b>${e.opening_without_fix}</b><span>exceptions expected at 9:00</span></div>${icon('arrow')}<div class="${ok?'now':''}"><b>${e.opening_with_fix}</b><span>${m.carried?.approved?`will open. The other ${e.already_handled} are already handled`:ok?'will open, now that the fix is approved':'if the fix is approved before the run'}</span></div></div>
   <p class="footer">ROOTSHIFT rehearsed the 9:00 run on the ${m.incoming_file.records_checked} settlement records that have already arrived, using the same rules as the real run. Nothing has been matched or changed. ${e.matched_straight_away} of ${e.payments} payments will match straight away.</p>
   <ul class="forecast-types">${types}</ul></section>`
  +(p?`<section class="cause" id="fix-card" aria-label="Shared cause"><div class="cause-main">
@@ -606,6 +608,9 @@ function forecastView(){
 function startEarly(){
  act(async()=>{await api('/forecast/start',{});selected=null;returnCase=null;latestTestReport=null;ruleEditing=false;for(const k in investigations)delete investigations[k];run=null;suggestedDraft=null;showChallenge=false;quickDeskAnswers.clear();openWhy.clear();deskTab='needs';todayPick=null;view='desk';page=1;query='';filter='All statuses';type='All types';},'It is 07:30. The 9:00 run has not started.');
 }
+function startNextDay(){
+ act(async()=>{await api('/forecast/next-day',{});selected=null;returnCase=null;latestTestReport=null;ruleEditing=false;for(const k in investigations)delete investigations[k];run=null;suggestedDraft=null;showChallenge=false;quickDeskAnswers.clear();openWhy.clear();todayPick=null;qwenSeen=null;view='desk';page=1;query='';filter='All statuses';type='All types';},'It is 07:30 the next morning. Fresh payments have arrived.');
+}
 function prepareEarlyFix(){
  return act(async()=>{
   const result=await api('/forecast/fix',{});
@@ -617,6 +622,7 @@ function startMorningRun(){
 }
 function dayBanner(){
  const r=dayStart?.phase==='after_run'&&dayStart.result;if(!r)return '';
+ if(r.no_approval_needed)return `<div class="notice ok morning-banner">${icon('check')}<p><strong>${r.prevented} problems stopped before they started. No approval was needed.</strong> ROOTSHIFT was told about this problem on ${escape(r.approved_at)}, so today it handled them without anyone. Forecast: ${r.forecast_with_fix} would open. Actual: ${r.opened_for_people}.</p></div>`;
  return r.approved_early
   ?`<div class="notice ok morning-banner">${icon('check')}<p><strong>${r.prevented} problems stopped before they started.</strong> You approved the fix at ${escape(r.approved_at)}, so the 9:00 run matched those payments the moment it found them and they never reached your list. Forecast: ${r.forecast_with_fix} would open. Actual: ${r.opened_for_people}.</p></div>`
   :`<div class="notice morning-banner">${icon('clock')}<p><strong>Forecast at 07:30: ${r.forecast_without_fix} exceptions. Actual: ${r.exceptions_found}.</strong> The fix was not approved before the run, so the payments that share one cause are waiting for one approval below.</p></div>`;
@@ -696,7 +702,7 @@ function causePanel(){
  const tested=entry?.status==='TESTED_PASS',failed=entry?.status==='TESTED_FAIL',allDone=done===total;
  const early=dayStart?.result?.approved_early;
  const spot=cases.map(c=>c.raw?.spot_check?.status).filter(Boolean);
- const trust=trustStatus({approved,suspended:entry?.status==='REVOKED'||(!approved&&!!recall&&!recall.reapproved),checks:{pending:spot.filter(x=>x==='pending').length,confirmed:spot.filter(x=>x==='confirmed').length,problem:spot.filter(x=>x==='problem').length}});
+ const trust=trustStatus({carriedTrusted:!!dayStart?.carried?.trusted,approved,suspended:entry?.status==='REVOKED'||(!approved&&!!recall&&!recall.reapproved),checks:{pending:spot.filter(x=>x==='pending').length,confirmed:spot.filter(x=>x==='confirmed').length,problem:spot.filter(x=>x==='problem').length}});
  const state=allDone?chip(early?'Stopped before they started':'All fixed','ok'):approved?chip('Approved','ok'):tested?chip('Fix tested and ready','ok'):failed?chip('Fix failed its tests','warn'):chip('Needs a fix');
  const facts=[
   report?['Tested on trick cases',`Passed ${escape(report.challenges?.passed)} of ${escape(report.challenges?.total)}`]:null,
@@ -706,7 +712,7 @@ function causePanel(){
   entry?.rule?['Only applies to',`${escape(SYS_NAME[entry.rule.source_system]||entry.rule.source_system||'every system')}, file version ${escape(entry.rule.format_version||'any')}`]:null,
  ].filter(Boolean);
  let action;
- if(allDone)action=`<div class="notice ok">${icon('check')}<p><strong>${early?`${total} problems stopped before they started.`:`All ${total} matched and checked.`}</strong> ${early?'The fix was approved at 07:30, so they never reached your list. ':''}The original records are unchanged.</p></div>`;
+ if(allDone)action=`<div class="notice ok">${icon('check')}<p><strong>${early?`${total} problems stopped before they started.`:`All ${total} matched and checked.`}</strong> ${dayStart?.result?.no_approval_needed?'Nobody had to approve anything today: ROOTSHIFT was already told about this problem. ':early?'The fix was approved at 07:30, so they never reached your list. ':''}The original records are unchanged.</p></div>`;
  else if(approved)action=`<div class="td-actions"><button class="primary" id="fix-apply" ${eligible?'':'disabled'}>Fix all ${eligible}</button><span class="td-note">${done} of ${total} done. Amount, account and date are checked again on each one.</span></div>`;
  else if(tested)action=`<div class="td-field"><label for="fix-reason">Why are you approving this?</label><input id="fix-reason" type="text" placeholder="e.g. Tested, and it only covers the card payment company's new format"></div>
   <div class="td-actions"><button class="primary" id="fix-approve">Approve the fix</button><span class="td-note">A manager approves once. After that, one in ten is sent to you to double-check.</span></div>`;
@@ -763,13 +769,13 @@ function todaySteps(groups){
  const item=(s,i)=>s.done?`<li class="done"><span class="n" aria-hidden="true">${icon('check')}</span>${escape(labels[i])}<span class="sr-only"> (done)</span></li>`
   :i===at?`<li class="current" aria-current="step"><span class="n" aria-hidden="true">${i+1}</span><button class="td-link" data-step="${i}">${escape(labels[i])}</button></li>`
   :`<li><span class="n" aria-hidden="true">${i+1}</span>${escape(labels[i])}</li>`;
- return `<nav class="td-steps" aria-label="Steps for this morning"><b>${at<0?'Morning done':`Step ${at+1} of ${steps.length}`}</b><ol>${steps.map(item).join('<li class="gap" aria-hidden="true"></li>')}</ol>${at<0?'<button class="primary" id="guide-results">See the results</button>':''}</nav>`;
+ return `<nav class="td-steps" aria-label="Steps for this morning"><b>${at<0?'Morning done':`Step ${at+1} of ${steps.length}`}</b><ol>${steps.map(item).join('<li class="gap" aria-hidden="true"></li>')}</ol>${at<0?'<button id="guide-results">See the results</button><button class="primary" data-next-day>Go to the next morning</button>':''}</nav>`;
 }
 function todayView(){
  document.body.classList.add('fit');
  if(qwenSeen===null)qwenSeen=morning?.status??null;
- const demo=`<details class="demo-tools"><summary>Demo tools</summary><div class="demo-tools-panel"><p class="footer">For presenting the demo. Not part of Mei Ling's work.</p><button data-advance ${clock==='10:00'?'disabled':''}>${icon('clock')}${advanceLabel()}</button><button id="start-early" class="ghost" title="Reset to 07:30, before the 9:00 run, to show the forecast">${icon('clock')}Start the day at 07:30</button><button id="reset-demo" class="ghost" title="Restore every case, the clock and fix approvals to 09:00">${icon('reset')}Reset demo</button></div></details>`;
- const kicker='<p class="td-kicker">Payment operations · Mei Ling\'s desk</p>';
+ const demo=`<details class="demo-tools"><summary>Demo tools</summary><div class="demo-tools-panel"><p class="footer">For presenting the demo. Not part of Mei Ling's work.</p><button data-advance ${clock==='10:00'?'disabled':''}>${icon('clock')}${advanceLabel()}</button><button id="start-early" class="ghost" title="Reset to 07:30, before the 9:00 run, to show the forecast">${icon('clock')}Start the day at 07:30</button><button data-next-day class="ghost" title="Fresh payments the next morning. An approved fix and the trust it earned carry over.">${icon('clock')}Go to the next morning</button><button id="reset-demo" class="ghost" title="Restore every case, the clock and fix approvals to 09:00">${icon('reset')}Reset demo</button></div></details>`;
+ const kicker=`<p class="td-kicker">Payment operations · Mei Ling's desk${dayStart?.day>1?' · Day '+dayStart.day:''}</p>`;
  if(!run){
   app.innerHTML=`<div class="td-head"><div>${kicker}<h1>Good morning, Mei Ling.</h1></div><div class="td-head-right">${demo}</div></div>`+dayBanner()+recallPanel()
   +`<section class="td-card td-start"><h2>Today's batch: ${backendMetrics.total_ledger_transactions} payments</h2><p>ROOTSHIFT matches the ones that agree and sorts the rest into a short list for you.</p><button class="primary big" id="run-start">Check today's payments</button></section>`;
@@ -792,6 +798,7 @@ function todayView(){
  on('#fix-details',()=>{view='rules';render();});on('#to-queue',()=>{view='queue';render();});
  on('#today-see-cause',()=>{view='queue';type='Prefix mismatch';filter='All statuses';query='';page=1;render();});
  document.querySelectorAll('[data-advance]').forEach(b=>b.onclick=advance);
+ document.querySelectorAll('[data-next-day]').forEach(b=>b.onclick=startNextDay);
  document.querySelectorAll('[data-today]').forEach(b=>b.onclick=()=>{todayPick=b.dataset.today;render();});
  document.querySelectorAll('[data-step]').forEach(b=>b.onclick=()=>{
   const i=Number(b.dataset.step),groups=todayData().groups;
@@ -868,7 +875,7 @@ function render(){
  });
  document.querySelector('#breadcrumb').textContent=selected?selected.id:({desk:'Today',queue:'All payments',rules:'Fixes',metrics:'Results',audit:'Audit trail',demo:'Demo tools',evaluation:'Qwen evaluation'})[view];
  const early=dayStart?.phase==='before_run';
- document.querySelector('#clock').textContent=`${early?dayStart.time:clock} SGT`;
+ document.querySelector('#clock').textContent=`${dayStart?.day>1?'Day '+dayStart.day+' · ':''}${early?dayStart.time:clock} SGT`;
  // Open each new screen at the top; re-renders of the same screen keep their place.
  const screen=selected?'case:'+selected.id:view;if(screen!==render.screen){render.screen=screen;caseSection="overview";window.scrollTo(0,0)}
  if(!backendMetrics.total_ledger_transactions){selected=null;return emptyState();}

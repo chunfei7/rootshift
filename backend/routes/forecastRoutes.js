@@ -3,6 +3,7 @@ import express from "express";
 import {
   getMorning,
   startEarlyMorning,
+  startNextMorning,
   prepareEarlyFix,
   runMorning
 } from "../services/forecastService.js";
@@ -15,6 +16,7 @@ const router = express.Router();
 
   GET  /        where the morning is, and the forecast before the run
   POST /start   reset the demo to 07:30, before the 9:00 run
+  POST /next-day  the next morning: fresh payments, approved fix and trust kept
   POST /fix     prepare and test a fix scoped from the incoming file
   POST /run     start the real 9:00 run
   =========================================================
@@ -31,6 +33,10 @@ router.get("/", (req, res) => {
 
 router.post("/start", (req, res) => {
   try { res.json(startEarlyMorning()); } catch (error) { send(res, error); }
+});
+
+router.post("/next-day", (req, res) => {
+  try { res.json(startNextMorning()); } catch (error) { send(res, error); }
 });
 
 router.post("/fix", (req, res) => {

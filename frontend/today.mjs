@@ -83,13 +83,16 @@ export function defaultGroup(groups) {
   switched off the moment a double-check reports a problem.
   checks: how many of its automatic fixes are flagged for a double-check, by result.
 */
-export function trustStatus({ approved, suspended, checks }) {
+export function trustStatus({ approved, suspended, checks, carriedTrusted = false }) {
   const flagged = checks.pending + checks.confirmed + checks.problem;
   if (suspended) {
     return { level: 'Switched off', tone: 'warn', detail: 'A double-check reported a problem. A manager must review it before it can work again.' };
   }
   if (!approved) {
     return { level: 'Not trusted yet', tone: '', detail: 'It cannot change anything until a manager approves it.' };
+  }
+  if (carriedTrusted && !checks.problem) {
+    return { level: 'Trusted', tone: 'ok', detail: 'It earned trust on an earlier day. One in ten of its fixes is still checked.' };
   }
   if (flagged && !checks.pending && !checks.problem) {
     return { level: 'Trusted', tone: 'ok', detail: `All ${flagged} double-checks came back clean. One in ten is still checked.` };
