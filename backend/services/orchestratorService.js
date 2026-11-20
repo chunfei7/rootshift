@@ -1,19 +1,26 @@
 import db from "../database.js";
 
 import {
-  getCases,
-  getCaseById,
+  getCaseDetails,
   getCurrentTime,
   getMetrics
 } from "./reconciliationService.js";
 
-import { syncValidation } from "./operationalValidation.js";
+import { syncValidation, savedValidationReport } from "./operationalValidation.js";
+import { describeDeskCase, sharedPrefixScope } from "./deskRules.js";
+import {
+  clearMorningReasoning, morningFinding, morningIsActive, morningStatus,
+  queueMorningReasoning, readMorningReasoning
+} from "./morningReasoning.js";
+import { PREFIX_RULE } from "./matchingRules.js";
 
 /*
   =========================================================
   ORCHESTRATOR DESK: Mei Ling's morning run
 
-  POST /api/orchestrator/run asks the orchestrator agent
+  POST /api/orchestrator/prepare prepares the desk without waiting for Qwen.
+  The one automatic 09:00 AI review enriches it independently.
+  For technical evaluation, POST /api/orchestrator/run asks the orchestrator agent
   (person3_ai, /orchestrate-batch) to route every mismatch
   to the specialists it needs, then saves that run.
   GET  /api/orchestrator/run re-reads the saved run.
@@ -40,6 +47,7 @@ db.exec(`
 `);
 
 export function clearOrchestratorRun() {
+  clearMorningReasoning();
   db.exec(`DELETE FROM orchestrator_runs;`);
 }
 
@@ -121,13 +129,19 @@ function buildCase(caseRecord, agents) {
 }
 
 // Combine the saved agent work with the live case state.
-function present(saved) {
-  const metrics = getMetrics();
+function present(saved, details = getCaseDetails(), metrics = getMetrics(), morning = readMorningReasoning()) {
   const byId = new Map(saved.cases.map((c) => [c.case_id, c]));
 
-  const cases = getCases().map((row) =>
-    buildCase(getCaseById(row.case_id), byId.get(row.case_id))
-  );
+  const cases = details.map(c => {
+    const savedCase = byId.get(c.case_id);
+    const changedLateCase = c.type === "Delayed settlement" && metrics.simulation_time !== (saved.rechecked_at ?? saved.run_at);
+    const current = buildCase(c, changedLateCase || !savedCase ? describeDeskCase(c) : savedCase);
+    const finding = morningFinding(morning, c);
+    // Display the model's reasoning separately. Never replace the deterministic
+    // recommendation, execution status, risk, or the person's saved decision.
+    if (finding) current.morning_ai = buildCase(c, finding);
+    return current;
+  });
 
   const count = (outcome) =>
     cases.filter((c) => c.outcome === outcome).length;
@@ -156,17 +170,18 @@ export function getOrchestratorRun() {
   return row ? present(JSON.parse(row.result_json)) : null;
 }
 
-async function callAi(path, { body, timeout = 15000 } = {}) {
+async function callAi(path, { body, timeout = 15000, signal } = {}) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeout);
-  let response;
+  let response, data;
   try {
     response = await fetch(`${AI_SERVICE_URL}${path}`, {
       method: body === undefined ? "GET" : "POST",
       headers: body === undefined ? {} : { "Content-Type": "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body),
-      signal: controller.signal
+      signal: signal ? AbortSignal.any([signal, controller.signal]) : controller.signal
     });
+    data = await response.json();
   } catch (error) {
     const wrapped = new Error(
       error.name === "AbortError"
@@ -178,7 +193,6 @@ async function callAi(path, { body, timeout = 15000 } = {}) {
   } finally {
     clearTimeout(timer);
   }
-  const data = await response.json().catch(() => ({}));
   if (!response.ok) {
     const error = new Error(`Orchestrator error: ${data.detail || response.status}`);
     error.status = 502;
@@ -187,7 +201,7 @@ async function callAi(path, { body, timeout = 15000 } = {}) {
   return data;
 }
 
-const allCases = () => getCases().map((row) => getCaseById(row.case_id));
+const allCases = getCaseDetails;
 
 // Rules-only run, answered in one request (used by tests and when Qwen is off).
 export async function startOrchestratorRun({ useQwen = false } = {}) {
@@ -210,7 +224,7 @@ export async function startOrchestratorRun({ useQwen = false } = {}) {
 let currentJob = null;
 
 export async function beginOrchestratorRun({ useQwen = true, full = false, recheck = false } = {}) {
-  if (currentJob && !currentJob.saved && !currentJob.failed) {
+  if (morningIsActive() || currentJob && !currentJob.saved && !currentJob.failed) {
     const error = new Error("A run is already in progress.");
     error.status = 409;
     throw error;
@@ -221,17 +235,26 @@ export async function beginOrchestratorRun({ useQwen = true, full = false, reche
   if (recheck && (!getSavedRun() || !cases.length)) {
     return { status: "idle" };
   }
-  const started = await callAi(
-    `/orchestrate-batch/start?use_qwen=${useQwen ? "true" : "false"}&full=${full || recheck ? "true" : "false"}`,
-    { body: { cases } }
-  );
-  currentJob = { id: started.job_id, saved: false, recheck };
-  return { status: "running", recheck, total: started.total, done: 0 };
+  const job = { saved:false, recheck, starting:true };
+  currentJob = job;
+  try {
+    const started = await callAi(
+      `/orchestrate-batch/start?use_qwen=${useQwen ? "true" : "false"}&full=${full || recheck ? "true" : "false"}`,
+      { body: { cases } }
+    );
+    if (currentJob !== job) return {status:"idle"};
+    Object.assign(job, {id:started.job_id, starting:false});
+    return { status: "running", recheck, total: started.total, done: 0 };
+  } catch (error) {
+    if (currentJob === job) currentJob = null;
+    throw error;
+  }
 }
 
 export async function getOrchestratorProgress() {
   const active = currentJob;
   if (!active) return { status: "idle" };
+  if (active.starting) return {status:"running", recheck:active.recheck, done:0};
   // Do not poll the AI service again after a terminal result.
   if (active.terminal) return active.terminal;
 
@@ -277,7 +300,7 @@ function getSavedRun() {
   return row ? JSON.parse(row.result_json) : null;
 }
 
-function saveRun(body, { recheck = false } = {}) {
+function saveRun(body, { recheck = false, details } = {}) {
   if (!Array.isArray(body?.cases)) {
     const error = new Error("Orchestrator error: no cases returned");
     error.status = 502;
@@ -314,7 +337,7 @@ function saveRun(body, { recheck = false } = {}) {
     };
   }
 
-  const result = present(saved);
+  const result = present(saved, details);
   const touched = new Set(body.cases.map((c) => c.case_id));
 
   // One audit entry per hand-off, then one summary entry per case.
@@ -341,11 +364,12 @@ function saveRun(body, { recheck = false } = {}) {
     `).run(JSON.stringify(saved), getCurrentTime());
 
     for (const c of result.cases.filter((x) => touched.has(x.case_id))) {
+      const actor = c.mode === "rule-based" ? "SYSTEM" : "ROOTSHIFT-AGENT";
       for (const h of c.handoffs) {
         audit.run(
           c.case_id,
           getCurrentTime(),
-          "ROOTSHIFT-AGENT",
+          actor,
           "AGENT_HANDOFF",
           `${names[h.from] || h.from} → ${names[h.to] || h.to}` +
             `${h.status ? ` (${h.status})` : ""}: ${h.message || "No message."}`
@@ -358,7 +382,7 @@ function saveRun(body, { recheck = false } = {}) {
       audit.run(
         c.case_id,
         getCurrentTime(),
-        "ROOTSHIFT-AGENT",
+        actor,
         "ORCHESTRATOR_ROUTED",
         `${recheck ? "Late-payment recheck" : "Morning run"} (${c.mode}). ${path || "No agent hand-offs."} Outcome: ${c.outcome.replace("_", " ")}.`
       );
@@ -380,11 +404,65 @@ function saveRun(body, { recheck = false } = {}) {
   =========================================================
 */
 
-const RULE_ID = "PREFIX-B-V2";
+const RULE_ID = PREFIX_RULE.id;
 const MAX_FIX_TRIES = 2;
 const OPEN = ["PROPOSED", "TESTED_PASS", "TESTED_FAIL"];
 
-export async function runFixAgent({ useQwen = true, examples: given = null } = {}) {
+// Prepare the static opening desk once. This endpoint is safe to repeat:
+// existing work, human decisions and rule versions are never overwritten.
+export function prepareDesk() {
+  if (!getSavedRun() && getMetrics().total_ledger_transactions) {
+    db.transaction(() => {
+      const details = getCaseDetails();
+      saveRun({cases: details.map(describeDeskCase)}, {details});
+      if (!syncValidation().registry.versions.some(v => v.rule.id === RULE_ID)) {
+        const open = details.filter(c => c.type === "Prefix mismatch" && c.status !== "Resolved");
+        const scope = sharedPrefixScope(open);
+        if (scope) registerPreparedFix(scope);
+      }
+    })();
+  }
+  return getDeskWorkspace({startMorning:true});
+}
+
+export function getDeskWorkspace({startMorning = false} = {}) {
+  const cases = getCaseDetails();
+  const metrics = getMetrics();
+  const saved = getSavedRun();
+  const validation = syncValidation();
+  if (startMorning && saved && metrics.simulation_time === "09:00" &&
+      (!currentJob || currentJob.saved || currentJob.failed)) {
+    queueMorningReasoning(cases.filter(c => c.status !== "Resolved"), callAi, {timeout:BATCH_TIMEOUT_MS});
+  }
+  const morning = readMorningReasoning();
+  return {cases, metrics, run: saved ? present(saved, cases, metrics, morning) : null,
+    morning_ai: morningStatus(morning),
+    ruleEntries: validation.registry.list(), ruleEvents: validation.registry.events,
+    testReport: savedValidationReport(RULE_ID)};
+}
+
+export function prepareScopedFix(open = getCaseDetails().filter(c => c.type === "Prefix mismatch" && c.status !== "Resolved")) {
+  const v = syncValidation();
+  if (v.activeRule().id === RULE_ID)
+    throw Object.assign(new Error("A fix is already approved."), {status:409});
+  const latest = v.registry.versions.filter(x => x.rule.id === RULE_ID).at(-1);
+  // Never silently replace a version the analyst is already reviewing.
+  if (latest && OPEN.includes(latest.status)) {
+    return {passed: latest.status === "TESTED_PASS", version: latest.version, existing: true};
+  }
+  const rule = sharedPrefixScope(open);
+  if (!rule) throw Object.assign(new Error("The cases do not support one narrow prefix rule. Review them on the Fixes page."), {status:422});
+  return db.transaction(() => registerPreparedFix(rule))();
+}
+
+function registerPreparedFix(rule) {
+  // SYSTEM is reserved for the permanent baseline rule. This proposal can be revoked.
+  syncValidation().propose(rule, "ROOTSHIFT-RULES", `Recorded evidence agrees on one leading ${rule.prefix} in ${rule.source_system}, file version ${rule.format_version}. Amount, currency, account, date and direction agree in the observed group.`);
+  const report = syncValidation().testRule(RULE_ID);
+  return {passed:report.rule.status === "TESTED_PASS", version:report.rule.version};
+}
+
+export async function runFixAgent({ useQwen = true } = {}) {
   const v = syncValidation();
   if (v.registry.versions.some((x) => x.rule.id === RULE_ID && x.status === "APPROVED")) {
     const error = new Error("A fix is already approved.");
@@ -392,12 +470,10 @@ export async function runFixAgent({ useQwen = true, examples: given = null } = {
     throw error;
   }
 
-  // Before the morning run there are no cases; the forecast passes examples from the incoming file.
-  const examples = given || getCases()
+  const examples = getCaseDetails()
     .filter((c) => c.type === "Prefix mismatch" && c.status !== "Resolved")
     .slice(0, 6)
-    .map((row) => {
-      const c = getCaseById(row.case_id);
+    .map((c) => {
       const s = c.related_settlements?.[0];
       return {
         case_id: c.case_id,

@@ -93,10 +93,9 @@ test('case background jobs outlive the synchronous timeout, resume, and save onl
   await waitFor(()=>calls.length===4);
   assert.equal((await api('/api/simulation/advance',{method:'POST',body:{to:'09:15'}})).status,200);
   calls[3].finish();
-  const stale = await waitFor(async()=>{ const state=await read(); return state.job?.status==='failed'&&state; });
-  assert.match(stale.job.error,/evidence or the demo clock changed/i);
-  assert.equal(stale.investigation,null);
-  assert.equal(await countAudit(),1);
+  const unchanged = await waitFor(async()=>{ const state=await read(); return state.job?.status==='done'&&state; });
+  assert.equal(unchanged.investigation.case_id,'CASE-0001');
+  assert.equal(await countAudit(),2);
 
   await start();
   await waitFor(()=>calls.length===5);
@@ -113,4 +112,17 @@ test('case background jobs outlive the synchronous timeout, resume, and save onl
   assert.match(invalid.job.error,/invalid case report/i);
   assert.equal(invalid.investigation,null);
   assert.equal(await countAudit(),0);
+
+  const cases = (await api('/api/cases')).body.cases;
+  const late = cases.find(c=>c.type==='Delayed settlement').case_id;
+  const latePath = '/api/cases/' + late;
+  await api(latePath+'/investigate/start', POST);
+  await waitFor(()=>calls.length===7);
+  calls[6].finish();
+  const readLate = async () => (await api(latePath+'/investigation')).body;
+  await waitFor(async()=> (await readLate()).job?.status==='done');
+  assert.ok((await readLate()).investigation);
+  assert.equal((await api('/api/simulation/advance',{method:'POST',body:{to:'09:15'}})).status,200);
+  assert.deepEqual(await readLate(),{investigation:null,job:null});
+
 });

@@ -38,9 +38,8 @@ test('07:30 forecast: approving the fix before the run means its payments never 
     await api('/forecast');
     assert.equal((await api('/cases?limit=500')).body.cases.length, 0);
 
-    // Propose, test and approve before the run. The approval is stamped 07:30.
-    assert.equal((await api('/validation/rules/propose', { actor: 'ROOTSHIFT-AGENT' })).body.status, 'PROPOSED');
-    assert.equal((await api(`/validation/rules/${RULE}/test`, {})).body.rule.status, 'TESTED_PASS');
+    // Prepare and test the fix from the incoming file, then approve before the run. The approval is stamped 07:30.
+    assert.equal((await api('/forecast/fix', {})).body.passed, true);
     const approved = (await api(`/validation/rules/${RULE}/approve`, { approver: 'manager', reason: 'Tested before the run' })).body;
     assert.equal(approved.status, 'APPROVED');
     assert.equal((await api('/forecast')).body.fix.approved, true);

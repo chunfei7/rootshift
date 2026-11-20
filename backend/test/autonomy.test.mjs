@@ -49,7 +49,7 @@ test('every case carries a risk level that matches who decides', async () => {
     const levelOf = type => new Set(cases.filter(c => c.type === type).map(c => c.risk.level));
     assert.deepEqual([...levelOf('Prefix mismatch')], ['Medium']);
     assert.deepEqual([...levelOf('Delayed settlement')], ['Low']);
-    assert.deepEqual([...levelOf('Amount mismatch')].sort(), ['High', 'Medium'], 'small gaps are Medium, material gaps High');
+    assert.deepEqual([...levelOf('Amount mismatch')], ['High']);
     assert.deepEqual([...levelOf('Ambiguous match')], ['High']);
     assert.ok(cases.every(c => c.risk && c.risk.reason));
   } finally {

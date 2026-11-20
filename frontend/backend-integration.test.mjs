@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict';
 import {createApi,loadWorkspace} from './api.mjs';
 if(process.env.ROOTSHIFT_DISPOSABLE_TEST!=='YES')throw new Error('Requires ROOTSHIFT_DISPOSABLE_TEST=YES and a disposable backend on port 3107.');
-const api=createApi('http://localhost:3107/api');
+const base=process.env.ROOTSHIFT_TEST_API||'http://localhost:3107/api';
+const api=createApi(base);
 let state=await loadWorkspace(api);
 assert.equal(state.cases.length,81);assert.equal(state.metrics.exact_matches_reconciled,119);
 const prefix=state.cases.find(c=>c.type==='Prefix mismatch');
@@ -18,7 +19,7 @@ assert.equal((await api(`/cases/${amount.id}`)).status,'New');
 await api(`/cases/${amount.id}/review`,{decision:'ESCALATE',reason:'Amount discrepancy requires review',actor:'REVIEWER'});
 await assert.rejects(()=>api(`/cases/${amount.id}/resolve`,{}),/human review/);
 // Fresh reads simulate a new page load; state comes from the server, not JS memory.
-state=await loadWorkspace(createApi('http://localhost:3107/api'));
+state=await loadWorkspace(createApi(base));
 const saved=state.cases.find(c=>c.id===prefix.id);
 assert.equal(saved.status,'Resolved');
 assert(saved.events.some(e=>e.type==='VERIFICATION_PASSED'));

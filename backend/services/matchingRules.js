@@ -7,6 +7,8 @@
   can be tested directly (see validation/test/backendConformance.test.mjs).
 */
 
+import { loadCandidateRule } from "../../validation/data.mjs";
+
 export const ALL_MATCH_FIELDS = [
   "amount_minor",
   "currency",
@@ -40,17 +42,22 @@ export function cleanReference(reference) {
 }
 
 /*
-  The approved prefix rule (PREFIX-B-V2) is scoped:
-  only Settlement B export version 2 adds the prefix,
-  so only those records have it removed. Stripping it
-  from every source or version is the unsafe broad rule
-  that the counterexample engine rejects (wrong_version).
+  The prefix rule is scoped: only the source system and export
+  version named in rules.json (candidate_rule) add the prefix, so
+  only those records have it removed. Stripping it from every
+  source or version is the unsafe broad rule that the counterexample
+  engine rejects (wrong_version).
+
+  The scope is read from rules.json, the same file the validation
+  service proposes the rule from, so there is one copy of it.
 */
+const candidate = loadCandidateRule();
+
 export const PREFIX_RULE = {
-  id: "PREFIX-B-V2",
-  source_system: "SETTLEMENT_B",
-  format_version: "2",
-  prefix: "OCBC-"
+  id: candidate.id,
+  source_system: candidate.source_system,
+  format_version: String(candidate.format_version),
+  prefix: candidate.prefix
 };
 
 export function prefixRuleApplies(settlement) {

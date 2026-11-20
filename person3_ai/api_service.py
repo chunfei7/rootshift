@@ -4,7 +4,7 @@ Start from the repository root. Synthetic records only.
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 from typing import Any
-from .backend_adapter import BatchProgress, investigate_backend_case, investigate_batch
+from .backend_adapter import BatchProgress, investigate_single_case, investigate_batch
 from .group_investigation import investigate_groups
 from .desk_conversation import DeskIntent, answer_desk_question
 
@@ -27,7 +27,7 @@ def investigate(payload: InvestigationRequest, use_qwen: bool = True):
         case = payload.model_dump(exclude={'desk_intent'})
         if payload.desk_intent:
             return answer_desk_question(case, use_qwen=use_qwen)
-        return investigate_backend_case(case, use_qwen=use_qwen)
+        return investigate_single_case(case, use_qwen=use_qwen)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
 
@@ -54,6 +54,7 @@ import threading
 import uuid
 
 JOBS: dict[str, dict] = {}
+JOBS_LOCK = threading.Lock()
 
 
 @app.post('/orchestrate-batch/start')
@@ -61,8 +62,11 @@ def orchestrate_batch_start(payload: BatchRequest, use_qwen: bool = True, full: 
     job_id = uuid.uuid4().hex[:12]
     progress = BatchProgress(len(payload.cases))
     job = {'status': 'running', 'progress': progress, 'result': None, 'error': None}
-    JOBS.clear()
-    JOBS[job_id] = job
+    with JOBS_LOCK:
+        for previous in JOBS.values():
+            previous['progress'].cancelled.set()
+        JOBS.clear()
+        JOBS[job_id] = job
 
     def run():
         try:
@@ -79,11 +83,12 @@ def orchestrate_batch_start(payload: BatchRequest, use_qwen: bool = True, full: 
 
 
 @app.get('/orchestrate-batch/jobs/{job_id}')
-def orchestrate_batch_job(job_id: str):
+def orchestrate_batch_job(job_id: str, include_completed: bool = False):
     job = JOBS.get(job_id)
     if not job:
         raise HTTPException(status_code=404, detail='No such morning run')
-    out = {'status': job['status'], 'error': job['error'], **job['progress'].snapshot()}
+    out = {'status': job['status'], 'error': job['error'],
+           **job['progress'].snapshot(include_completed=include_completed)}
     if job['status'] == 'done':
         out['result'] = job['result']
     return out

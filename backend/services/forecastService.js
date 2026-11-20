@@ -39,8 +39,7 @@ import {
 
 import {
   clearOrchestratorRun,
-  forgetOrchestratorJob,
-  runFixAgent
+  forgetOrchestratorJob
 } from "./orchestratorService.js";
 
 import {
@@ -53,6 +52,7 @@ import {
 
 export const EARLY_TIME = "07:30";
 const RULE_ID = "PREFIX-B-V2";
+const OPEN = ["PROPOSED", "TESTED_PASS", "TESTED_FAIL"];
 
 db.exec(`
   CREATE TABLE IF NOT EXISTS morning_state (
@@ -289,20 +289,43 @@ export function startEarlyMorning() {
 }
 
 /*
-  The Reference agent suggests a fix from the incoming file itself
-  (there are no cases yet). The tests decide, as on the desk.
+  Prepare and test a fix before the run. There are no cases yet,
+  so its scope comes from the incoming file check. The same tests
+  decide as on the desk, and only a manager can approve it.
 */
-export async function suggestEarlyFix({ useQwen = true } = {}) {
+export function prepareEarlyFix() {
   if (state()?.phase !== "before_run") {
     throw fail(409, "The morning run has already started. Use the fix on the desk.");
   }
-  const examples = checkIncomingFile().main_pattern?.examples || [];
-  if (!examples.length) {
-    throw fail(409, "The incoming file shows no shared pattern to fix.");
+  const pattern = checkIncomingFile().main_pattern;
+  if (!pattern || !pattern.everything_else_agrees) {
+    throw fail(422, "The incoming file shows no shared pattern to fix.");
   }
-  const result = await runFixAgent({ useQwen, examples });
+
+  const v = syncValidation();
+  const latest = v.registry.versions.filter((x) => x.rule.id === RULE_ID).at(-1);
+  if (latest?.status === "APPROVED") {
+    throw fail(409, "A fix is already approved.");
+  }
+  // Never silently replace a version that is already under review.
+  if (latest && OPEN.includes(latest.status)) {
+    return { passed: latest.status === "TESTED_PASS", version: latest.version, existing: true };
+  }
+
+  v.propose(
+    {
+      id: RULE_ID,
+      reference_transform: "REMOVE_ONE_LEADING_LITERAL_PREFIX",
+      prefix: pattern.prefix,
+      source_system: pattern.source_system,
+      format_version: pattern.format_version
+    },
+    "ROOTSHIFT-RULES",
+    `Incoming file check at ${EARLY_TIME}, before the run: ${pattern.records} references in ${pattern.source_system}, file version ${pattern.format_version}, carry one leading ${pattern.prefix}. ${pattern.everything_else_agrees} agree on amount, currency, account and date.`
+  );
+  const report = syncValidation().testRule(RULE_ID);
   cache = null;
-  return result;
+  return { passed: report.rule.status === "TESTED_PASS", version: report.rule.version };
 }
 
 /*
@@ -320,6 +343,10 @@ export function runMorning() {
   const rule = approvedEarly ? syncValidation().activeRule() : null;
 
   let prevented = 0;
+
+  // Any desk prepared before the run is out of date once the run has happened.
+  clearOrchestratorRun();
+  forgetOrchestratorJob();
 
   db.transaction(() => {
     runReconciliation();

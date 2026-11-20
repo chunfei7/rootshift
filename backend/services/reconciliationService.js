@@ -1,4 +1,4 @@
-import {executionDecision, activeRule, syncValidation} from "./operationalValidation.js";
+import {executionDecision, executionContext, executionLinks, activeRule, syncValidation} from "./operationalValidation.js";
 import db from "../database.js";
 
 /*
@@ -277,9 +277,9 @@ function createLink(
 */
 
 function getCorrectSystemSettlements(
-  ledger
+  ledger, visible
 ) {
-  return getVisibleSettlements()
+  return visible
     .filter(
       (settlement) =>
         settlement.source_system ===
@@ -288,36 +288,18 @@ function getCorrectSystemSettlements(
 }
 
 
-function getRelatedSettlements(
-  ledger
-) {
-  const decision=executionDecision(ledger);
-  return getCorrectSystemSettlements(
-    ledger
-  ).filter(
-    (settlement) =>
-      String(settlement.id)===decision.settlement_id || settlementComparisonReference(
-        settlement
-      ) ===
-      cleanReference(
-        ledger.reference
-      )
+function getRelatedSettlements(ledger, decision = executionDecision(ledger), visible = getVisibleSettlements()) {
+  return visible.filter(settlement =>
+    settlement.source_system === ledger.expected_settlement_system &&
+    (String(settlement.id) === decision.settlement_id ||
+      settlementComparisonReference(settlement) === cleanReference(ledger.reference))
   );
 }
 
-
-function getEligibleSettlements(
-  ledger
-) {
-  return getVisibleSettlements().filter(
-    (settlement) =>
-      isEligibleSettlement(
-        ledger,
-        settlement
-      )
-  );
+function getEligibleSettlements(ledger, visible) {
+  const settlements = visible ?? getVisibleSettlements();
+  return settlements.filter(settlement => isEligibleSettlement(ledger, settlement));
 }
-
 
 /*
   =========================================================
@@ -325,8 +307,8 @@ function getEligibleSettlements(
   =========================================================
 */
 
-function validateRuleApproval(caseRecord) {
- return caseRecord.type !== 'Prefix mismatch' || activeRule().id !== 'EXACT-V1';
+function validateRuleApproval(caseRecord, rule) {
+ return caseRecord.type !== 'Prefix mismatch' || (rule ?? activeRule()).id !== 'EXACT-V1';
 }
 
 
@@ -368,21 +350,20 @@ function applyKnownFix(caseRecord) {
   person already approved this pattern? Checked in this order, and
   the first match wins.
 
-  1. Could money move wrongly, or is the match unclear? That means a
-     material amount gap, more than one candidate, no rule that covers
+  1. Could money move wrongly, or is the match unclear? That means
+     any amount gap, more than one candidate, no rule that covers
      it, or a late record past the deadline.
      High: a person decides every time.
-  2. Is it a new pattern, or a small amount gap?
+  2. Is it a new pattern?
      Medium: a manager signs off.
   3. Otherwise: a late record still inside its deadline, or a pattern
      a person already approved.
      Low: the system acts. One in every SPOT_CHECK_EVERY automatic
      fixes is also flagged for a person to spot-check afterwards.
 
-  The two numbers below are illustrative demo policy, not OCBC policy.
+  The number below is illustrative demo policy, not OCBC policy.
 */
 
-export const AMOUNT_MATERIAL_PCT = 5;
 export const SPOT_CHECK_EVERY = 10;
 
 export function riskOf(caseRecord) {
@@ -406,70 +387,14 @@ export function riskOf(caseRecord) {
     };
   }
 
-  if (caseRecord.type === "Amount mismatch") {
-    const gap = caseRecord.amount_gap_pct;
-
-    if (typeof gap === "number" && gap < AMOUNT_MATERIAL_PCT) {
-      return {
-        level: "Medium",
-        reason: `Small amount gap (${gap.toFixed(1)}% of the payment, under ${AMOUNT_MATERIAL_PCT}%): a manager checks it`
-      };
-    }
-
-    return {
-      level: "High",
-      reason:
-        typeof gap === "number"
-          ? `Money differs by ${gap.toFixed(1)}% of the payment, so a person decides`
-          : "Money differs, so a person decides"
-    };
-  }
-
   return {
     level: "High",
     reason:
-      caseRecord.type === "Ambiguous match"
-        ? "More than one record could match, so a person decides"
-        : "No approved rule covers it, so a person decides"
-  };
-}
-
-
-/*
-  The size of an amount gap, as a percentage of the ledger amount.
-  Only a case with exactly one candidate settlement has a gap.
-*/
-function amountGapPercent(ledgerId) {
-  const ledger = getLedger(ledgerId);
-
-  if (!ledger || !ledger.amount_minor) {
-    return null;
-  }
-
-  const candidates = getRelatedSettlements(ledger).filter(
-    (settlement) =>
-      nonAmountFieldsMatch(ledger, settlement) &&
-      settlement.amount_minor !== ledger.amount_minor
-  );
-
-  if (candidates.length !== 1) {
-    return null;
-  }
-
-  return (
-    (Math.abs(candidates[0].amount_minor - ledger.amount_minor) /
-      ledger.amount_minor) *
-    100
-  );
-}
-
-function riskInput(caseRecord) {
-  return {
-    ...caseRecord,
-    amount_gap_pct:
       caseRecord.type === "Amount mismatch"
-        ? amountGapPercent(caseRecord.ledger_id)
-        : undefined
+        ? "Money differs, so a person decides"
+        : caseRecord.type === "Ambiguous match"
+          ? "More than one record could match, so a person decides"
+          : "No approved rule covers it, so a person decides"
   };
 }
 
@@ -612,14 +537,13 @@ export function recordSpotCheck(caseId, { result, actor, note } = {}) {
   =========================================================
 */
 
-export function runReconciliation() {
-  const ledgers =
-    db.prepare(`
-      SELECT *
-      FROM ledger_transactions
-      ORDER BY id
-    `).all();
+export function runReconciliation(ledgerReference = null) {
+  const ledgers = ledgerReference === null
+    ? db.prepare("SELECT * FROM ledger_transactions ORDER BY id").all()
+    : db.prepare("SELECT * FROM ledger_transactions WHERE reference = ? ORDER BY id").all(ledgerReference);
 
+  // This scan writes links and cases, not settlement records.
+  const visible = getVisibleSettlements();
   for (const ledger of ledgers) {
 
     /*
@@ -664,7 +588,7 @@ export function runReconciliation() {
 
     const settlements =
       getCorrectSystemSettlements(
-        ledger
+        ledger, visible
       );
 
 
@@ -1019,7 +943,7 @@ export function getCases() {
         row.resolution,
 
       risk:
-        riskOf(riskInput(row)),
+        riskOf(row),
 
       spot_check:
         spotCheckFor(row, flagged, checked)
@@ -1063,7 +987,7 @@ export function getAuditEvents(
 */
 
 export function getCaseById(
-  caseId
+  caseId, visible = getVisibleSettlements(), context, spotChecks
 ) {
   const caseRecord =
     db.prepare(`
@@ -1086,16 +1010,9 @@ export function getCaseById(
     );
 
 
-  const settlements =
-    getRelatedSettlements(
-      ledger
-    );
-
-
-  const eligible =
-    getEligibleSettlements(
-      ledger
-    );
+  const decision = executionDecision(ledger, context);
+  const settlements = getRelatedSettlements(ledger, decision, visible);
+  const eligible = getEligibleSettlements(ledger, visible);
 
 
   const processingLogs =
@@ -1212,10 +1129,10 @@ export function getCaseById(
       caseRecord.resolution,
 
     risk:
-      riskOf(riskInput(caseRecord)),
+      riskOf(caseRecord),
 
     spot_check:
-      spotCheckFor(caseRecord, spotCheckIds(), spotCheckResults()),
+      spotCheckFor(caseRecord, spotChecks?.flagged ?? spotCheckIds(), spotChecks?.checked ?? spotCheckResults()),
 
     reviewer: {
       decision:
@@ -1253,7 +1170,7 @@ export function getCaseById(
         true,
 
       automatic_resolution_allowed:
-        executionDecision(ledger).action === 'MATCH' && !HUMAN_REVIEW_ONLY.includes(caseRecord.type)
+        decision.action === 'MATCH' && !HUMAN_REVIEW_ONLY.includes(caseRecord.type)
     },
 
     audit_events:
@@ -1267,6 +1184,15 @@ export function getCaseById(
 }
 
 
+// A single workspace snapshot reuses the same visible settlement rows.
+export function getCaseDetails() {
+  const visible = getVisibleSettlements(), context = executionContext();
+  const spotChecks = { flagged: spotCheckIds(), checked: spotCheckResults() };
+  return db.prepare("SELECT id FROM reconciliation_cases ORDER BY id")
+    .all().map(({id}) => getCaseById(id, visible, context, spotChecks));
+}
+
+
 /*
   =========================================================
   AUTOMATIC CASE RESOLUTION
@@ -1275,7 +1201,9 @@ export function getCaseById(
 
 export function resolveCase(
   caseId,
-  payload = {}
+  payload = {},
+  includeDetail = true,
+  batchContext
 ) {
   const caseRecord =
     db.prepare(`
@@ -1309,9 +1237,7 @@ export function resolveCase(
     caseRecord.status ===
     "Resolved"
   ) {
-    return getCaseById(
-      caseId
-    );
+    return includeDetail ? getCaseById(caseId) : null;
   }
 
 
@@ -1346,7 +1272,7 @@ export function resolveCase(
   if (
     !validateRuleApproval(
       caseRecord,
-      payload
+      batchContext?.rule
     )
   ) {
     const error =
@@ -1370,7 +1296,9 @@ export function resolveCase(
     Re-run the authoritative controls
     immediately before execution.
   */
-  const decision = executionDecision(ledger);
+  // The bulk transaction fixes ledger/settlement inputs and approval for its duration.
+  // Reload links for each case because earlier successful rows can change them.
+  const decision = executionDecision(ledger, batchContext && {...batchContext, links:executionLinks()});
   if (decision.action !== 'MATCH') {
     const error = new Error(decision.reason); error.status=409; throw error;
   }
@@ -1535,9 +1463,7 @@ export function resolveCase(
   transaction();
 
 
-  return getCaseById(
-    caseId
-  );
+  return includeDetail ? getCaseById(caseId) : null;
 }
 
 
@@ -1549,7 +1475,8 @@ export function resolveCase(
 
 export function reviewCase(
   caseId,
-  payload = {}
+  payload = {},
+  includeDetail = true
 ) {
   const decision =
     String(
@@ -1704,9 +1631,7 @@ export function reviewCase(
   );
 
 
-  return getCaseById(
-    caseId
-  );
+  return includeDetail ? getCaseById(caseId) : null;
 }
 
 
@@ -1717,7 +1642,7 @@ export function reviewCase(
 */
 
 export function recheckCase(
-  caseId
+  caseId, includeDetail = true, visible, batchContext
 ) {
   const caseRecord =
     db.prepare(`
@@ -1767,14 +1692,12 @@ export function recheckCase(
       caseRecord.status
     )
   ) {
-    return getCaseById(
-      caseId
-    );
+    return includeDetail ? getCaseById(caseId) : null;
   }
 
 
   if (caseRecord.reviewer_decision === "OVERRIDE_KEEP_OPEN") {
-    return getCaseById(caseId);
+    return includeDetail ? getCaseById(caseId) : null;
   }
 
   const ledger =
@@ -1784,9 +1707,7 @@ export function recheckCase(
 
 
   const candidates =
-    getEligibleSettlements(
-      ledger
-    );
+    getEligibleSettlements(ledger, visible);
 
 
   addAuditEvent(
@@ -1812,16 +1733,16 @@ export function recheckCase(
       verify and close the case automatically. Otherwise
       leave it open for a person.
     */
-    const decision = executionDecision(ledger);
-    if (decision.action !== "MATCH") {
-      return getCaseById(caseId);
-    }
+    const decision = executionDecision(ledger, batchContext && {...batchContext, links:executionLinks()});
+    if (decision.action !== "MATCH") return includeDetail ? getCaseById(caseId) : null;
     return resolveCase(
       caseId,
       {
         actor:
           "ROOTSHIFT_RECHECK"
-      }
+      },
+      includeDetail,
+      batchContext
     );
   }
 
@@ -1857,9 +1778,7 @@ export function recheckCase(
     );
 
 
-    return getCaseById(
-      caseId
-    );
+    return includeDetail ? getCaseById(caseId) : null;
   }
 
 
@@ -1949,9 +1868,7 @@ export function recheckCase(
   }
 
 
-  return getCaseById(
-    caseId
-  );
+  return includeDetail ? getCaseById(caseId) : null;
 }
 
 
@@ -2053,54 +1970,51 @@ export function advanceSimulation(
   }
 
 
-  db.prepare(`
-    UPDATE simulation_state
-    SET "current_time" = ?
-    WHERE id = 1
-  `).run(
-    target
-  );
-
-
-  /*
-    Saved AI explanations describe the data at the old time
-    (e.g. "settlement not received"). Clear them so they are
-    regenerated against the new snapshot instead of going stale.
-  */
-  db.exec(`
-    DELETE FROM ai_investigations;
-    DELETE FROM ai_summaries;
-  `);
-
-
-  /*
-    Recheck all pending delayed cases.
-  */
-  const pendingCases =
+  db.transaction(() => {
     db.prepare(`
-      SELECT id
-
-      FROM reconciliation_cases
-
-      WHERE type =
-        'Delayed settlement'
-
-        AND status =
-        'Pending'
-
-      ORDER BY id
-    `).all();
-
-
-  for (
-    const pendingCase
-    of pendingCases
-  ) {
-    recheckCase(
-      pendingCase.id
+      UPDATE simulation_state
+      SET "current_time" = ?
+      WHERE id = 1
+    `).run(
+      target
     );
-  }
 
+
+    // Clock checkpoints only change evidence for delayed settlements.
+    // Keep saved work for other cases, including the analyst's desk answer.
+    if (current !== target) {
+      db.exec(`
+        DELETE FROM ai_investigations
+        WHERE case_id IN (SELECT id FROM reconciliation_cases WHERE type = 'Delayed settlement');
+        DELETE FROM ai_summaries;
+      `);
+    }
+
+    /*
+      Recheck all pending delayed cases.
+    */
+    const pendingCases =
+      db.prepare(`
+        SELECT id
+
+        FROM reconciliation_cases
+
+        WHERE type =
+          'Delayed settlement'
+
+          AND status =
+          'Pending'
+
+        ORDER BY id
+      `).all();
+
+
+    if (pendingCases.length) {
+      const visible = getVisibleSettlements(), context = executionContext();
+      for (const {id} of pendingCases) recheckCase(id, false, visible, context);
+    }
+
+  })();
 
   return {
     previous_time:
