@@ -423,7 +423,7 @@ details.inject-panel>summary{cursor:pointer;font-weight:600}details.inject-panel
    spacing and alignment rather than colour. Placed last so it wins over the
    older per-feature rules above.
    ========================================================================== */
-#app{max-width:1240px;padding:28px 40px 64px}
+#app{max-width:none;padding:28px 40px 64px}
 h1{font-size:26px;font-weight:700;letter-spacing:-.015em}
 h2{font-size:16px;font-weight:650}
 .heading{margin-bottom:20px}
@@ -1174,3 +1174,9 @@ body.fit .td-panel-body:has(.td-qwen) .td-lead{display:none}
 .forecast-act p{margin:0}
 .forecast-act label{font-size:13px;font-weight:600}
 .forecast-act input{width:100%}
+
+/* Review round 3 */
+#toast{left:0;right:0;margin-inline:auto;width:max-content;max-width:min(680px,92vw);font-size:15px;padding:14px 20px;text-align:center}
+.td-who-panel{max-height:max(240px,calc(100vh - 420px))}
+.td-row:focus-visible{outline-offset:-3px}
+.td-fixline .bad b,.td-fixline .bad{color:#8a2a0b}

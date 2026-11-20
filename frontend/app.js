@@ -228,7 +228,7 @@ const STATUS_TEXT={New:'Needs action',Pending:'Waiting for data','Ready for revi
 const SYS_NAME={SETTLEMENT_A:'Bank transfer company',SETTLEMENT_B:'Card payment company'};
 const sysThe=x=>SYS_NAME[x]?'the '+SYS_NAME[x].toLowerCase():x;
 const OPT_NAME={...SYS_NAME,'1':'Version 1 (old format)','2':'Version 2 (new format)'};
-const ACTOR_NAME={'ROOTSHIFT-AUTO':'Automatic (known fix)','DEMO-ANALYST':'Analyst','DEMO-APPROVER':'Approver','DEMO-REVIEWER':'Reviewer',SYSTEM:'System','ROOTSHIFT-RULES':'Evidence rules',ROOTSHIFT_RECHECK:'Automatic recheck','ROOTSHIFT-AGENT':'ROOTSHIFT AI','ROOTSHIFT-GENERALIST':'Generalist','ROOTSHIFT-MOM':'Mom agent (evidence rules)','ROOTSHIFT-ORCHESTRATOR':'Orchestrator',VALIDATION:'Test runner'};
+const ACTOR_NAME={'ROOTSHIFT-AUTO':'Automatic (known fix)','DEMO-ANALYST':'Analyst','DEMO-APPROVER':'Approver','DEMO-REVIEWER':'Reviewer',SYSTEM:'System','ROOTSHIFT-RULES':'Evidence rules',ROOTSHIFT_RECHECK:'Automatic recheck','ROOTSHIFT-AGENT':'ROOTSHIFT AI','ROOTSHIFT-GENERALIST':'Generalist','ROOTSHIFT-MOM':'Mom agent (evidence rules)','ROOTSHIFT-ORCHESTRATOR':'Lead agent',VALIDATION:'Test runner'};
 const actorText=a=>ACTOR_NAME[a]||({'ROOTSHIFT-AI (Qwen)':'AI (Qwen)','ROOTSHIFT-AI (rules)':'Rule-based investigation'}[a]??a);
 const advanceLabel=()=>clock==='09:00'?'Advance clock to 09:15':'Advance clock to 10:00';
 
@@ -238,7 +238,7 @@ const advanceLabel=()=>clock==='09:00'?'Advance clock to 09:15':'Advance clock t
 let run=null,deskTab='needs';
 const openWhy=new Set();
 const AGENTS={
- orchestrator:{name:'Orchestrator',role:'Organises cases from the evidence. On request, sends one selected case to the specialists it needs.'},
+ orchestrator:{name:'Lead agent',role:'Sorts each problem payment from the evidence and sends it to the specialist it needs.'},
  reference:{name:'Reference agent',role:'Can explain a reference discrepancy in a deeper Qwen investigation.'},
  late_payment:{name:'Late-payment agent',role:'Explains late or missing settlement evidence. The rules check arrivals and the deadline.'},
  amount:{name:'Amount agent',role:'Explains amount gaps and drafts a query. Never changes an amount.'},
@@ -612,12 +612,12 @@ function forecastView(){
  app.innerHTML=heading(m.day>1?`Day ${m.day}: before the morning run`:'Before the morning run',`Good morning, Mei Ling. It is ${escape(m.time)}${m.day>1?' on day '+m.day:''} and the 9:00 run has not started. This is what it will find.`,actions)
  +`<section class="panel forecast" aria-label="Forecast for the 9:00 run">
   <div class="forecast-top"><div><div class="forecast-nums"><div class="${ok?'was':''}"><b>${e.opening_without_fix}</b><span>open at 9:00 without early approval</span></div>${icon('arrow')}<div class="${ok?'now':''}"><b>${e.opening_with_fix}</b><span>${m.carried?.approved?`will open. The other ${e.already_handled} are already handled`:ok?'will open, now that the fix is approved':'open at 9:00 with early approval'}</span></div></div>
-  <p class="forecast-take"><strong>${e.preventable} fewer payments in Mei Ling's queue</strong>${m.carried?.approved?', because ROOTSHIFT was already told about this problem.':ok?', because the fix was approved before 9:00.':' if the fix is approved before 9:00.'}</p>
+  <p class="forecast-take"><strong>${e.preventable} fewer payments on your list</strong>${m.carried?.approved?', because ROOTSHIFT was already told about this problem.':ok?', because the fix was approved before 9:00.':' if the fix is approved before 9:00.'}</p>
   </div>${actBox}</div>
   <div class="guide-next"><div><strong>${ok?`Start the 9:00 run: ${e.opening_with_fix} will open, not ${e.opening_without_fix}`:'Start the 9:00 run'}</strong><p>${ok?`The ${e.preventable} covered payments are matched as the run finds them. Each keeps its own record and checks, and one in ten is spot-checked.`:`Without the fix, all ${e.opening_without_fix} open at 9:00. You can still approve it after the run: one approval clears the ${e.preventable}.`}</p></div><button class="${ok?'primary':''}" id="run-morning">Start the 9:00 run</button></div></section>`
  +(p?`<section class="cause" id="fix-card" aria-label="Shared cause"><div class="cause-main">
   <div class="cause-count"><span class="n">${e.preventable}</span><h2>payments, one cause</h2></div>
-  ${n?`<p><strong>${escape(n.time)} · Change notice from ${escape(sysThe(n.source_system))}.</strong> ${escape(n.message)}</p>`:''}
+  ${n?`<p><strong>${escape(n.time)} · Change notice from ${escape(sysThe(n.source_system))}.</strong> ${p?`From file version ${escape(p.format_version)}, it adds ${escape(p.prefix)} to the front of every reference. Amounts and accounts are unchanged.`:escape(n.message)}</p>`:''}
   <p><strong>Incoming file.</strong> ${p.records} of ${p.records_in_file} records in ${escape(sysThe(p.source_system))}'s new file (version ${escape(p.format_version)}) start with <code>${escape(p.prefix)}</code>. ${p.everything_else_agrees} agree with the bank's record on amount, currency, account and date.${p.amount_also_differs?` ${p.amount_also_differs} also ${p.amount_also_differs===1?'has':'have'} a different amount, so the fix will not touch ${p.amount_also_differs===1?'it':'them'}: a person decides.`:''}</p>
   ${ex?`<div class="transform"><span class="ref"><mark>${escape(p.prefix)}</mark>${escape(ex.settlement_reference.slice(p.prefix.length))}</span>${icon('arrow')}<span class="ref">${escape(ex.ledger_reference)}</span></div>`:''}
   <p class="footer">The scope comes from the evidence. Testing previews the outcome. Only a manager can approve it.</p></div>
@@ -775,16 +775,18 @@ function agentsStrip(){
  const line=latestFinding?`<p class="td-agents-latest"><b>${escape(agentName(latestFinding.agent))} · ${escape(latestFinding.case_id)}:</b> ${escape(clip(latestFinding.text))}</p>`
   :`<p class="td-agents-latest">${working?'The specialists are investigating. Their findings appear here as they arrive.':off?(morning.done>0?'Qwen\'s review was interrupted, so some specialists have not reported. The rules sorted every payment, and everything still works.':'Rules-only mode: Qwen is off, so the specialists have not reported. The rules sorted every payment, and everything still works.'):`The lead agent has sent each problem to its specialist${board.toTwo?`, ${board.toTwo} of them to two specialists`:''}.`}</p>`;
  return `<section class="td-card td-agents" id="agents-strip" aria-label="Agents at work">
- <div class="td-agents-row"><div class="td-lead-agent"><b>Lead agent</b><span title="${board.toTwo?board.toTwo+' went to two agents. ':''}Problems already handled make up the rest.">Opening batch ${board.sent}${split}${board.byFix?` · ${board.byFix} more never opened`:''}</span></div>
+ <div class="td-agents-row"><div class="td-lead-agent"><b>Lead agent</b><span title="${board.toTwo?board.toTwo+' went to two agents. ':''}Problems already handled make up the rest.">Problems today ${board.sent}${split}${board.byFix?` · ${board.byFix} more never opened`:''}</span></div>
  <span class="td-agents-arrow" aria-hidden="true">${icon('arrow')}</span>
  <ul>${board.specialists.map(spec).join('')}${grownTeam()}</ul>
- <details class="td-who"><summary>Who does what</summary><div class="td-who-panel"><div class="roster">${Object.entries(AGENTS).map(([k,a])=>`<div class="agent ${k==='person'?'person':k==='orchestrator'?'lead':''}"><b>${escape(k==='orchestrator'?'Lead agent (orchestrator)':a.name)}</b><p>${escape(a.role)}</p></div>`).join('')}</div><p class="footer">Agents read and explain. Rules match and check. People approve fixes and decide every risky payment.</p></div></details></div>
+ <details class="td-who"><summary>Who does what</summary><div class="td-who-panel"><div class="roster">${Object.entries(AGENTS).map(([k,a])=>`<div class="agent ${k==='person'?'person':k==='orchestrator'?'lead':''}"><b>${escape(a.name)}</b><p>${escape(a.role)}</p></div>`).join('')}</div><p class="footer">Agents read and explain. Rules match and check. People approve fixes and decide every risky payment.</p></div></details></div>
  <div class="td-agents-foot"><div id="qwen-status" role="status">${qwenBadge()}</div>${line}</div></section>`;
 }
 // What the specialist for this group found, in one line, next to the rule's own reason.
 function agentNote(g){
  const keys=GROUP_AGENTS[g.id];if(!keys||!g.items.length)return '';
  const rows=g.items.map(c=>runCase(c.id)).filter(Boolean),reviewed=rows.filter(r=>r.morning_ai);
+ // With nothing from Qwen yet, the strip above already says who was assigned.
+ if(!reviewed.length&&!morningPending())return '';
  const who=keys.map(agentName).join(' and ');
  const sample=reviewed.find(r=>r.morning_ai.ai_explanation)||rows.find(r=>r.ai_explanation);
  const text=sample?(sample.morning_ai?.ai_explanation||sample.ai_explanation):'';
@@ -829,6 +831,8 @@ const fixSuspended=()=>fixEntry()?.status==='REVOKED'||(!approved&&!!recall&&!re
 function fixTrust(){
  const spot=cases.map(c=>c.raw?.spot_check?.status).filter(Boolean);
  const checks={pending:spot.filter(x=>x==='pending').length,confirmed:spot.filter(x=>x==='confirmed').length,problem:spot.filter(x=>x==='problem').length};
+ // A report a manager overruled was a correct match, so once the fix is approved again it counts as clean.
+ if(recall?.status==='overruled'&&recall.reapproved&&checks.problem>0){checks.problem-=1;checks.confirmed+=1;}
  return {...trustStatus({carriedTrusted:!!dayStart?.carried?.trusted,approved,suspended:fixSuspended(),checks}),checks};
 }
 function causePanel(){
@@ -858,7 +862,7 @@ function causePanel(){
  else if(!entry||!OPEN.includes(entry.status)){headAction='<button class="primary" id="fix-agent">Prepare and test the fix</button>';action=`<div class="td-actions">${askQwenButton()}<span class="td-note">Nothing changes until a manager approves it.</span></div>`;}
  else action=`<div class="notice warn">${icon('alert')}<p>${failed?'This fix failed its tests, so it cannot be approved.':'This fix has not been tested yet.'} Open the Fixes page to review it.</p></div>${failed?`<div class="td-actions">${askQwenButton()}</div>`:''}`;
  return panelHead(`${total} payments, one cause`,`<span class="td-chips">${state}${chip('Trust: '+trust.level,trust.tone)}</span>`,headAction)+`<div class="td-panel-body">
- ${report?`<p class="td-fixline"><span><b>${total}</b> payments affected</span><span><b>${escape(report.challenges?.passed)} of ${escape(report.challenges?.total)}</b> tests passed</span><span><b>${escape(report.replay?.candidate?.wrong_matches??report.replay?.candidate?.score?.wrong_matches??0)}</b> wrong matches in the rehearsal</span></p>`:''}
+ ${report?`<p class="td-fixline"><span><b>${total}</b> payments affected</span>${report.challenges?.passed<report.challenges?.total?`<span class="bad"><b>${escape(report.challenges.total-report.challenges.passed)} of ${escape(report.challenges.total)}</b> tests failed</span>`:`<span><b>${escape(report.challenges?.passed)} of ${escape(report.challenges?.total)}</b> tests passed</span>`}<span><b>${escape(report.replay?.candidate?.wrong_matches??report.replay?.candidate?.score?.wrong_matches??0)}</b> wrong matches in the rehearsal</span></p>`:''}
  ${fixTrailHtml(entry)}
  ${allDone?'':qwenTries()}
  ${action}
@@ -888,7 +892,7 @@ function listPanel(g){
  const gaps=g.id==='amount'?g.items.map(c=>c.settlements[0]?c.settlements[0].amount_minor-c.l.amount_minor:null):[];
  const sameGap=gaps.length>1&&gaps[0]!==null&&gaps.every(x=>x===gaps[0]);
  const clue=sameGap?`<div class="td-agent-note"><b>Possibly one cause</b><span>All ${n} of their records are ${(Math.abs(gaps[0])/100).toFixed(2)} ${gaps[0]>0?'higher':'lower'} than ours. That is a clue, not proof, and ROOTSHIFT never fixes money. Ask the other side once, not ${n} times.</span></div>`:'';
- return panelHead(title(n),chip(g.id==='two'?'Not fixed on purpose':'A person decides',g.id==='two'?'note':'warn'),`<button class="primary" data-today-review="${g.id}">Send ${n===1?'it':'all '+n} for review</button>`)+`<div class="td-panel-body">
+ return panelHead(title(n),chip(g.id==='two'?'Not fixed on purpose':'Human review',g.id==='two'?'note':'warn'),`<button class="primary" data-today-review="${g.id}">Send ${n===1?'it':'all '+n} for review</button>`)+`<div class="td-panel-body">
  <p class="td-lead">${text}</p>
  ${agentNote(g)}${clue}
  ${g.id==='two'?`<div class="notice">${icon('check')}<p><strong>Held back on purpose.</strong> The fix could match these on the reference alone. ROOTSHIFT holds them back, because that would hide the money difference in the last column. A person decides.</p></div>`:''}
@@ -899,7 +903,7 @@ function listPanel(g){
 function heldPanel(g){
  const review=g.id==='review',n=g.items.length;
  if(!n)return panelHead(g.title,chip('Done','ok'))+`<div class="td-panel-body"><p>Nothing is left in this group.</p></div>`;
- return panelHead(review?`${n} match${n===1?' is':'es are'} under review`:`${n} payment${n===1?' is':'s are'} with a reviewer`,chip('A person decides','warn'))+`<div class="td-panel-body">
+ return panelHead(review?`${n} match${n===1?' is':'es are'} under review`:`${n} payment${n===1?' is':'s are'} with a reviewer`,chip('Human review','warn'))+`<div class="td-panel-body">
  <p class="td-lead">${review?(recall&&recall.status!=='open'?'The manager has decided on the reported payment. These other matches were made by the same fix, so they stay under review until someone confirms them in the panel at the top of the page.':'The fix that matched these is suspended after a reported problem. Nothing has been undone. A manager decides in the panel at the top of the page. Until then they count as needing a person.'):'These were taken out of the automatic fix, so a reviewer decides each one. A match that a manager undid after a report is listed here.'}</p>
  <div class="td-table-box"><table class="td-table"><thead><tr><th>Payment</th><th class="num">Amount</th><th>Status</th></tr></thead><tbody>${g.items.map(c=>`<tr><td><button class="td-link mono" data-open="${escape(c.id)}">${escape(c.id)}</button></td><td class="num mono">${money(c.l)}</td><td>${review?'Matched, under review':'With a reviewer'}</td></tr>`).join('')}</tbody></table></div></div>`;
 }
@@ -923,20 +927,24 @@ function checkPanel(g){
  <div class="td-table-box td-check"><table class="td-table"><thead><tr><th>Payment</th><th>Their record and our record</th><th>Your check</th></tr></thead><tbody>${list.map(c=>{const s=c.raw.spot_check,r=c.settlements[0];
   const same=f=>r&&String(r[f])===String(c.l[f]),differs=[['amount_minor','amount'],['currency','currency'],['account_token','account'],['business_date','date']].filter(([f])=>!same(f)).map(([,n])=>n);
   const proof=r?`<span class="td-check-refs mono">${prefixRef(r.reference)} ${icon('arrow')} ${escape(c.l.reference)}</span><span class="td-check-rest ${differs.length?'bad':''}">${differs.length?`${icon('alert')}Different ${escape(differs.join(', '))}`:`${icon('check')}${money(c.l)} · amount, account and date agree`}</span>`:'<span class="td-check-rest bad">No record on their side</span>';
-  return `<tr><td><button class="td-link mono" data-open="${escape(c.id)}">${escape(c.id)}</button></td><td>${proof}</td><td>${s.status==='pending'?`<span class="td-row-actions"><button data-spot="confirmed" data-case="${escape(c.id)}" ${paused?'disabled':''}>Looks right</button><button data-spot="problem" data-case="${escape(c.id)}" ${paused?'disabled':''}>Report a problem</button></span>`:`<span class="spot-${escape(s.status)}">${label[s.status]||escape(s.status)}</span>`}</td></tr>`;}).join('')}</tbody></table></div>
+  return `<tr><td><button class="td-link mono" data-open="${escape(c.id)}">${escape(c.id)}</button></td><td>${proof}</td><td>${s.status==='pending'?`<span class="td-row-actions"><button data-spot="confirmed" data-case="${escape(c.id)}" ${paused?'disabled':''}>Looks right</button><button data-spot="problem" data-case="${escape(c.id)}" ${paused?'disabled':''}>Report a problem</button></span>`:`<span class="spot-${escape(s.status)}">${s.status==='problem'&&recall?.status==='overruled'&&recall.reported_case_id===c.id?'Reported, then confirmed correct by a manager':label[s.status]||escape(s.status)}</span>`}</td></tr>`;}).join('')}</tbody></table></div>
  ${pending&&!paused?`<div class="td-field"><label for="spot-note">What looked wrong (only needed to report a problem)</label><input id="spot-note" type="text" maxlength="200"></div>`:''}</div>`;
 }
 function todaySteps(){
- const steps=deskSteps(),n=prefixCases().length;
- const labels=["Check today's payments",fixSuspended()&&recall?'Fix suspended':'Manager approves',`Fix all ${n}`,'Late records by 09:15','Decide the rest (any time)'];
+ const steps=deskSteps(),stopped=!!dayStart?.result?.prevented;
+ const labels=["Check today's payments",fixSuspended()&&recall?'Fix suspended':stopped?'Manager approved early':'Manager approves',stopped?'Stopped before 9:00':'Fix the shared cause','Late records by 09:15','Decide the rest (any time)'];
  // A suspended fix is settled for the day once a manager has decided and its other matches are confirmed:
  // the undone match is with a reviewer, so nothing is left to approve or apply.
  if(fixSuspended()&&recall&&recall.status!=='open'&&!recall.under_review.length){steps[1].done=true;steps[2].done=prefixCases().every(c=>c.status==='Resolved'||c.status==='Escalated');}
- const at=steps.findIndex(s=>!s.done);
- const item=(s,i)=>s.done?`<li class="done"><span class="n" aria-hidden="true">${icon('check')}</span><span class="td-step-label">${escape(labels[i])}<span class="sr-only"> (done)</span></span></li>`
-  :i===at?`<li class="current" aria-current="step"><span class="n" aria-hidden="true">${i+1}</span><button class="td-link td-step-label" data-step="${i}">${escape(labels[i])}</button></li>`
-  :`<li><span class="n" aria-hidden="true">${i+1}</span><span class="td-step-label">${escape(labels[i])}</span></li>`;
- return `<nav class="td-steps" aria-label="Steps for this morning">${at<0?'<b>Morning done</b>':''}<ol>${steps.map(item).join('')}</ol>${at<0?'<div class="td-step-actions"><button id="guide-results">See the results</button><button class="primary" data-next-day>Go to the next morning</button></div>':''}</nav>`;
+ const list=steps.map((s,i)=>({done:s.done,label:labels[i],go:i}));
+ // Once the fix has run, checking one in ten of its work is part of the morning too.
+ const t=fixTrust().checks;
+ if(t.pending+t.confirmed+t.problem)list.splice(3,0,{done:!t.pending||fixSuspended(),label:'Double-check 1 in 10',go:'check'});
+ const at=list.findIndex(s=>!s.done);
+ const item=(s,i)=>s.done?`<li class="done"><span class="n" aria-hidden="true">${icon('check')}</span><span class="td-step-label">${escape(s.label)}<span class="sr-only"> (done)</span></span></li>`
+  :i===at?`<li class="current" aria-current="step"><span class="n" aria-hidden="true">${i+1}</span><button class="td-link td-step-label" data-step="${s.go}">${escape(s.label)}</button></li>`
+  :`<li><span class="n" aria-hidden="true">${i+1}</span><span class="td-step-label">${escape(s.label)}</span></li>`;
+ return `<nav class="td-steps" aria-label="Steps for this morning">${at<0?'<b>Morning done</b>':''}<ol>${list.map(item).join('')}</ol>${at<0?'<div class="td-step-actions"><button id="guide-results">See the results</button><button class="primary" data-next-day>Go to the next morning</button></div>':''}</nav>`;
 }
 function todayView(){
  // Today scrolls like a normal page; the numbers bar stays pinned under the top bar.
@@ -959,7 +967,7 @@ function todayView(){
   +`<div class="td-head"><div>${kicker}<h1>${escape(headline)}</h1></div><div class="td-head-right">${forecastBtn}${demo}</div></div>`
   +dayBanner()+arrivalBanner()+recallPanel()
   +`${agentsStrip()}${renderMomPanel(momWorkspace)}
-  <div class="td-cols"><section class="td-card td-list" aria-label="To do"><div class="td-list-head"><h2>To do</h2><span>${groups.length} groups</span></div><div class="td-list-cols"><span>Problem</span><span>Payments</span></div><ul>${groups.map(g=>todayRow(g,g.id===pick)).join('')}</ul><p class="td-list-foot">Click a row to see what to do. Nothing changes until you press a button on the right.</p></section>
+  <div class="td-cols"><section class="td-card td-list" aria-label="To do"><div class="td-list-head"><h2>To do</h2><span>${groups.filter(g=>g.items.length).length?groups.filter(g=>g.items.length).length+' to do':'All done'}</span></div><div class="td-list-cols"><span>Problem</span><span>Payments</span></div><ul>${groups.map(g=>todayRow(g,g.id===pick)).join('')}</ul><p class="td-list-foot">Click a row to see what to do. Nothing changes until you press a button on the right.</p></section>
   <section class="td-card td-panel" id="today-panel" aria-label="Details" aria-live="polite">${panel}</section></div>`
   ;
  }
@@ -979,7 +987,9 @@ function todayView(){
  wireMom();
  document.querySelectorAll('[data-today]').forEach(b=>b.onclick=()=>{todayPick=b.dataset.today;render();});
  document.querySelectorAll('[data-step]').forEach(b=>b.onclick=()=>{
-  const i=Number(b.dataset.step),groups=todayData().groups;
+  const groups=todayData().groups;
+  if(b.dataset.step==='check'){todayPick='check';render();document.querySelector('#today-panel')?.scrollIntoView({behavior:'smooth',block:'nearest'});return;}
+  const i=Number(b.dataset.step);
   if(i===0)return prepareDesk();
   todayPick=i<3?'cause':i===3?(groups.find(g=>g.id==='waiting')?.items.length?'waiting':'overdue'):defaultGroup(groups);
   if(!groups.some(g=>g.id===todayPick))todayPick=defaultGroup(groups);
@@ -1054,7 +1064,7 @@ function composition(){
    .map(([k,v])=>[problemColor(k),v.short,openByProblem.get(k)])];
  const n=counts();
  return `<section class="panel composition" aria-label="Reconciliation status of all transactions">
-  <div class="composition-top"><span class="composition-total"><strong>${backendMetrics.total_ledger_transactions}</strong>transactions in today's batch</span>
+  <div class="composition-top"><span class="composition-total"><strong>${backendMetrics.total_ledger_transactions}</strong>payments in today's batch</span>
   <span class="tally"><span><b>${n.resolved}</b>resolved</span><span><b>${n.pending}</b>pending</span><span><b>${cases.length-n.resolved-n.pending}</b>need attention</span></span></div>
   <div class="bar" role="img" aria-label="${segs.map(([,l,v])=>`${l} ${v}`).join(', ')}">${segs.map(([k,,v])=>`<span class="k-${k}" style="flex-grow:${v}"></span>`).join('')}</div>
   <ul class="legend">${segs.map(([k,l,v])=>`<li><span class="swatch k-${k}" aria-hidden="true"></span>${l} <b>${v}</b></li>`).join('')}</ul></section>`;
@@ -1164,7 +1174,7 @@ function relatedCaseEvidence(current){
 }
 
 function caseHistoryEntries(c){
- return c.events.map(e=>`<li><small>${escape(e.time)} · ${escape(actorText(e.actor))}</small>${escape(e.text)}</li>`).join('')
+ return c.events.map(e=>`<li><small>${escape(e.time)} · ${escape(actorText(e.actor))}</small>${escape(plainAudit(e.text))}</li>`).join('')
   ||'<li>No actions recorded for this case yet.</li>';
 }
 function activateCaseSection(section){
@@ -1429,18 +1439,18 @@ function rules(){
   body=`<div class="rule-head"><h2>Version ${entry.version}</h2>${statusChip(entry.status)}</div>
   <p class="scope-line">${scopeText(entry.rule)}</p>
   <div class="notice ${usable?'ok':'warn'}">${icon(usable?'check':'alert')}<p>${usable?(prefixCases().some(c=>c.status!=='Resolved')?'Approved. Approval alone changes no payment. Next, use the Fix button on Today to check and match them.':'Approved, and every payment it covers has been fixed and checked.'):'This version is approved, but this prototype\'s matching engine only supports the original scope (OCBC- · SETTLEMENT_B · format version 2), so no cases will be matched with it.'}</p></div>
-  ${report?renderTestReport(report,true):''}<div class="actions"><button class="primary" id="apply-from-desk">Go to desk to apply fix</button><button id="revise-rule">Propose a revised version</button></div>
+  ${report?renderTestReport(report,true):''}<div class="actions">${prefixCases().some(c=>c.status!=='Resolved'&&c.status!=='Escalated')?'<button class="primary" id="apply-from-desk">Go to Today to fix them</button>':''}<button id="revise-rule">Propose a revised version</button></div>
   <details class="revoke"><summary>Revoke approval</summary>
    <p>Matching stops using this fix. Cases already matched stay matched and keep their audit trail. To undo those too, use Reset demo in the queue.</p>
    <label for="revoke-reason">Why are you revoking it?</label><textarea id="revoke-reason" placeholder="e.g. The card payment company confirmed the prefix was a temporary export error"></textarea>
    <div class="actions"><button class="danger" id="revoke-rule">Revoke approval</button></div></details>`;
  }
  const history=ruleEvents.filter(e=>e.rule_id===RULE).slice().reverse();
- app.innerHTML=heading('Fixes','Review the evidence and tests before approving the shared prefix fix.',
-  `<button class="ghost" id="return-case">${icon('back')}${returnCase?'Back to '+escape(returnCase.id):'Back to all cases'}</button>`)+`
- <section class="panel"><h2>Why scope matters</h2><p>Compare an unrestricted prefix fix with the scoped reference rule using the tricky test cases. This comparison does not approve or apply either rule.</p><button id="challenge-story">Compare broad and scoped fixes</button>${showChallenge&&challengeError?`<p role="alert">${escape(challengeError)}</p>`:''}${showChallenge&&challengeStory?challengeStory.steps.map(step=>`<article class="test-summary-card"><h3>${step.step===1?'Broad fix: ignore prefix across sources and versions':'Scoped fix: card payment company, format version 2'}</h3><strong>${escape(step.verdict)}</strong><p>${escape(step.summary)}</p><ul>${step.report.results.filter(r=>!r.pass).map(r=>`<li>${escape(r.challenge_id)}: expected ${escape(r.expected)}, got ${escape(r.actual)}. ${escape(r.reason)}</li>`).join('')}</ul></article>`).join(''):''}</section>
- <section class="panel"><ol class="fix-workflow" aria-label="Fix workflow"><li><strong>1. Test</strong><span>Preview matches. No cases change.</span></li><li><strong>2. Approve</strong><span>Give permission. Cases stay open.</span></li><li><strong>3. Apply from the desk</strong><span>Check, match and save. Totals update.</span></li></ol>${body}
- <div class="notice"><p>Validation uses the operational database and clock. Approvals persist across restarts until revoked or the demo is reset.</p></div>
+ app.innerHTML=heading('Fixes','The fix for the shared cause: its evidence, its tests and who approved it.',
+  `<button class="ghost" id="return-case">${icon('back')}${returnCase?'Back to '+escape(returnCase.id):'Back to All payments'}</button>`)+`
+ <section class="panel"><h2>Why the fix is kept narrow</h2><p>Compare a fix with no limits against the narrow one, on the same trick cases. This only compares them: it approves nothing and changes no payment.</p><button id="challenge-story">Compare a wide fix with the narrow one</button>${showChallenge&&challengeError?`<p role="alert">${escape(challengeError)}</p>`:''}${showChallenge&&challengeStory?challengeStory.steps.map(step=>`<article class="test-summary-card"><h3>${step.step===1?'Broad fix: ignore prefix across sources and versions':'Scoped fix: card payment company, format version 2'}</h3><strong>${escape(step.verdict)}</strong><p>${escape(step.summary)}</p><ul>${step.report.results.filter(r=>!r.pass).map(r=>`<li>${escape(r.challenge_id)}: expected ${escape(r.expected)}, got ${escape(r.actual)}. ${escape(r.reason)}</li>`).join('')}</ul></article>`).join(''):''}</section>
+ <section class="panel"><ol class="fix-workflow" aria-label="Fix workflow"><li><strong>1. Test</strong><span>See what it would match. No payment changes.</span></li><li><strong>2. Approve</strong><span>A manager gives permission. Payments stay open.</span></li><li><strong>3. Fix on Today</strong><span>Each payment is checked again, then matched.</span></li></ol>${body}
+ <div class="notice"><p>Tests run on today's real records and clock. An approval stays until it is revoked or the demo is reset.</p></div>
  </section>
  ${versions.length?`<section class="panel"><h2>Version history</h2><div class="table-wrap"><table><thead><tr><th>Version</th><th>Scope</th><th>Status</th><th>Proposed by</th></tr></thead><tbody>${versions.slice().reverse().map(v=>`<tr><td class="mono">v${v.version}</td><td class="scope-cell">${scopeText(v.rule)}</td><td>${statusChip(v.status)}</td><td>${escape(actorText(v.proposed_by))}</td></tr>`).join('')}</tbody></table></div>
  ${history.length?`<details><summary>Decision log (${history.length})</summary><ol class="timeline">${history.map(e=>`<li><small>${escape(String(e.at).slice(11,16))} · ${escape(actorText(e.actor))} · v${e.version} ${escape(e.action)}</small>${escape(e.detail||'')}</li>`).join('')}</ol></details>`:''}</section>`:''}`;
@@ -1482,10 +1492,11 @@ function rules(){
 const actorKind=a=>/^DEMO-/i.test(a||'')?'person':/^ROOTSHIFT-(AI|AGENT)/i.test(a||'')?'ai':'system';
 const KIND_LABEL={person:'Person',ai:'AI (advisory)',system:'Automatic'};
 const toMin=t=>{const m=/(\d{1,2}):(\d{2})/.exec(String(t||''));return m?+m[1]*60+ +m[2]:null};
-const EVENT_LABEL={MATCH_RECALLED:'Match put under review',RECALL_UPHELD:'Report upheld',MATCH_UNDONE:'Match undone',RECALL_OVERRULED:'Report overruled',RECALL_RELEASED:'Released from review',RECALL_CONFIRMED:'Match confirmed after review',PREVENTED_BY_EARLY_APPROVAL:'Matched under a fix approved before the run',CASE_CREATED:'Case created',AUTOMATIC_RESOLUTION:'Records linked',VERIFICATION_PASSED:'Verification passed',VERIFICATION_FAILED:'Verification failed',MATCH_READY:'Match ready for manual confirmation',RECHECK_STARTED:'Recheck run',DEADLINE_EXCEEDED:'Settlement deadline passed',HUMAN_REVIEW:'Reviewer decision',AI_INVESTIGATION:'AI investigation',KNOWN_FIX_APPLIED:'Known fix applied automatically',KNOWN_FIX_BLOCKED:'Known fix blocked',ESCALATED:'Escalated',PROPOSED:'Fix proposed',TESTED_PASS:'Fix tests passed',TESTED_FAIL:'Fix tests failed',APPROVED:'Fix approved',REVOKED:'Approval revoked',WITHDRAWN:'Proposal withdrawn',SUPERSEDED:'Fix replaced',REJECTED:'Fix rejected',BASELINE_REGISTERED:'Baseline rule'};
+const EVENT_LABEL={ORCHESTRATOR_ROUTED:'Lead agent routed',MATCH_RECALLED:'Match put under review',RECALL_UPHELD:'Report upheld',MATCH_UNDONE:'Match undone',RECALL_OVERRULED:'Report overruled',RECALL_RELEASED:'Released from review',RECALL_CONFIRMED:'Match confirmed after review',PREVENTED_BY_EARLY_APPROVAL:'Matched under a fix approved before the run',CASE_CREATED:'Case created',AUTOMATIC_RESOLUTION:'Records linked',VERIFICATION_PASSED:'Verification passed',VERIFICATION_FAILED:'Verification failed',MATCH_READY:'Match ready for manual confirmation',RECHECK_STARTED:'Recheck run',DEADLINE_EXCEEDED:'Settlement deadline passed',HUMAN_REVIEW:'Reviewer decision',AI_INVESTIGATION:'AI investigation',KNOWN_FIX_APPLIED:'Known fix applied automatically',KNOWN_FIX_BLOCKED:'Known fix blocked',ESCALATED:'Escalated',PROPOSED:'Fix proposed',TESTED_PASS:'Fix tests passed',TESTED_FAIL:'Fix tests failed',APPROVED:'Fix approved',REVOKED:'Approval revoked',WITHDRAWN:'Proposal withdrawn',SUPERSEDED:'Fix replaced',REJECTED:'Fix rejected',BASELINE_REGISTERED:'Baseline rule'};
+const plainAudit=t=>String(t??'').replace(/\bESCALATE: /g,'Sent for review. ').replace(/\bKEEP_OPEN: /g,'Kept open. ').replace(/\bneeds_other\b/g,'needs another agent').replace(/\bnot_mine\b/g,'not mine').replace(/\bOrchestrator\b/g,'Lead agent').replace(/\bSettlement B\b/g,'the card payment company').replace(/\bSettlement A\b/g,'the bank transfer company');
 const evLabel=t=>EVENT_LABEL[t]||String(t||'Event').replaceAll('_',' ').toLowerCase().replace(/^./,c=>c.toUpperCase());
 function allEvents(){
- const caseEvents=cases.flatMap(c=>c.events.map((e,i)=>({time:e.time,actor:e.actor,type:e.type,text:e.text,case:c.id,caseType:c.type,order:i})));
+ const caseEvents=cases.flatMap(c=>c.events.map((e,i)=>({time:e.time,actor:e.actor,type:e.type,text:plainAudit(e.text),case:c.id,caseType:c.type,order:i})));
  const rule=ruleEvents.filter(e=>e.actor!=='SYSTEM').map((e,i)=>({time:String(e.at).slice(11,16),actor:e.actor,type:e.action,text:`${RULE} v${e.version}${e.detail?': '+e.detail:''}`,case:null,caseType:'Proposed fix',order:1000+i}));
  return [...caseEvents,...rule];
 }

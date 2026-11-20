@@ -54,6 +54,7 @@ import {
 
 import {
   clearRecall,
+  getRecall,
   startNewDayRecall
 } from "./recallService.js";
 
@@ -324,7 +325,12 @@ export function startNextMorning() {
   const previous = meta();
   const day = previous.day + 1;
   const approved = fixApproved();
-  const checks = getCases().map((c) => c.spot_check).filter(Boolean);
+  // A reported problem that a manager overruled was a correct match, so it counts as a clean check.
+  const recall = getRecall();
+  const cleared = recall?.status === "overruled" ? recall.reported_case_id : null;
+  const checks = getCases().filter((c) => c.spot_check).map((c) => ({
+    status: c.spot_check.status === "problem" && (c.case_id ?? c.id) === cleared ? "confirmed" : c.spot_check.status
+  }));
   const cleanToday = checks.length > 0 && checks.every((s) => s.status === "confirmed");
   const carried = {
     approved,
