@@ -140,7 +140,7 @@ def specialist_finding(key: str, evidence: dict) -> dict:
     signals = evidence['signals']
     if key == 'reference':
         if 'scoped_reference_prefix' in signals:
-            message = ('Settlement system B, file version 2, added "OCBC-" to the reference. '
+            message = ('The card payment company, file version 2, added "OCBC-" to the reference. '
                        'Nothing else in the reference differs.')
         else:
             message = 'The references differ in a way the approved fix does not cover.'
