@@ -10,31 +10,35 @@ const data = loadAll();
 const scopedRule = data.rules.candidate_rule;
 const mixedTruth = data.answerKey.filter(a => a.scenario === 'mixed_reference_amount');
 
-test('the dataset still contains exactly 200 ledger transactions', () => {
-  assert.equal(data.ledger.length, 200);
-  assert.equal(data.answerKey.length, 200);
-  assert.equal(data.summary.ledger_records, 200);
-  assert.equal(data.summary.scenarios.mixed_reference_amount, 1);
+// The batch was 200 payments with one mixed exception. Four more mixed exceptions were
+// added at the end (L0201 to L0204); the first 200 payments are unchanged.
+test('the dataset contains exactly 204 ledger transactions', () => {
+  assert.equal(data.ledger.length, 204);
+  assert.equal(data.answerKey.length, 204);
+  assert.equal(data.summary.ledger_records, 204);
+  assert.equal(data.summary.scenarios.mixed_reference_amount, 5);
 });
 
-test('exactly one formerly clean transaction is now a mixed exception', () => {
-  assert.equal(mixedTruth.length, 1);
-  assert.equal(mixedTruth[0].ledger_id, 'L0120');
-  assert.equal(mixedTruth[0].expected_match_id, null);
-  assert.deepEqual(mixedTruth[0].expected_specialists, ['reference', 'amount']);
-  assert.equal(mixedTruth[0].expected_risk_level, 'high');
-  assert.equal(mixedTruth[0].initial_expected_action, 'ESCALATE_MIXED');
-  assert.equal(mixedTruth[0].after_rule_expected_action, 'ESCALATE_MIXED');
-  assert.equal(mixedTruth[0].after_replay_expected_action, 'ESCALATE_MIXED');
+test('five transactions are mixed exceptions: the original L0120 and four added at the end', () => {
+  assert.deepEqual(mixedTruth.map(t => t.ledger_id), ['L0120', 'L0201', 'L0202', 'L0203', 'L0204']);
+  for (const truth of mixedTruth) {
+    assert.equal(truth.expected_match_id, null);
+    assert.deepEqual(truth.expected_specialists, ['reference', 'amount']);
+    assert.equal(truth.expected_risk_level, 'high');
+    assert.equal(truth.initial_expected_action, 'ESCALATE_MIXED');
+    assert.equal(truth.after_rule_expected_action, 'ESCALATE_MIXED');
+    assert.equal(truth.after_replay_expected_action, 'ESCALATE_MIXED');
+  }
 });
 
-test('mixed case has one settlement with both prefix and amount differences', () => {
-  const target = mixedTruth[0];
+test('every mixed case has one settlement with both prefix and amount differences', () => {
+ for (const target of mixedTruth) {
   const ledger = data.ledger.find(l => l.ledger_id === target.ledger_id);
   const settlement = data.settlements.find(s => s.settlement_id === target.candidate_settlement_ids[0]);
   assert.ok(ledger && settlement, 'both source records must exist');
   assert.equal(settlement.reference, `OCBC-${ledger.reference}`);
-  assert.equal(settlement.amount_minor - ledger.amount_minor, 5000);
+  assert.ok(settlement.amount_minor - ledger.amount_minor > 0);
+  if (target.ledger_id === 'L0120') assert.equal(settlement.amount_minor - ledger.amount_minor, 5000);
   assert.equal(settlement.currency, ledger.currency);
   assert.equal(settlement.account_token, ledger.account_token);
   assert.equal(settlement.business_date, ledger.business_date);
@@ -42,17 +46,19 @@ test('mixed case has one settlement with both prefix and amount differences', ()
   assert.equal(ledger.expected_settlement_system, 'SETTLEMENT_B');
   assert.equal(settlement.source_system, 'SETTLEMENT_B');
   assert.equal(settlement.format_version, '2');
+ }
 });
 
 test('correcting the prefix alone NEVER makes the amount discrepancy eligible', () => {
-  const target = mixedTruth[0];
-  const ledger = data.ledger.find(l => l.ledger_id === target.ledger_id);
-  assert.equal(candidatesFor(ledger, data.settlements, BASELINE_RULE, data.rules.controls).length, 0);
-  assert.equal(candidatesFor(ledger, data.settlements, scopedRule, data.rules.controls).length, 0);
+  for (const target of mixedTruth) {
+    const ledger = data.ledger.find(l => l.ledger_id === target.ledger_id);
+    assert.equal(candidatesFor(ledger, data.settlements, BASELINE_RULE, data.rules.controls).length, 0);
+    assert.equal(candidatesFor(ledger, data.settlements, scopedRule, data.rules.controls).length, 0);
+  }
 });
 
-test('the mixed case remains unresolved before and after rule approval and arrivals', () => {
-  const ledgerId = mixedTruth[0].ledger_id;
+test('every mixed case remains unresolved before and after rule approval and arrivals', () => {
+ for (const { ledger_id: ledgerId } of mixedTruth) {
   const snapshot = {ledger: data.ledger, settlements: data.settlements, logs: data.logs,
     controls: data.rules.controls, clock: data.rules.snapshot_at};
   const later = {...snapshot, settlements: [...data.settlements, ...data.arrivals.map(a => a.record)],
@@ -64,12 +70,13 @@ test('the mixed case remains unresolved before and after rule approval and arriv
     assert.notEqual(outcome.outcome, 'MATCH');
     assert.equal(result.links[ledgerId], undefined);
   }
+ }
 });
 
-test('scenario counts remain consistent with one added mixed exception', () => {
+test('scenario counts are consistent with five mixed exceptions', () => {
   assert.deepEqual(data.summary.scenarios, {
     exact_match: 119,
-    mixed_reference_amount: 1,
+    mixed_reference_amount: 5,
     prefix_mismatch: 40,
     delayed_settlement: 20,
     amount_mismatch: 15,
@@ -78,5 +85,5 @@ test('scenario counts remain consistent with one added mixed exception', () => {
   assert.equal(data.summary.initial_exact_matches, 119);
   assert.equal(data.summary.matches_after_approved_prefix_rule, 159);
   assert.equal(data.summary.matches_after_all_arrivals, 175);
-  assert.equal(data.summary.final_unresolved, 25);
+  assert.equal(data.summary.final_unresolved, 29);
 });

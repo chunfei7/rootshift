@@ -12,6 +12,8 @@ const load=key=>{const row=db.prepare('SELECT value FROM runtime_state WHERE key
 export const asLedger=r=>({...r,ledger_id:String(r.id),account_token:r.account_id,business_date:r.transaction_date});
 export const asSettlement=r=>({...r,settlement_id:String(r.id),account_token:r.account_id,business_date:r.transaction_date,format_version:String(r.format_version)});
 export function currentClock(){return db.prepare('SELECT "current_time" AS time FROM simulation_state WHERE id=1').get()?.time||'09:00';}
+// Before the 9:00 run (the 07:30 forecast) approvals are stamped with the early time.
+function preRunTime(){try{return db.prepare("SELECT phase FROM morning_state WHERE id=1").get()?.phase==='before_run'?'07:30':null;}catch{return null;}}
 function iso(time){return validationService.data.rules.snapshot_at.slice(0,11)+time.slice(0,5)+':00+08:00';}
 export function syncValidation(){
  const v=validationService;
@@ -20,7 +22,7 @@ export function syncValidation(){
  v.registry.versions=persisted?.versions||[];v.registry.events=persisted?.events||[];
  v.registry.save=()=>save('registry',{versions:v.registry.versions,events:v.registry.events});
  v.registry.registerBaseline(BASELINE_RULE);
- v.clock=iso(currentClock());
+ v.clock=iso(preRunTime()||currentClock());
  const originalLedgers=[...v.data.ledger].sort((a,b)=>a.ledger_id.localeCompare(b.ledger_id,undefined,{numeric:true}));
  const originalSettlements=[...v.data.settlements].sort((a,b)=>a.settlement_id.localeCompare(b.settlement_id,undefined,{numeric:true}));
  originalSettlements.push(...v.data.arrivals.map(a=>a.record).sort((a,b)=>a.settlement_id.localeCompare(b.settlement_id,undefined,{numeric:true})));

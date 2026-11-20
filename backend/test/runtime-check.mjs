@@ -24,7 +24,7 @@ assert.equal(getCaseById(next).controls.automatic_resolution_allowed,false);
 v.propose(null,'PROPOSER');v.testRule(id);advanceSimulation('09:15');syncValidation();
 assert.throws(()=>v.approve(id,{approver:'REVIEWER',reason:'old result'}),/Data changed/);
 const replay=v.testRule(id);assert.equal(replay.replay.candidate.matched,175);
-assert.equal(v.settlements.length,201);v.approve(id,{approver:'REVIEWER',reason:'Retested current snapshot'});
+assert.equal(v.settlements.length,205);v.approve(id,{approver:'REVIEWER',reason:'Retested current snapshot'});
 // Self-healing: at 09:15 the recheck links, verifies and closes every delayed case whose settlement arrived.
 const arrivals=getCases().filter(c=>c.type==='Delayed settlement');
 assert.equal(arrivals.filter(c=>c.status==='Resolved').length,16);
@@ -36,7 +36,7 @@ assert.deepEqual(healed.audit_events.map(e=>e.event_type),['CASE_CREATED','RECHE
 assert.equal(healed.audit_events.find(e=>e.event_type==='AUTOMATIC_RESOLUTION').actor,'ROOTSHIFT_RECHECK');
 // Real injections become operational cases and enter the same validation snapshot.
 const injected=injectOperational('AMOUNT_MISMATCH');runReconciliation();syncValidation();
-assert.equal(v.ledger.length,201);assert(getCases().some(c=>c.ledger_reference===injected.ledger[0].reference));
+assert.equal(v.ledger.length,205);assert(getCases().some(c=>c.ledger_reference===injected.ledger[0].reference));
 // Deterministic fake AI transport proves cache invalidation without sending data or spending API credits.
 globalThis.fetch=async(_url, options)=>({ok:true,json:async()=>({case_id:JSON.parse(options.body).case_id,root_cause:'TEST',explanation:'test',proposed_action:'RECHECK_LATER',ai_report:{ai_enabled:false}})});
 const delayed=getCases().find(c=>c.type==='Delayed settlement'&&getCaseById(c.case_id).related_settlements.length===0).case_id;

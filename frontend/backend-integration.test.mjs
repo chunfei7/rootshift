@@ -5,7 +5,7 @@ if(process.env.ROOTSHIFT_DISPOSABLE_TEST!=='YES')throw new Error('Requires ROOTS
 const base=process.env.ROOTSHIFT_TEST_API||'http://localhost:3107/api';
 const api=createApi(base);
 let state=await loadWorkspace(api);
-assert.equal(state.cases.length,81);assert.equal(state.metrics.exact_matches_reconciled,119);
+assert.equal(state.cases.length,85);assert.equal(state.metrics.exact_matches_reconciled,119);
 const prefix=state.cases.find(c=>c.type==='Prefix mismatch');
 const amount=state.cases.find(c=>c.type==='Amount mismatch');
 await assert.rejects(()=>api(`/cases/${prefix.id}/resolve`,{}),/Approved prefix/);

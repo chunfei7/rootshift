@@ -110,7 +110,7 @@ function sortById(
   Seed (or re-seed) the demo database from the shared dataset.
   Used by `npm run seed` and by POST /api/demo/reset.
 */
-export const seedDemoData = db.transaction(function seedDemoData() {
+export const seedDemoData = db.transaction(function seedDemoData({ reconcile = true } = {}) {
   /*
     Saved rule proposals and approvals belong to a demo run.
     A fresh seed starts with only the baseline rule approved.
@@ -601,16 +601,16 @@ export const seedDemoData = db.transaction(function seedDemoData() {
     =========================================================
   */
 
-  if (ledgerRecords.length !== 200) {
+  if (ledgerRecords.length !== 204) {
     console.warn(
-      `Warning: expected 200 shared ledger records but found ${ledgerRecords.length}.`
+      `Warning: expected 204 shared ledger records but found ${ledgerRecords.length}.`
     );
   }
 
 
-  if (settlementRecords.length !== 185) {
+  if (settlementRecords.length !== 189) {
     console.warn(
-      `Warning: expected 185 initial settlement records but found ${settlementRecords.length}.`
+      `Warning: expected 189 initial settlement records but found ${settlementRecords.length}.`
     );
   }
 
@@ -635,11 +635,17 @@ export const seedDemoData = db.transaction(function seedDemoData() {
     =========================================================
   */
 
-  console.log(
-    "Running initial reconciliation..."
-  );
+  /*
+    reconcile: false loads the data without running the
+    morning reconciliation (the 07:30 forecast starts there).
+  */
+  if (reconcile) {
+    console.log(
+      "Running initial reconciliation..."
+    );
 
-  runReconciliation();
+    runReconciliation();
+  }
 
 
   /*

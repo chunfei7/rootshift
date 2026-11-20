@@ -37,7 +37,7 @@ function mutatingStep(step) {
  * @param {object} options Optional extra checks for final integration.
  * @param {number} options.expectedTotal Expected transaction total (default 200).
  * @param {number} options.expectedCaseCount Number of exception entries (if known).
- * @param {string} options.mixedLedgerId Require one two-specialist case by ledger ID.
+ * @param {string|string[]} options.mixedLedgerId Require one two-specialist case per ledger ID.
  * @returns {{ok: boolean, errors: string[]}}
  */
 export function validateOrchestratorRun(payload, options = {}) {
@@ -80,6 +80,8 @@ export function validateOrchestratorRun(payload, options = {}) {
 
   const seenCases = new Set();
   const seenLedger = new Set();
+  // One ledger ID, or a list of them: each must be exactly one mixed case.
+  const mixedIds = new Set([].concat(mixedLedgerId ?? []));
   let mixedCases = 0;
   for (const [index, entry] of payload.cases.entries()) {
     const path = `cases[${index}]`;
@@ -180,7 +182,7 @@ export function validateOrchestratorRun(payload, options = {}) {
       }
     }
 
-    if (mixedLedgerId && entry.ledger_id === mixedLedgerId) {
+    if (mixedIds.has(entry.ledger_id)) {
       mixedCases += 1;
       if (entry.risk?.level !== 'high') issue(`${path}.risk.level`, 'mixed discrepancy must be high risk');
       if (entry.outcome !== 'needs_person') issue(`${path}.outcome`, 'mixed discrepancy must reach a person');
@@ -197,8 +199,10 @@ export function validateOrchestratorRun(payload, options = {}) {
       issue(`${path}.decision_draft`, 'must be null or a structured object');
     }
   }
-  if (mixedLedgerId && mixedCases !== 1) {
-    issue('cases', `expected exactly one ${mixedLedgerId} mixed exception; found ${mixedCases}`);
+  if (mixedIds.size === 1 && mixedCases !== 1) {
+    issue('cases', `expected exactly one ${[...mixedIds][0]} mixed exception; found ${mixedCases}`);
+  } else if (mixedIds.size > 1 && mixedCases !== mixedIds.size) {
+    issue('cases', `expected one mixed exception for each of ${[...mixedIds].join(', ')}; found ${mixedCases}`);
   }
   return { ok: errors.length === 0, errors };
 }

@@ -30,10 +30,10 @@ for scenario, count in groups:
                       business_date='2026-10-19', direction='OUTBOUND')
         ledger.append(dict(ledger_id=lid, source_system='LEDGER_A',
                            expected_settlement_system=source,
-                           booked_at='2026-10-19T08:00:00+08:00', **common))
+                           booked_at='2026-10-19T06:00:00+08:00', **common))
         settlement = dict(settlement_id=sid, source_system=source,
                           format_version='2' if source == 'SETTLEMENT_B' else '1',
-                          received_at='2026-10-19T08:30:00+08:00', **common)
+                          received_at='2026-10-19T07:00:00+08:00', **common)
         candidates = [sid]
         action = 'MATCH'
         after_rule = 'MATCH'
@@ -59,7 +59,7 @@ for scenario, count in groups:
             action = after_rule = 'PENDING'
             arrives = offset < 16
             final = 'MATCH' if arrives else 'ESCALATE_OVERDUE'
-            logs.append(dict(event_id=f'LOG-{lid}', timestamp='2026-10-19T08:50:00+08:00',
+            logs.append(dict(event_id=f'LOG-{lid}', timestamp='2026-10-19T07:20:00+08:00',
                              source_system=source, reference=ref, event_type='PROCESSING',
                              message='Settlement processing has not completed.',
                              deadline_at='2026-10-19T10:00:00+08:00'))
@@ -80,12 +80,41 @@ for scenario, count in groups:
                           **({'expected_specialists': ['reference', 'amount'], 'expected_risk_level': 'high'}
                              if scenario == 'mixed_reference_amount' else {})))
 
-logs.append(dict(event_id='LOG-EXPORT-B-CHANGE', timestamp='2026-10-19T07:30:00+08:00',
+logs.append(dict(event_id='LOG-EXPORT-B-CHANGE', timestamp='2026-10-19T06:45:00+08:00',
                  source_system='SETTLEMENT_B', event_type='EXPORT_CONFIG_CHANGE',
                  format_version='2', batch_id='B-20261019-01',
                  message='Export version 2 prepends literal OCBC- to outbound reference values. Amounts and account tokens are unchanged.'))
 RNG.shuffle(ledger)
 RNG.shuffle(settlements)
+
+# Four more two-problem payments, added AFTER the shuffle and from their own random
+# sequence, so the first 200 payments, their references and their case numbers stay
+# exactly as they were. Each has the OCBC- prefix AND a different amount.
+EXTRA_MIXED_GAPS = [5000, 12000, 2500, 80000]
+EXTRA_RNG = random.Random(20261120)
+used_refs = {l['reference'] for l in ledger}
+for gap in EXTRA_MIXED_GAPS:
+    index += 1
+    ref = f'TRX{EXTRA_RNG.sample(range(10000000, 99999999), 1)[0]}'
+    assert ref not in used_refs
+    used_refs.add(ref)
+    lid, sid = f'L{index:04}', f'S{index:04}'
+    common = dict(reference=ref, amount_minor=EXTRA_RNG.randint(1000, 500000),
+                  currency=EXTRA_RNG.choice(['SGD', 'USD', 'AUD']),
+                  account_token=f'DEMO-ACCT-{EXTRA_RNG.randint(1, 25):03}',
+                  business_date='2026-10-19', direction='OUTBOUND')
+    ledger.append(dict(ledger_id=lid, source_system='LEDGER_A',
+                       expected_settlement_system='SETTLEMENT_B',
+                       booked_at='2026-10-19T06:00:00+08:00', **common))
+    settlements.append(dict(settlement_id=sid, source_system='SETTLEMENT_B', format_version='2',
+                            received_at='2026-10-19T07:00:00+08:00',
+                            **dict(common, reference='OCBC-' + ref,
+                                   amount_minor=common['amount_minor'] + gap)))
+    truth.append(dict(ledger_id=lid, scenario='mixed_reference_amount', candidate_settlement_ids=[sid],
+                      initial_expected_action='ESCALATE_MIXED', after_rule_expected_action='ESCALATE_MIXED',
+                      after_replay_expected_action='ESCALATE_MIXED', expected_match_id=None,
+                      root_cause_group=None, expected_specialists=['reference', 'amount'],
+                      expected_risk_level='high'))
 save('input/internal_ledger.json', ledger)
 save('input/settlement_records.json', settlements)
 save('input/processing_logs.json', logs)
@@ -147,14 +176,18 @@ def matches(l, pool, scoped):
             result.append(s['settlement_id'])
     return result
 
-assert len({l['reference'] for l in ledger}) == 200
-assert sum(t['scenario'] == 'mixed_reference_amount' for t in truth) == 1
+assert len({l['reference'] for l in ledger}) == 200 + len(EXTRA_MIXED_GAPS)
+assert sum(t['scenario'] == 'mixed_reference_amount' for t in truth) == 1 + len(EXTRA_MIXED_GAPS)
+for t in truth:
+    if t['scenario'] == 'mixed_reference_amount':
+        assert t['initial_expected_action'] == t['after_rule_expected_action'] == t['after_replay_expected_action'] == 'ESCALATE_MIXED'
+        assert t['expected_match_id'] is None
 mixed = next(t for t in truth if t['scenario'] == 'mixed_reference_amount')
 assert mixed['ledger_id'] == 'L0120'
 assert mixed['initial_expected_action'] == mixed['after_rule_expected_action'] == mixed['after_replay_expected_action'] == 'ESCALATE_MIXED'
 assert mixed['expected_match_id'] is None
 assert len({s['settlement_id'] for s in settlements}) == len(settlements)
-assert len(settlements) == 185 and len(events) == 16
+assert len(settlements) == 185 + len(EXTRA_MIXED_GAPS) and len(events) == 16
 lookup = {t['ledger_id']: t for t in truth}
 for l in ledger:
     t = lookup[l['ledger_id']]
@@ -172,8 +205,8 @@ for c, answer in zip(challenges, challenge_truth):
     assert outcome == answer['expected'], c['challenge_id']
 summary = dict(synthetic=True, seed=20261019, ledger_records=len(ledger),
                initial_settlement_records=len(settlements), delayed_arrivals=len(events),
-               scenarios=dict(groups), initial_exact_matches=119,
+               scenarios=dict(Counter(t['scenario'] for t in truth)), initial_exact_matches=119,
                matches_after_approved_prefix_rule=159, matches_after_all_arrivals=175,
-               final_unresolved=25, challenge_cases=len(challenges), validation='PASS')
+               final_unresolved=25 + len(EXTRA_MIXED_GAPS), challenge_cases=len(challenges), validation='PASS')
 save('evaluation/validation_summary.json', summary)
 print(json.dumps(summary, indent=2))

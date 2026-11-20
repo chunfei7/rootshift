@@ -8,6 +8,7 @@ export const INJECTION_TYPES = {
   AMBIGUOUS: 'Two identical eligible settlements; must escalate',
   PREFIX_COLLISION: 'Prefixed and unprefixed settlement normalise to the same reference; must block',
   WRONG_VERSION: 'OCBC- prefix from Settlement B v1; outside the rule scope, must stay an exception',
+  TWO_PROBLEMS: 'Settlement B v2 adds OCBC- prefix AND the amount is 50.00 higher; the prefix fix must not hide the amount, a person decides',
 };
 
 const SAMPLES = [
@@ -65,6 +66,10 @@ export class Injector {
       case 'PREFIX_COLLISION':
         out.settlements.push(settlement('', { reference: 'OCBC-' + reference }), settlement('-RAW'));
         out.expected = { before_rule: 'MATCH', after_rule: 'EXCEPTION', category: 'AMBIGUOUS', note: 'Approving the rule must not create a second match' };
+        break;
+      case 'TWO_PROBLEMS':
+        out.settlements.push(settlement('', { reference: 'OCBC-' + reference, amount_minor: fields.amount_minor + 5000 }));
+        out.expected = { before_rule: 'EXCEPTION', after_rule: 'EXCEPTION', category: 'MIXED_REFERENCE_AMOUNT', note: 'Approving the prefix rule must not match this payment' };
         break;
       case 'WRONG_VERSION':
         out.settlements.push(settlement('', { reference: 'OCBC-' + reference, format_version: '1' }));

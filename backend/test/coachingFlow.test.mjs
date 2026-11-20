@@ -12,7 +12,7 @@ test('one synthetic payment auto-matches after approval and clock checkpoints ne
  };
  await post('/demo/reset');
  const initial=(await get('/metrics')).body;
- assert.equal(initial.total_ledger_transactions,200);
+ assert.equal(initial.total_ledger_transactions,204);
  assert.equal(initial.exact_matches_reconciled,119);
  await post('/validation/rules/propose',{actor:'DEMO-AGENT',evidence:'synthetic prefix pattern'});
  const rule='/validation/rules/PREFIX-B-V2';
@@ -34,7 +34,7 @@ test('one synthetic payment auto-matches after approval and clock checkpoints ne
  const all=(await get('/cases')).body.cases;
  assert.equal(all.length,beforeArrival.length+1);
  assert.deepEqual(all.filter(c=>c.case_id!==injected.case.case_id),beforeArrival);
- assert.equal((await get('/metrics')).body.total_ledger_transactions,201);
+ assert.equal((await get('/metrics')).body.total_ledger_transactions,205);
  const detail=(await get('/cases/'+injected.case.case_id)).body;
  assert.ok(detail.audit_events.some(e=>e.event_type==='KNOWN_FIX_APPLIED'));
  assert.ok(detail.audit_events.some(e=>e.event_type==='VERIFICATION_PASSED'));

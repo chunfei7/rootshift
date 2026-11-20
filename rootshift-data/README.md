@@ -14,8 +14,8 @@ Run `python generate.py` from this folder to regenerate the same fixtures and ex
 
 | File | Purpose |
 | --- | --- |
-| input/internal_ledger.json | 200 ledger transactions in shuffled order |
-| input/settlement_records.json | 185 initially visible settlement records, including 5 extra ambiguous candidates |
+| input/internal_ledger.json | 204 ledger transactions: the original 200 in shuffled order, then 4 added mixed cases |
+| input/settlement_records.json | 189 initially visible settlement records, including 5 extra ambiguous candidates |
 | input/processing_logs.json | 20 processing events and one export configuration change supporting the shared root cause |
 | input/rules.json | Approved exact-match baseline, proposed scoped prefix rule and demonstration controls |
 | simulation/arrival_events.json | 16 future settlement arrivals to inject at 09:15 |
@@ -29,19 +29,19 @@ Run `python generate.py` from this folder to regenerate the same fixtures and ex
 | Scenario | Count | Expected handling |
 | --- | ---: | --- |
 | Exact match | 119 | Match under approved baseline |
-| Mixed reference + amount | 1 | Two specialist investigations; human review; never link automatically |
+| Mixed reference + amount | 5 | Two specialist investigations; human review; never link automatically |
 | Prefix mismatch | 40 | Investigate common cause; approve scoped rule before matching |
 | Delayed settlement | 20 | Pending initially; 16 arrive at 09:15, 4 escalate at 10:00 |
 | Amount mismatch | 15 | Escalate; settlement is 5,000 minor units greater than ledger |
 | Ambiguous match | 5 | Escalate; each has two equally eligible settlement records |
 
-The initial baseline produces 119 unique matches and 81 exceptions. With the scoped rule approved, the same initial snapshot yields 159 unique matches and 41 exceptions. After the 16 arrivals, 175 transactions can match; 25 remain unresolved (15 amount, 5 ambiguity, 4 overdue, 1 mixed). These are dataset expectations, not measured AI accuracy or time savings. Measure your application's output against them.
+The initial baseline produces 119 unique matches and 85 exceptions. With the scoped rule approved, the same initial snapshot yields 159 unique matches and 45 exceptions. After the 16 arrivals, 175 transactions can match; 29 remain unresolved (15 amount, 5 ambiguity, 4 overdue, 5 mixed). These are dataset expectations, not measured AI accuracy or time savings. Measure your application's output against them.
 
 The prefix rule starts **unapproved**. To demonstrate immediate automatic prefix resolution instead, explicitly initialise a separate demo run with that rule approved. Never present an unapproved rule change as automatic low-risk matching.
 
 ## New mixed-exception fixture
 
-`L0120` was one of the original exact-match transactions. It is now a single mixed case: `SETTLEMENT_B` v2 prepends `OCBC-` **and** the settlement amount differs by 5,000 minor units (50.00 in that row's currency). The same case may receive a Reference Agent and an Amount Agent investigation, but **neither partial explanation authorises reconciliation**. This is one case, not two separate ledger transactions. The backend and agent handoff implementations are owned by other team members.
+`L0120` was one of the original exact-match transactions. It is now a single mixed case: `SETTLEMENT_B` v2 prepends `OCBC-` **and** the settlement amount differs by 5,000 minor units (50.00 in that row's currency). The same case may receive a Reference Agent and an Amount Agent investigation, but **neither partial explanation authorises reconciliation**. This is one case, not two separate ledger transactions. Four more mixed cases (`L0201` to `L0204`, amount gaps of 50.00, 120.00, 25.00 and 800.00) were added at the end of the batch from their own random sequence, so the first 200 transactions and their case numbers are unchanged. The backend and agent handoff implementations are owned by other team members.
 
 ## Record schema and matching semantics
 
