@@ -87,6 +87,12 @@ EXAMPLES = [{'ledger_reference': 'TRX1', 'settlement_reference': 'OCBC-TRX1', 's
 
 
 class FixAgentTests(unittest.TestCase):
+    def test_the_reason_uses_plain_company_names_but_the_fix_keeps_the_system_name(self):
+        out = suggest_fix(EXAMPLES, use_qwen=False)
+        self.assertEqual(out['rule']['source_system'], 'SETTLEMENT_B')
+        self.assertNotIn('SETTLEMENT_', out['reason'])
+        self.assertIn('the card payment company', out['reason'])
+
     def test_without_qwen_the_fix_is_as_narrow_as_the_evidence(self):
         out = suggest_fix(EXAMPLES, use_qwen=False)
         self.assertEqual(out['rule'], {'prefix': 'OCBC-', 'source_system': 'SETTLEMENT_B', 'format_version': '2'})
