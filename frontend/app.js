@@ -6,7 +6,7 @@ import {createApi,loadDeskWorkspace} from './api.mjs';
 import {readCaseInvestigation} from './case-investigation.mjs';
 import {fields,normalise,candidates,classify,canLink} from './engine.mjs';
 import {dataSourcesUsed} from './data-sources.mjs';
-import {todayGroups,needsYou,defaultGroup,trustStatus,agentBoard,fixTrail} from './today.mjs';
+import {todayGroups,needsYou,defaultGroup,trustStatus,agentBoard,fixTrail,sentForReview} from './today.mjs';
 const app=document.querySelector('#app');
 const escape=s=>String(s??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money=l=>new Intl.NumberFormat('en-SG',{style:'currency',currency:l.currency}).format(l.amount_minor/100);
@@ -31,7 +31,10 @@ let qwenSeen=null;
 function qwenBadge(){
  if(morningPending())return `<span class="qwen-status working"><span class="spinner sm" aria-hidden="true"></span>Qwen is reviewing: ${escape(morning.done)} of ${escape(morning.total)} done. You can keep working.</span>`;
  if(morning?.status==='done')return `<span class="qwen-status done">${icon('check')}Qwen finished: all ${escape(morning.total??morning.done)} reviewed.</span>`;
- if(morning?.status==='unavailable')return `<span class="qwen-status off">Qwen is not running. Everything still works without it.</span>`;
+ // Some done, then stopped: the review was cut off (for example by a restart). None done: Qwen is off.
+ if(morning?.status==='unavailable')return morning.done>0
+  ?`<span class="qwen-status off">Qwen's review was interrupted at ${escape(morning.done)} of ${escape(morning.total)}. Reset the demo to run it again.</span>`
+  :`<span class="qwen-status off">Qwen is not running. Everything still works without it.</span>`;
  return '';
 }
 function watchMorning(){
@@ -724,13 +727,13 @@ function agentsStrip(){
  const stopped=new Set(cases.filter(c=>c.events.some(e=>e.type==='PREVENTED_BY_EARLY_APPROVAL')).map(c=>c.id));
  const board=agentBoard(run.cases,{prevented:id=>stopped.has(id)}),working=morningPending(),off=morning?.status==='unavailable';
  // Say what Qwen is doing in words. A row of zeros reads as broken.
- const progress=s=>!s.assigned||off?'':s.reviewed?` · ${s.reviewed} reviewed`:working?' · Qwen starting':'';
+ const progress=s=>!s.assigned?'':s.reviewed?` · ${s.reviewed} reviewed`:working?' · Qwen starting':'';
  const spec=s=>`<li class="${s.assigned&&s.reviewed===s.assigned?'done':''}"><b>${escape(agentName(s.key))}</b><span>${s.assigned} sent${progress(s)}</span></li>`;
- const split=stripNums?`: ${stripNums.need} need you, ${stripNums.waiting} waiting`:'';
+ const split=!stripNums?'':stripNums.need||stripNums.waiting?` · now ${stripNums.need} need you, ${stripNums.waiting} waiting`:' · none need you now';
  const line=latestFinding?`<p class="td-agents-latest"><b>${escape(agentName(latestFinding.agent))} · ${escape(latestFinding.case_id)}:</b> ${escape(clip(latestFinding.text))}</p>`
-  :`<p class="td-agents-latest">${working?'The specialists are investigating. Their findings appear here as they arrive.':off?'Rules-only mode: Qwen is off, so the specialists have not reported. The rules sorted every payment, and everything still works.':`The lead agent has sent each problem to its specialist${board.toTwo?`, ${board.toTwo} of them to two specialists`:''}.`}</p>`;
+  :`<p class="td-agents-latest">${working?'The specialists are investigating. Their findings appear here as they arrive.':off?(morning.done>0?'Qwen\'s review was interrupted, so some specialists have not reported. The rules sorted every payment, and everything still works.':'Rules-only mode: Qwen is off, so the specialists have not reported. The rules sorted every payment, and everything still works.'):`The lead agent has sent each problem to its specialist${board.toTwo?`, ${board.toTwo} of them to two specialists`:''}.`}</p>`;
  return `<section class="td-card td-agents" id="agents-strip" aria-label="Agents at work">
- <div class="td-agents-row"><div class="td-lead-agent"><b>Lead agent</b><span title="${board.toTwo?board.toTwo+' went to two agents. ':''}Problems already handled make up the rest.">Sent ${board.sent} problems${split}${board.byFix?`. ${board.byFix} more never opened`:''}</span></div>
+ <div class="td-agents-row"><div class="td-lead-agent"><b>Lead agent</b><span title="${board.toTwo?board.toTwo+' went to two agents. ':''}Problems already handled make up the rest.">Opening batch ${board.sent}${split}${board.byFix?` · ${board.byFix} more never opened`:''}</span></div>
  <span class="td-agents-arrow" aria-hidden="true">${icon('arrow')}</span>
  <ul>${board.specialists.map(spec).join('')}</ul>
  <details class="td-who"><summary>Who does what</summary><div class="td-who-panel"><div class="roster">${Object.entries(AGENTS).map(([k,a])=>`<div class="agent ${k==='person'?'person':k==='orchestrator'?'lead':''}"><b>${escape(k==='orchestrator'?'Lead agent (orchestrator)':a.name)}</b><p>${escape(a.role)}</p></div>`).join('')}</div><p class="footer">Agents read and explain. Rules match and check. People approve fixes and decide every risky payment.</p></div></details></div>
@@ -814,24 +817,28 @@ function causePanel(){
 const LIST_TEXT={
  two:[n=>`${n} payment${n===1?' has':'s have'} two problems at once`,`The reference has the extra <code>${PREFIX}</code> and the amount is different too. Fixing the reference would hide the money difference, so ROOTSHIFT will not fix these.`],
  amount:[n=>`${n} payment${n===1?'':'s'} where the amounts differ`,'The reference matches but the money doesn\'t. ROOTSHIFT never changes an amount. It suggests sending each one to the settlement team to confirm.'],
- unclear:[n=>`${n} payment${n===1?'':'s'} with no clear match`,'More than one record on the other side fits, or none does. ROOTSHIFT will not guess. Open a payment to see the records side by side and choose.'],
+ unclear:[n=>`${n} payment${n===1?'':'s'} with no clear match`,'More than one record on the other side fits, or none does. ROOTSHIFT will not guess. Open a payment to review the available evidence.'],
  overdue:[n=>`${n} payment${n===1?' is':'s are'} still missing after the deadline`,'The other side never sent these records and the 10:00 deadline has passed, so a person follows up.'],
 };
 function listPanel(g){
  const [title,text]=LIST_TEXT[g.id],n=g.items.length,money2=g.id==='two'||g.id==='amount';
- if(g.done)return panelHead(title(g.total).replace(/^\d+ /,''),chip('Done','ok'))+`<div class="td-panel-body"><div class="notice ok">${icon('check')}<p><strong>All ${g.total} decided.</strong> Nothing is left in this group.</p></div><div class="td-links"><button class="td-link" id="to-queue">See them in All payments</button></div></div>`;
+ if(g.done)return panelHead(title(g.total).replace(/^\d+ /,'').replace(/^./,x=>x.toUpperCase()),chip('Done','ok'))+`<div class="td-panel-body"><div class="notice ok">${icon('check')}<p><strong>All ${g.total} sent for review.</strong> Nothing is left for you in this group. They stay open with a reviewer.</p></div><div class="td-links"><button class="td-link" id="to-queue">See them in All payments</button></div></div>`;
  if(!n)return panelHead(g.title,chip('Nothing to do'))+`<div class="td-panel-body"><p>No payments are in this group today.</p></div>`;
  const head=money2?'<th>Payment</th><th class="num">Our record</th><th class="num">Their record</th><th class="num">Difference</th>':'<th>Payment</th><th class="num">Amount</th><th>What we found</th>';
  const row=c=>{const s=c.settlements[0],open=`<button class="td-link mono" data-open="${escape(c.id)}">${escape(c.id)}</button>${reviewedMark(c.id)}`;
   if(money2)return `<tr><td>${open}</td><td class="num mono">${money(c.l)}</td><td class="num mono">${s?money(s):'—'}</td><td class="num mono"><b>${s?signedMoney(c.l.currency,s.amount_minor-c.l.amount_minor):'—'}</b></td></tr>`;
   const found=g.id==='overdue'?'No record received':c.settlements.length>1?`${c.settlements.length} records fit equally well`:c.settlements.length===1?'One record, but it does not match':'No record fits';
   return `<tr><td>${open}</td><td class="num mono">${money(c.l)}</td><td>${found}</td></tr>`;};
+ // A repeated difference is a clue, not proof. Say so, and leave the decision with a person.
+ const gaps=g.id==='amount'?g.items.map(c=>c.settlements[0]?c.settlements[0].amount_minor-c.l.amount_minor:null):[];
+ const sameGap=gaps.length>1&&gaps[0]!==null&&gaps.every(x=>x===gaps[0]);
+ const clue=sameGap?`<div class="td-agent-note"><b>Possibly one cause</b><span>All ${n} of their records are ${(Math.abs(gaps[0])/100).toFixed(2)} ${gaps[0]>0?'higher':'lower'} than ours. That is a clue, not proof, and ROOTSHIFT never fixes money. Ask the other side once, not ${n} times.</span></div>`:'';
  return panelHead(title(n),chip(g.id==='two'?'Not fixed on purpose':'A person decides','warn'))+`<div class="td-panel-body">
  <p class="td-lead">${text}</p>
- ${agentNote(g)}
+ ${agentNote(g)}${clue}
  ${g.id==='two'?`<div class="notice accent">${icon('alert')}<p><strong>Not fixed on purpose.</strong> The approved fix could match these on the reference alone. ROOTSHIFT holds them back, because that would hide the money difference in the last column.</p></div>`:''}
  <div class="td-table-box"><table class="td-table"><thead><tr>${head}</tr></thead><tbody>${g.items.map(row).join('')}</tbody></table></div>
- <div class="td-actions"><button class="primary" data-today-review="${g.id}">Send ${n===1?'it':'all '+n} for review</button><button class="td-link" data-open="${escape(g.items[0].id)}">Open them one by one</button></div></div>`;
+ <div class="td-actions"><button class="primary" data-today-review="${g.id}">Send ${n===1?'it':'all '+n} for review</button><button class="td-link" data-open="${escape(g.items[0].id)}">Open them one by one</button><span class="td-note">A reviewer takes ${n===1?'it':'them'}. Nothing is matched and no amount changes.</span></div></div>`;
 }
 // Payments a person now holds because of a recall: matches under review, and a match that was undone.
 function heldPanel(g){
@@ -845,7 +852,7 @@ function waitingPanel(g){
  const n=g.items.length;
  if(!n)return panelHead('Waiting for a record',chip(g.total?'Done':'Nothing to do',g.total?'ok':''))+`<div class="td-panel-body"><p>No payments are waiting for a record right now.</p></div>`;
  return panelHead(`${n} payment${n===1?' is':'s are'} waiting for a record`,chip('Nothing to do yet'))+`<div class="td-panel-body">
- <p class="td-lead">The other side hasn't sent these yet. Most arrive by 09:15 and match on their own. Any still missing at 10:00 come back to you.</p>
+ <p class="td-lead">${clock==='09:00'?"The other side hasn't sent these yet. Most arrive by 09:15 and match on their own. Any still missing at 10:00 come back to you.":`${cases.filter(c=>c.type==='Delayed settlement'&&c.status==='Resolved').length} late records arrived and matched on their own. ${n===1?'This one is':'These '+n+' are'} still missing. If ${n===1?'it is':'they are'} not here by 10:00, ${n===1?'it comes':'they come'} to you.`}</p>
  ${agentNote(g)}
  <table class="td-facts"><tbody><tr><th scope="row">Next check</th><td>${clock==='09:00'?'09:15':'10:00'}</td></tr><tr><th scope="row">Deadline</th><td>10:00</td></tr></tbody></table>
  <div class="td-actions"><button data-advance ${clock==='10:00'?'disabled':''}>${icon('clock')}${advanceLabel()}</button><span class="td-note">Demo only. In real use the records arrive on their own.</span></div></div>`;
@@ -882,12 +889,12 @@ function todayView(){
  }else{
   const {groups,pick,group}=todayData(),need=needsYou(groups),same=groups.find(g=>g.id==='cause').items.length,s=run.summary;
   stripNums={need,waiting:s.waiting};
-  const headline=need?`${need} payment${need===1?' needs':'s need'} you today.${same>1?` ${same} have the same cause.`:''}`:'Nothing needs you right now.';
+  const headline=need?`${need} payment${need===1?' needs':'s need'} you today.${same>1?` ${same} have the same cause.`:''}`:`Nothing needs you right now.${sentForReview(cases)?` ${sentForReview(cases)} ${sentForReview(cases)===1?'is':'are'} with a reviewer.`:''}`;
   const panel=pick==='cause'?causePanel():pick==='waiting'?waitingPanel(group):pick==='check'?checkPanel(group):pick==='review'||pick==='undone'?heldPanel(group):listPanel(group);
   const stat=(label,value,tone='')=>`<div><span>${label}</span><b class="${tone}">${value}</b></div>`;
   app.innerHTML=`<div class="td-head"><div>${kicker}<h1>${escape(headline)}</h1></div><div class="td-head-right">${forecastBtn}${demo}</div></div>`
   +dayBanner()+arrivalBanner()+recallPanel()
-  +`<section class="td-card td-stats" aria-label="Today in numbers">${stat('Payments today',s.total)}${stat('Handled without you',s.matched+s.known_fix-(groups.find(g=>g.id==='review')?.items.length||0))}${stat('Need you',need,need?'hot':'')}${stat('Waiting for a record',s.waiting)}</section>${agentsStrip()}
+  +`<section class="td-card td-stats" aria-label="Today in numbers">${stat('Payments today',s.total)}${stat('Handled without you',s.matched+s.known_fix-(groups.find(g=>g.id==='review')?.items.length||0))}${stat('Need you',need,need?'hot':'')}${stat('Sent for review',sentForReview(cases))}${stat('Waiting for a record',s.waiting)}</section>${agentsStrip()}
   <div class="td-cols"><section class="td-card td-list" aria-label="To do"><div class="td-list-head"><h2>To do</h2><span>${groups.length} groups</span></div><div class="td-list-cols"><span>Problem</span><span>Payments</span></div><ul>${groups.map(g=>todayRow(g,g.id===pick)).join('')}</ul><p class="td-list-foot">Click a row to see what to do. Nothing changes until you press a button on the right.</p></section>
   <section class="td-card td-panel" id="today-panel" aria-label="Details" aria-live="polite">${panel}</section></div>`
   +todaySteps(groups);
@@ -1115,7 +1122,7 @@ function detail(){
    ${recommendation?`<details class="case-secondary" data-case-fold="recommendation"><summary>Suggested review decision</summary>${recommendation}</details>`:''}
    <details class="case-secondary" data-case-fold="checks"><summary>Matching checks</summary>${checksList}<p class="footer">ROOTSHIFT also checks that neither record is already linked and that the settlement matches only this bank record.</p></details>`;
  app.innerHTML=`<div class="case-workspace" data-case-workspace="${escape(c.id)}">
- <button class="back ghost case-back" id="back">${icon('back')}Back to ${({desk:'the desk',queue:'all cases',audit:'the audit trail'})[view]||'the desk'}</button>
+ <button class="back ghost case-back" id="back">${icon('back')}Back to ${({desk:'Today',queue:'All payments',audit:'the audit trail'})[view]||'Today'}</button>
  <header class="heading case-heading"><div><h1 tabindex="-1">${escape(c.id)} <span aria-hidden="true">·</span> ${escape(typeName(c))}</h1>
  <div class="heading-meta"><span class="mono">${escape(c.l.reference)}</span><span>${money(c.l)}</span>${badge(c)}${riskBadge(c)}</div></div></header>
  <div class="case-tabs" role="tablist" aria-label="Case sections">${Object.entries(CASE_SECTIONS).map(([key,label])=>
@@ -1336,7 +1343,7 @@ function rules(){
   const usable=true;
   body=`<div class="rule-head"><h2>Version ${entry.version}</h2>${statusChip(entry.status)}</div>
   <p class="scope-line">${scopeText(entry.rule)}</p>
-  <div class="notice ${usable?'ok':'warn'}">${icon(usable?'check':'alert')}<p>${usable?'Approval saved. Approval does not resolve cases or change the totals. Next, use Apply fix on the desk to check and match eligible cases.':'This version is approved, but this prototype\'s matching engine only supports the original scope (OCBC- · SETTLEMENT_B · format version 2), so no cases will be matched with it.'}</p></div>
+  <div class="notice ${usable?'ok':'warn'}">${icon(usable?'check':'alert')}<p>${usable?(prefixCases().some(c=>c.status!=='Resolved')?'Approved. Approval alone changes no payment. Next, use the Fix button on Today to check and match them.':'Approved, and every payment it covers has been fixed and checked.'):'This version is approved, but this prototype\'s matching engine only supports the original scope (OCBC- · SETTLEMENT_B · format version 2), so no cases will be matched with it.'}</p></div>
   ${report?renderTestReport(report,true):''}<div class="actions"><button class="primary" id="apply-from-desk">Go to desk to apply fix</button><button id="revise-rule">Propose a revised version</button></div>
   <details class="revoke"><summary>Revoke approval</summary>
    <p>Matching stops using this fix. Cases already matched stay matched and keep their audit trail. To undo those too, use Reset demo in the queue.</p>

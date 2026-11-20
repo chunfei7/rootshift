@@ -38,7 +38,8 @@ test('the morning is grouped by kind of problem, in a fixed order, with counts',
   assert.deepEqual(g.unclear.items.map(x => x.id), ['CASE-0005', 'CASE-0006']);
   assert.deepEqual(g.waiting.items.map(x => x.id), ['CASE-0007']);
   assert.equal(g.cause.tag, 'One fix');
-  assert.equal(g.amount.tag, 'You decide');
+  // She can open each one, but the action is a hand-off to a reviewer, so the tag says so.
+  assert.equal(g.amount.tag, 'Human review');
   assert.equal(g.waiting.tag, 'Wait');
   // Waiting payments need nothing from her yet.
   assert.equal(needsYou(groups), 6);
@@ -201,4 +202,38 @@ test('the fix card says who proposed, who tested and who approves, and names Qwe
   assert.deepEqual(labels({ proposedBy: 'ROOTSHIFT-RULES', status: 'REVOKED' }),
     ['Rules proposed:done', 'Rules tested:done', 'Switched off:bad']);
   assert.deepEqual(fixTrail({}), []);
+});
+
+import { sentForReview } from './today.mjs';
+
+test('payments sent for review are still counted, so the tiles always add up to the batch', () => {
+  const cases = [
+    c('CASE-0004', 'Amount mismatch', 'Escalated', { reviewer: { decision: 'ESCALATE' } }),
+    c('CASE-0005', 'Ambiguous match', 'Escalated', { reviewer: { decision: 'ESCALATE' } }),
+    c('CASE-0006', 'Amount mismatch'),
+    c('CASE-0002', 'Prefix mismatch', 'Resolved'),
+    // A match undone by a manager is with a reviewer but nobody has decided it yet: it still needs a person.
+    c('CASE-0011', 'Prefix mismatch', 'Escalated'),
+  ];
+  const outcome = outcomes({
+    'CASE-0004': 'needs_person', 'CASE-0005': 'needs_person', 'CASE-0006': 'needs_person',
+    'CASE-0002': 'known_fix', 'CASE-0011': 'needs_person',
+  });
+  assert.equal(sentForReview(cases), 2);
+  const groups = todayGroups({ cases, outcome });
+  // 1 handled by the fix + 2 still needing her + 2 sent for review = 5 payments.
+  assert.equal(1 + needsYou(groups) + sentForReview(cases), cases.length);
+});
+
+test('once every late record has arrived or gone overdue, the waiting row is done, not "0 waiting"', () => {
+  const cases = [
+    c('CASE-0007', 'Delayed settlement', 'Resolved'),
+    c('CASE-0008', 'Delayed settlement', 'Pending'),
+  ];
+  const still = byId(todayGroups({ cases, outcome: outcomes({ 'CASE-0007': 'matched', 'CASE-0008': 'waiting' }) }));
+  assert.equal(still.waiting.done, false);
+  assert.equal(still.waiting.items.length, 1);
+  const after = byId(todayGroups({ cases, outcome: outcomes({ 'CASE-0007': 'matched', 'CASE-0008': 'needs_person' }) }));
+  assert.equal(after.waiting.done, true);
+  assert.equal(after.waiting.items.length, 0);
 });

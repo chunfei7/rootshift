@@ -850,7 +850,7 @@ textarea[aria-invalid=true],input[aria-invalid=true]{border-color:var(--brand);b
 .td-card{background:var(--surface);border:1px solid var(--line);border-radius:10px}
 .td-start{padding:28px;display:grid;gap:10px;justify-items:start}
 .td-start h2,.td-start p{margin:0}
-.td-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:0 0 12px}
+.td-stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));margin:0 0 12px}
 .td-stats>div{padding:9px 20px;border-right:1px solid var(--line);display:grid;gap:2px}
 .td-stats>div:last-child{border-right:0}
 .td-stats span{font-size:13px;color:var(--ink-3)}

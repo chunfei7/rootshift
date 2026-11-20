@@ -3,13 +3,13 @@
 
 const GROUPS = [
   { id: 'cause', title: 'Same cause', hint: 'One fix clears all of them', tag: 'One fix' },
-  { id: 'two', title: 'Two problems at once', hint: 'Reference and amount both differ', tag: 'You decide' },
-  { id: 'amount', title: 'Amounts differ', hint: 'The money is not the same', tag: 'You decide' },
-  { id: 'unclear', title: 'No clear match', hint: 'More than one record fits, or none does', tag: 'You decide' },
-  { id: 'overdue', title: 'Still missing after the deadline', hint: 'The record never arrived', tag: 'You decide', optional: true },
-  { id: 'undone', title: 'With a reviewer', hint: 'Taken out of the automatic fix', tag: 'You decide', optional: true },
-  { id: 'review', title: 'Under review', hint: 'Their fix is switched off until a manager decides', tag: 'You decide', optional: true },
-  { id: 'waiting', title: 'Waiting for a record', hint: 'Most arrive by 09:15', tag: 'Wait' },
+  { id: 'two', title: 'Two problems at once', hint: 'Reference and amount both differ', tag: 'Human review' },
+  { id: 'amount', title: 'Amounts differ', hint: 'The money is not the same', tag: 'Human review' },
+  { id: 'unclear', title: 'No clear match', hint: 'More than one record fits, or none does', tag: 'Human review' },
+  { id: 'overdue', title: 'Still missing after the deadline', hint: 'The record never arrived', tag: 'Human review', optional: true },
+  { id: 'undone', title: 'With a reviewer', hint: 'Taken out of the automatic fix', tag: 'Human review', optional: true },
+  { id: 'review', title: 'Under review', hint: 'Their fix is switched off until a manager decides', tag: 'Human review', optional: true },
+  { id: 'waiting', title: 'Waiting for a record', hint: 'The other side has not sent it yet', tag: 'Wait' },
   { id: 'check', title: 'Double-check', hint: 'One in ten automatic fixes', tag: 'Check', optional: true },
 ];
 
@@ -44,7 +44,9 @@ export function todayGroups({ cases, outcome, underReview = () => false }) {
     }
 
     if (kind === 'late') {
-      if (state === 'waiting') { total.waiting += 1; open.waiting.push(c); }
+      // Every late payment counts here, so the row reads Done once none is still waiting.
+      total.waiting += 1;
+      if (state === 'waiting') open.waiting.push(c);
       else if (state === 'needs_person') { total.overdue += 1; if (!decided(c)) open.overdue.push(c); }
       continue;
     }
@@ -71,10 +73,16 @@ export function todayGroups({ cases, outcome, underReview = () => false }) {
     }));
 }
 
+// Payments a person has handed to a reviewer and that are not matched yet. They are no longer
+// on her list, but they are still part of the batch, so the tiles must show them.
+export function sentForReview(cases) {
+  return cases.filter((c) => c.raw?.reviewer?.decision && c.status !== 'Resolved').length;
+}
+
 // Payments that need a decision or a fix from a person right now.
 export function needsYou(groups) {
   return groups
-    .filter((g) => g.tag === 'One fix' || g.tag === 'You decide')
+    .filter((g) => g.tag === 'One fix' || g.tag === 'Human review')
     .reduce((sum, g) => sum + g.items.length, 0);
 }
 
