@@ -20,6 +20,10 @@ export function caseBrief({l, settlements=[], type, status, raw={}}, approved=fa
   summary:'An analyst placed this case on hold. Automatic delayed-settlement matching is paused.',
   action:'Review the analyst’s decision before acting.'
  };
+ if(raw.novel_pattern)return {
+  summary:`${raw.novel_pattern.specialist ? raw.novel_pattern.specialist.name+' recognised its approved reference pattern.' : 'The Generalist found an unfamiliar reference pattern.'} ${raw.novel_pattern.finding} The other fields agree.`,
+  action:'Send for review. The pattern helps explain the exception but does not authorise a match.'
+ };
  if(type==='Delayed settlement'&&settlements.length===0)return status==='Escalated'
   ?{summary:'The settlement record was still missing at its deadline.',action:'Send for analyst follow-up.'}
   :{summary:'The settlement record has not arrived.',action:'Wait for its arrival or the cutoff.'};

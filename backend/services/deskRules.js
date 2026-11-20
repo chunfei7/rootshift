@@ -35,7 +35,11 @@ export function describeDeskCase(c) {
     l.currency === s.currency && s.amount_minor !== l.amount_minor;
   const scopedPrefix = s && s.source_system === "SETTLEMENT_B" && String(s.format_version) === "2" &&
     l.expected_settlement_system === s.source_system && s.reference === "OCBC-" + l.reference;
-  if (type === "Prefix mismatch") {
+  if (c.novel_pattern) {
+    specialists.push(c.novel_pattern.route);
+    reason = `${c.novel_pattern.finding} The amount, currency, account, date and direction agree. The observed pattern is evidence for review, not permission to match.`;
+    draft = `Hello settlement team, could you confirm the export reference format for ${l.reference}? The settlement file shows ${s.reference}.`;
+  } else if (type === "Prefix mismatch") {
     specialists.push("reference");
     reason = "The recorded references differ by a leading prefix. The fix still needs its normal checks and approval.";
   } else if (type === "Delayed settlement") {

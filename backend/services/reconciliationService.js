@@ -1,5 +1,6 @@
 import {executionDecision, executionContext, executionLinks, activeRule, syncValidation} from "./operationalValidation.js";
 import db from "../database.js";
+import { getMomCaseEvidence, observeUnexplainedCase } from "./momAgentService.js";
 
 /*
   All matching rules live in matchingRules.js so the
@@ -868,13 +869,16 @@ export function runReconciliation(ledgerReference = null) {
       person; it must never silently disappear.
     */
 
-    createCase(
-      ledger,
-      "Unmatched transaction",
-      "New",
-      "HUMAN_REVIEW_REQUIRED",
-      "Investigate settlement"
-    );
+    db.transaction(() => {
+      const created = createCase(
+        ledger,
+        "Unmatched transaction",
+        "New",
+        "HUMAN_REVIEW_REQUIRED",
+        "Investigate settlement"
+      );
+      observeUnexplainedCase(created, ledger, settlements);
+    })();
   }
 }
 
@@ -1013,6 +1017,11 @@ export function getCaseById(
   const decision = executionDecision(ledger, context);
   const settlements = getRelatedSettlements(ledger, decision, visible);
   const eligible = getEligibleSettlements(ledger, visible);
+  const momEvidence = caseRecord.type === "Unmatched transaction" && caseRecord.proposed_action === "HUMAN_REVIEW_REQUIRED"
+    ? getMomCaseEvidence(caseRecord, ledger, visible, context) : null;
+  if (momEvidence && !settlements.some(s => s.id === momEvidence.settlement.id)) {
+    settlements.push(momEvidence.settlement); // Evidence only. This cannot add an eligible match.
+  }
 
 
   const processingLogs =
@@ -1107,6 +1116,7 @@ export function getCaseById(
 
     related_settlements:
       settlements,
+    ...(momEvidence ? { novel_pattern: momEvidence.pattern } : {}),
 
     evidence: {
       processing_logs:

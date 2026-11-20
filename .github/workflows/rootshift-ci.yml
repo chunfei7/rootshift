@@ -81,7 +81,7 @@ jobs:
         run: |
           node frontend/api.test.mjs
           node frontend/engine.test.mjs
-          node --test frontend/case-investigation.test.mjs frontend/data-sources.test.mjs frontend/today.test.mjs
+          node --test frontend/case-investigation.test.mjs frontend/data-sources.test.mjs frontend/today.test.mjs frontend/mom-panel.test.mjs
 
   backend-http:
     name: Backend isolated HTTP + database checks
@@ -116,6 +116,8 @@ jobs:
           backend/test/caseInvestigationBackground.test.mjs
           backend/test/fastDesk.test.mjs
           backend/test/morningReasoning.test.mjs
+          backend/test/momAgent.test.mjs
+          backend/test/momQwen.test.mjs
           backend/test/frontendFlow.test.mjs
           backend/test/forecast.test.mjs
           backend/test/recall.test.mjs

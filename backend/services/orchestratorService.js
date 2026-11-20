@@ -13,6 +13,7 @@ import {
   queueMorningReasoning, readMorningReasoning
 } from "./morningReasoning.js";
 import { PREFIX_RULE } from "./matchingRules.js";
+import { getMomWorkspace, momDraftRequest, saveQwenDraft } from "./momAgentService.js";
 
 /*
   =========================================================
@@ -112,6 +113,7 @@ function buildCase(caseRecord, agents) {
       reason: caseRecord.risk.reason
     },
     specialists: failed ? [] : agents.specialists,
+    ...(caseRecord.novel_pattern ? { novel_pattern: caseRecord.novel_pattern } : {}),
     handoffs,
     trace: failed ? [] : agents.trace,
     instructions: failed ? {} : agents.instructions,
@@ -135,7 +137,10 @@ function present(saved, details = getCaseDetails(), metrics = getMetrics(), morn
   const cases = details.map(c => {
     const savedCase = byId.get(c.case_id);
     const changedLateCase = c.type === "Delayed settlement" && metrics.simulation_time !== (saved.rechecked_at ?? saved.run_at);
-    const current = buildCase(c, changedLateCase || !savedCase ? describeDeskCase(c) : savedCase);
+    // A payment the Generalist or an approved specialist looked at is always described afresh.
+    const refresh = changedLateCase || !savedCase || c.novel_pattern || savedCase.specialists?.some(
+      key => key === "generalist" || key === "learned_specialist");
+    const current = buildCase(c, refresh ? describeDeskCase(c) : savedCase);
     const finding = morningFinding(morning, c);
     // Display the model's reasoning separately. Never replace the deterministic
     // recommendation, execution status, risk, or the person's saved decision.
@@ -347,6 +352,8 @@ function saveRun(body, { recheck = false, details } = {}) {
     late_payment: "Late-payment agent",
     amount: "Amount agent",
     missing_or_duplicate: "Missing or duplicate agent",
+    generalist: "Generalist",
+    learned_specialist: "Approved read-only specialist",
     person: "a person"
   };
   const audit = db.prepare(`
@@ -438,7 +445,7 @@ export function getDeskWorkspace({startMorning = false} = {}) {
   return {cases, metrics, run: saved ? present(saved, cases, metrics, morning) : null,
     morning_ai: morningStatus(morning),
     ruleEntries: validation.registry.list(), ruleEvents: validation.registry.events,
-    testReport: savedValidationReport(RULE_ID)};
+    testReport: savedValidationReport(RULE_ID), mom: getMomWorkspace()};
 }
 
 export function prepareScopedFix(open = getCaseDetails().filter(c => c.type === "Prefix mismatch" && c.status !== "Resolved")) {
@@ -590,4 +597,25 @@ export async function runFixAgent({ useQwen = true, examples = null, fallback = 
       : null,
     handed_to_person: !accepted && !isOpen(current)
   };
+}
+
+/*
+  Ask Qwen to write the working instructions for a drafted specialist.
+  Only an answer Qwen actually wrote is saved. If Qwen is down, or its
+  answer is not usable, the rules draft stays exactly as it was.
+*/
+export async function askQwenForSpecialist(id) {
+  const request = momDraftRequest(id);
+  const reply = await callAi("/draft-specialist?use_qwen=true", { body: request, timeout: 90000 })
+    .catch((error) => ({ error: error.message }));
+  if (reply.error) return { used: false, reason: reply.error };
+  if (reply.mode !== "qwen-agent") {
+    return { used: false, reason: "Qwen did not answer, so the rules draft stays." };
+  }
+  try {
+    return { used: true, pattern: saveQwenDraft(id, reply.card) };
+  } catch (error) {
+    if (error.status === 422) return { used: false, reason: error.message };
+    throw error;
+  }
 }
