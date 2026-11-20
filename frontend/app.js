@@ -602,13 +602,18 @@ function forecastView(){
   ?(m.carried?.approved
    ?`<div class="notice ok">${icon('check')}<p><strong>Already handled. Nothing to approve.</strong> ROOTSHIFT was told about this problem on day ${escape(m.carried.approved_on_day)}. The same fix covers today's ${e.already_handled} payments.</p></div><p>${chip('Trust: '+(m.carried.trusted?'Trusted':'On probation'),m.carried.trusted?'ok':'note')}</p><p class="footer">The rules still check amount, account and date on every payment, and one in ten is sent to you to double-check. Demo note: day ${escape(m.day)} replays the same synthetic file, so the payments are the same as day 1.</p>`
    :`<div class="notice ok">${icon('check')}<p><strong>Fix approved at ${escape(m.time)}.</strong> ${e.preventable} exceptions will not open at 9:00. The rules still check every payment before linking it.</p></div>`)
-  :`${fixTrailHtml(entry)}${qwenTries()}<ol class="fix-steps"><li class="${tested?'done':'current'}"><b>1. Review the suggested fix</b><span>Its scope comes from the incoming file. The backend checks counterexamples and rehearses today's file. Nothing changes yet.</span>${!entry||!OPEN.includes(entry.status)?'<button id="fix-agent" class="primary">Prepare and test fix</button>':''}${entry?.proposed_by==='ROOTSHIFT-AGENT'?'':askQwenButton()}${entry?.status==='PROPOSED'?'<p>Test this version on the Fixes page.</p>':''}${failed?`<div class="notice warn">${icon('alert')}<p>This fix failed its tests, so it stays switched off. You can still start the 9:00 run: these payments will open for a person. The failed test is on the Fixes page.</p></div>`:''}</li>
-  <li class="${tested?'current':''}"><b>2. Manager sign-off before the run</b><span>A manager signs off once, with a reason. In this demo Mei Ling also plays the manager.</span>${tested?`<p class="fix-result ok">${icon('check')}${escape(tests)}</p><label for="fix-reason">Reason</label><textarea id="fix-reason" placeholder="e.g. Tests passed; the fix only covers the card payment company's new file format."></textarea><button class="primary" id="fix-approve">Approve as manager</button>`:''}</li></ol>`;
+  :`${fixTrailHtml(entry)}${qwenTries()}<ol class="fix-steps"><li class="${tested?'done':'current'}"><b>1. Prepare and test the fix</b><span>Its scope comes from the incoming file. Trick cases and a rehearsal on today's file check it. Nothing changes yet.</span>${failed?`<div class="notice warn">${icon('alert')}<p>This fix failed its tests, so it stays off. You can still start the 9:00 run: these payments will open for a person.</p></div>`:''}</li>
+  <li class="${tested?'current':''}"><b>2. Manager sign-off before the run</b><span>A manager signs off once, with a reason, in the box at the top of the page.</span></li></ol>`;
+ // The decision lives in the top card, beside the numbers, so it is never below the fold.
+ const actBox=ok?'':tested
+  ?`<div class="forecast-act"><div class="td-signoff-head"><b>Manager sign-off</b>${chip('Demo role: Manager','note')}</div><p class="fix-result ok">${icon('check')}${escape(tests)}</p><label for="fix-reason">Manager's reason</label><input id="fix-reason" type="text" placeholder="e.g. Tested, and it only covers the card payment company's new format"><div class="actions"><button class="primary" id="fix-approve">Approve as manager</button>${entry?.proposed_by==='ROOTSHIFT-AGENT'?'':askQwenButton()}</div><p class="td-note">Mei Ling plays the manager in this demo. Whoever proposed a fix cannot approve it.</p></div>`
+  :`<div class="forecast-act"><b>First, prepare the fix</b><p class="td-note">ROOTSHIFT works out the fix from the incoming file and tests it. Nothing changes until a manager approves.</p><div class="actions">${!entry||!OPEN.includes(entry.status)?'<button id="fix-agent" class="primary">Prepare and test fix</button>':''}${askQwenButton()}</div></div>`;
  const types=Object.entries(e.by_type).sort((a,b)=>b[1]-a[1]).map(([t,c])=>{const f=FORECAST_TYPE[t]||[t.toLowerCase(),''];return `<li class="${t==='Prefix mismatch'?(ok?'prevented':'cause-row'):''}"><b>${c}</b><span><strong>${escape(f[0])}</strong>${escape(t==='Prefix mismatch'&&ok?(m.carried?.approved?`Covered by the fix approved on day ${m.carried.approved_on_day}. They will not open.`:'Covered by the fix you approved. They will not open.'):f[1])}</span></li>`;}).join('');
  app.innerHTML=heading(m.day>1?`Day ${m.day}: before the morning run`:'Before the morning run',`Good morning, Mei Ling. It is ${escape(m.time)}${m.day>1?' on day '+m.day:''} and the 9:00 run has not started. This is what it will find.`,actions)
  +`<section class="panel forecast" aria-label="Forecast for the 9:00 run">
-  <div class="forecast-nums"><div class="${ok?'was':''}"><b>${e.opening_without_fix}</b><span>open at 9:00 without early approval</span></div>${icon('arrow')}<div class="${ok?'now':''}"><b>${e.opening_with_fix}</b><span>${m.carried?.approved?`will open. The other ${e.already_handled} are already handled`:ok?'will open, now that the fix is approved':'open at 9:00 with early approval'}</span></div></div>
+  <div class="forecast-top"><div><div class="forecast-nums"><div class="${ok?'was':''}"><b>${e.opening_without_fix}</b><span>open at 9:00 without early approval</span></div>${icon('arrow')}<div class="${ok?'now':''}"><b>${e.opening_with_fix}</b><span>${m.carried?.approved?`will open. The other ${e.already_handled} are already handled`:ok?'will open, now that the fix is approved':'open at 9:00 with early approval'}</span></div></div>
   <p class="forecast-take"><strong>${e.preventable} fewer payments in Mei Ling's queue</strong>${m.carried?.approved?', because ROOTSHIFT was already told about this problem.':ok?', because the fix was approved before 9:00.':' if the fix is approved before 9:00.'}</p>
+  </div>${actBox}</div>
   <div class="guide-next"><div><strong>${ok?`Start the 9:00 run: ${e.opening_with_fix} will open, not ${e.opening_without_fix}`:'Start the 9:00 run'}</strong><p>${ok?`The ${e.preventable} covered payments are matched as the run finds them. Each keeps its own record and checks, and one in ten is spot-checked.`:`Without the fix, all ${e.opening_without_fix} open at 9:00. You can still approve it after the run: one approval clears the ${e.preventable}.`}</p></div><button class="${ok?'primary':''}" id="run-morning">Start the 9:00 run</button></div></section>`
  +(p?`<section class="cause" id="fix-card" aria-label="Shared cause"><div class="cause-main">
   <div class="cause-count"><span class="n">${e.preventable}</span><h2>payments, one cause</h2></div>
@@ -693,13 +698,13 @@ function recallPanel(){
  <p>Mei Ling reported a problem on ${id}: "${escape(r.note)}". Every match this fix made is under review. Nothing has been undone.</p>
  ${r.also_reported.length?`<p class="footer">Also reported: ${r.also_reported.map(x=>escape(x.case_id)+' ("'+escape(x.note)+'")').join(', ')}.</p>`:''}
  <label for="recall-reason">Manager's reason</label><textarea id="recall-reason" placeholder="e.g. Checked the two records with the settlement team."></textarea>
- <div class="actions"><button id="recall-uphold">The report is right</button><button id="recall-overrule">The match was correct</button></div>
+ <div class="actions"><button class="primary" id="recall-uphold">The report is right</button><button id="recall-overrule">The match was correct</button></div>
  <p class="footer">A manager decides, not the person who reported it. Either way ${id} becomes a test this fix must pass before it can be approved again.</p></section>`;
  if(r.status==='upheld')return `<section class="panel recall" id="recall" aria-label="Report upheld"><div class="panel-head"><h2>Fix suspended</h2></div>
  <p>Report upheld. ${id}'s match was undone and it is with a reviewer.</p>${learnedLine}
  ${left?`<p>${left} other matches are still under review.</p>`:r.confirmed?`<p>The other ${all-1} matches were confirmed and stand.</p>`:''}
- ${t&&!t.passed?`<div class="notice warn">${icon('alert')}<p><strong>Failed ${t.tests_total-t.tests_passed} of ${t.tests_total} tests.</strong> This fix cannot be approved again as it is: it would repeat the match on ${id}.</p></div>`:''}
- <div class="actions">${left?`<button class="primary" id="recall-confirm">Confirm the remaining ${left} matches</button>`:''}${t?'':retestButton}</div></section>`;
+ ${t&&!t.passed?`<div class="notice warn">${icon('alert')}<p><strong>Failed ${t.tests_total-t.tests_passed} of ${t.tests_total} tests.</strong> This fix cannot be approved again as it is: it would repeat the match on ${id}.</p></div><p>Next: its payments stay with people today. A narrower fix can be proposed and tested on the Fixes page.</p>`:''}
+ <div class="actions">${left?`<button class="primary" id="recall-confirm">Confirm the remaining ${left} matches</button>`:''}${t?(t.passed?'':'<button id="recall-to-fixes">Open the Fixes page</button>'):retestButton}</div></section>`;
  if(r.reapproved)return `<section class="panel recall done" id="recall" aria-label="Fix approved again"><div class="notice ok">${icon('check')}<p><strong>The fix earned its autonomy back.</strong> ${t?`It was re-approved after passing ${t.tests_total} tests, 1 of them learned from ${id}.`:`It was re-approved with a test learned from ${id}.`}</p></div></section>`;
  return `<section class="panel recall" id="recall" aria-label="Report overruled"><div class="panel-head"><h2>Fix suspended</h2></div>
  <p>Report overruled: ${escape(r.decision.reason.replace(/[.\s]+$/,''))}. All ${all} matches are released.</p>${learnedLine}
@@ -724,6 +729,7 @@ function wireRecall(){
  const on=(sel,fn)=>document.querySelector(sel)?.addEventListener('click',fn);
  on('#recall-uphold',()=>decideRecall('uphold'));on('#recall-overrule',()=>decideRecall('overrule'));
  on('#recall-confirm',()=>act(()=>api('/recall/confirm',{actor:'DEMO-ANALYST'}),'The remaining matches are confirmed.'));
+ on('#recall-to-fixes',()=>{view='rules';render();});
  on('#recall-retest',()=>act(()=>api('/recall/retest',{}),'The fix was tested again. Nothing has changed yet.'));
  on('#recall-approve',()=>{const reason=recallReason('#recall-approve-reason','Give a reason for approving the fix.');if(!reason)return;
   act(()=>api('/validation/rules/'+RULE+'/approve',{approver:'DEMO-APPROVER',reason}),'Fix approved again. New payments with this pattern are fixed automatically.');});
@@ -750,6 +756,13 @@ function noteFindings(){
 }
 const clip=(s,n=150)=>{s=String(s||'');return s.length>n?s.slice(0,n-1).trimEnd()+'…':s;};
 let stripNums=null;
+// The Generalist once it has seen something, and every specialist a manager has added to the team.
+function grownTeam(){
+ const patterns=momWorkspace?.patterns||[];if(!patterns.length)return '';
+ const seen=patterns.reduce((n,p)=>n+p.case_ids.length-p.routed_case_ids.length,0);
+ const added=patterns.filter(p=>p.status==='APPROVED');
+ return `<li><b>Generalist</b><span>${seen} seen</span></li>`+added.map(p=>`<li class="new"><b>${escape(p.draft?.name||'New specialist')}</b><span><em>New</em> · ${p.routed_case_ids.length} sent</span></li>`).join('');
+}
 function agentsStrip(){
  if(!run)return '';
  noteFindings();
@@ -764,7 +777,7 @@ function agentsStrip(){
  return `<section class="td-card td-agents" id="agents-strip" aria-label="Agents at work">
  <div class="td-agents-row"><div class="td-lead-agent"><b>Lead agent</b><span title="${board.toTwo?board.toTwo+' went to two agents. ':''}Problems already handled make up the rest.">Opening batch ${board.sent}${split}${board.byFix?` · ${board.byFix} more never opened`:''}</span></div>
  <span class="td-agents-arrow" aria-hidden="true">${icon('arrow')}</span>
- <ul>${board.specialists.map(spec).join('')}</ul>
+ <ul>${board.specialists.map(spec).join('')}${grownTeam()}</ul>
  <details class="td-who"><summary>Who does what</summary><div class="td-who-panel"><div class="roster">${Object.entries(AGENTS).map(([k,a])=>`<div class="agent ${k==='person'?'person':k==='orchestrator'?'lead':''}"><b>${escape(k==='orchestrator'?'Lead agent (orchestrator)':a.name)}</b><p>${escape(a.role)}</p></div>`).join('')}</div><p class="footer">Agents read and explain. Rules match and check. People approve fixes and decide every risky payment.</p></div></details></div>
  <div class="td-agents-foot"><div id="qwen-status" role="status">${qwenBadge()}</div>${line}</div></section>`;
 }
@@ -779,7 +792,7 @@ function agentNote(g){
 }
 const reviewedMark=id=>runCase(id)?.morning_ai?`<span class="td-reviewed" title="Reviewed by a Qwen specialist">${icon('check')}<span class="sr-only">Reviewed by Qwen</span></span>`:'';
 function todayData(){
- const groups=todayGroups({cases,outcome:id=>runCase(id)?.outcome,underReview});
+ const groups=todayGroups({cases,outcome:id=>runCase(id)?.outcome,underReview,checksPaused:fixSuspended()});
  // The picked row stays picked while she works on it, so she sees it turn to Done.
  const pick=todayPick=groups.some(g=>g.id===todayPick)?todayPick:defaultGroup(groups);
  return {groups,pick,group:groups.find(g=>g.id===pick)};
@@ -787,7 +800,7 @@ function todayData(){
 function todayRow(g,picked){
  const off=g.id==='cause'&&fixSuspended()&&!!recall;
  const end=off?`${chip('Suspended','warn')}<span class="td-count" aria-hidden="true">${icon('alert')}</span>`:g.done?`${chip('Done','ok')}<span class="td-count" aria-hidden="true">${icon('check')}</span>`:`${chip(g.tag)}<span class="td-count">${g.items.length}</span>`;
- const hint=off?'The fix is switched off':g.id==='review'&&recall&&recall.status!=='open'?'A manager decided. Confirm the rest.':g.items.length?g.hint:'Nothing left here';
+ const hint=off?'The fix is suspended':g.id==='review'&&recall&&recall.status!=='open'?'A manager decided. Confirm the rest.':g.items.length?g.hint:'Nothing left here';
  return `<li><button class="td-row${picked?' picked':''}" data-today="${g.id}" aria-pressed="${picked}"><span class="td-row-text"><b>${escape(g.title)}</b><span>${escape(hint)}</span></span><span class="td-row-end">${end}</span></button></li>`;
 }
 // The main button for a panel sits in its header, next to the status, so it is always in view.
@@ -835,7 +848,7 @@ function causePanel(){
   entry?.rule?['Only applies to',`${escape(SYS_NAME[entry.rule.source_system]||entry.rule.source_system||'every system')}, file version ${escape(entry.rule.format_version||'any')}`]:null,
  ].filter(Boolean);
  let action,headAction='';
- if(recalled)action=`<div class="notice warn">${icon('alert')}<p><strong>This fix is switched off.</strong> A double-check reported a problem, so ${recall.under_review.length?`${recall.under_review.length} of its matches are under review`:'its matches were reviewed'}. Nothing more is fixed automatically until a manager decides, in the panel at the top of the page.</p></div>`;
+ if(recalled)action=`<div class="notice warn">${icon('alert')}<p><strong>This fix is suspended.</strong> A double-check reported a problem, so ${recall.under_review.length?`${recall.under_review.length} of its matches are under review`:'its matches were reviewed'}. Nothing more is fixed automatically until a manager decides, in the panel at the top of the page.</p></div>`;
  else if(allDone)action=`<div class="notice ok">${icon('check')}<p><strong>${early?`${total} problems stopped before they started.`:`All ${total} matched and checked.`}</strong> ${dayStart?.result?.no_approval_needed?'Nobody had to approve anything today: ROOTSHIFT was already told about this problem. ':early?'The fix was approved at 07:30, so they never reached your list. ':''}The original records are unchanged.</p></div>`;
  else if(approved){headAction=`<button class="primary" id="fix-apply" ${eligible?'':'disabled'}>Fix all ${eligible}</button>`;action=`<p class="td-note">${done} of ${total} done. Press Fix all ${eligible} at the top. Amount, account and date are checked again on each one.</p>`;}
  else if(tested){headAction='<button class="primary" id="fix-approve">Approve as manager</button>';action=`<div class="td-foot td-signoff"><div class="td-signoff-head"><b>Manager sign-off</b>${chip('Demo role: Manager','note')}<span class="td-note">Mei Ling plays the manager in this demo. Whoever proposed a fix cannot approve it.</span></div>
@@ -856,9 +869,10 @@ function causePanel(){
  <div class="td-links"><button class="td-link" id="today-see-cause">See the ${total} payments</button><button class="td-link" id="fix-details">Full fix and test report</button></div></div>`;
 }
 const LIST_TEXT={
- two:[n=>`${n} payment${n===1?' has':'s have'} two problems at once`,`The reference has the extra <code>${PREFIX}</code> and the amount is different too. Fixing the reference would hide the money difference, so ROOTSHIFT will not fix these.`],
+ two:[n=>`${n} payment${n===1?' has':'s have'} two problems at once`,`The reference has the extra <code>${PREFIX}</code> and the amount is different too.`],
  amount:[n=>`${n} payment${n===1?'':'s'} where the amounts differ`,'The reference matches but the money doesn\'t. ROOTSHIFT never changes an amount. It suggests sending each one to the settlement team to confirm.'],
  unclear:[n=>`${n} payment${n===1?'':'s'} with no clear match`,'More than one record on the other side fits, or none does. ROOTSHIFT will not guess. Open a payment to review the available evidence.'],
+ novel:[n=>`${n} payment${n===1?' has':'s have'} a new kind of problem`,'Their reference has an ending no specialist knew. The Generalist recorded them, and once a manager approves the new specialist it takes the later ones. ROOTSHIFT does not match these: a person reviews each one.'],
  overdue:[n=>`${n} payment${n===1?' is':'s are'} still missing after the deadline`,'The other side never sent these records and the 10:00 deadline has passed, so a person follows up.'],
 };
 function listPanel(g){
@@ -868,16 +882,16 @@ function listPanel(g){
  const head=money2?'<th>Payment</th><th class="num">Our record</th><th class="num">Their record</th><th class="num">Difference</th>':'<th>Payment</th><th class="num">Amount</th><th>What we found</th>';
  const row=c=>{const s=c.settlements[0],open=`<button class="td-link mono" data-open="${escape(c.id)}">${escape(c.id)}</button>${reviewedMark(c.id)}`;
   if(money2)return `<tr><td>${open}</td><td class="num mono">${money(c.l)}</td><td class="num mono">${s?money(s):'—'}</td><td class="num mono"><b>${s?signedMoney(c.l.currency,s.amount_minor-c.l.amount_minor):'—'}</b></td></tr>`;
-  const found=g.id==='overdue'?'No record received':c.settlements.length>1?`${c.settlements.length} records fit equally well`:c.settlements.length===1?'One record, but it does not match':'No record fits';
+  const found=g.id==='novel'?(c.raw.novel_pattern?.specialist?.name?'Sent to the '+escape(c.raw.novel_pattern.specialist.name):'Seen by the Generalist'):g.id==='overdue'?'No record received':c.settlements.length>1?`${c.settlements.length} records fit equally well`:c.settlements.length===1?'One record, but it does not match':'No record fits';
   return `<tr><td>${open}</td><td class="num mono">${money(c.l)}</td><td>${found}</td></tr>`;};
  // A repeated difference is a clue, not proof. Say so, and leave the decision with a person.
  const gaps=g.id==='amount'?g.items.map(c=>c.settlements[0]?c.settlements[0].amount_minor-c.l.amount_minor:null):[];
  const sameGap=gaps.length>1&&gaps[0]!==null&&gaps.every(x=>x===gaps[0]);
  const clue=sameGap?`<div class="td-agent-note"><b>Possibly one cause</b><span>All ${n} of their records are ${(Math.abs(gaps[0])/100).toFixed(2)} ${gaps[0]>0?'higher':'lower'} than ours. That is a clue, not proof, and ROOTSHIFT never fixes money. Ask the other side once, not ${n} times.</span></div>`:'';
- return panelHead(title(n),chip(g.id==='two'?'Not fixed on purpose':'A person decides','warn'),`<button class="primary" data-today-review="${g.id}">Send ${n===1?'it':'all '+n} for review</button>`)+`<div class="td-panel-body">
+ return panelHead(title(n),chip(g.id==='two'?'Not fixed on purpose':'A person decides',g.id==='two'?'note':'warn'),`<button class="primary" data-today-review="${g.id}">Send ${n===1?'it':'all '+n} for review</button>`)+`<div class="td-panel-body">
  <p class="td-lead">${text}</p>
  ${agentNote(g)}${clue}
- ${g.id==='two'?`<div class="notice accent">${icon('alert')}<p><strong>Not fixed on purpose.</strong> The approved fix could match these on the reference alone. ROOTSHIFT holds them back, because that would hide the money difference in the last column.</p></div>`:''}
+ ${g.id==='two'?`<div class="notice">${icon('check')}<p><strong>Held back on purpose.</strong> The fix could match these on the reference alone. ROOTSHIFT holds them back, because that would hide the money difference in the last column. A person decides.</p></div>`:''}
  <div class="td-table-box"><table class="td-table"><thead><tr>${head}</tr></thead><tbody>${g.items.map(row).join('')}</tbody></table></div>
  <div class="td-actions"><button class="td-link" data-open="${escape(g.items[0].id)}">Open them one by one</button><span class="td-note">A reviewer takes ${n===1?'it':'them'}. Nothing is matched and no amount changes.</span></div></div>`;
 }
@@ -886,7 +900,7 @@ function heldPanel(g){
  const review=g.id==='review',n=g.items.length;
  if(!n)return panelHead(g.title,chip('Done','ok'))+`<div class="td-panel-body"><p>Nothing is left in this group.</p></div>`;
  return panelHead(review?`${n} match${n===1?' is':'es are'} under review`:`${n} payment${n===1?' is':'s are'} with a reviewer`,chip('A person decides','warn'))+`<div class="td-panel-body">
- <p class="td-lead">${review?(recall&&recall.status!=='open'?'The manager has decided on the reported payment. These other matches were made by the same fix, so they stay under review until someone confirms them in the panel at the top of the page.':'The fix that matched these is switched off after a reported problem. Nothing has been undone. A manager decides in the panel at the top of the page. Until then they count as needing a person.'):'These were taken out of the automatic fix, so a reviewer decides each one. A match that a manager undid after a report is listed here.'}</p>
+ <p class="td-lead">${review?(recall&&recall.status!=='open'?'The manager has decided on the reported payment. These other matches were made by the same fix, so they stay under review until someone confirms them in the panel at the top of the page.':'The fix that matched these is suspended after a reported problem. Nothing has been undone. A manager decides in the panel at the top of the page. Until then they count as needing a person.'):'These were taken out of the automatic fix, so a reviewer decides each one. A match that a manager undid after a report is listed here.'}</p>
  <div class="td-table-box"><table class="td-table"><thead><tr><th>Payment</th><th class="num">Amount</th><th>Status</th></tr></thead><tbody>${g.items.map(c=>`<tr><td><button class="td-link mono" data-open="${escape(c.id)}">${escape(c.id)}</button></td><td class="num mono">${money(c.l)}</td><td>${review?'Matched, under review':'With a reviewer'}</td></tr>`).join('')}</tbody></table></div></div>`;
 }
 function waitingPanel(g){
@@ -903,8 +917,9 @@ function checkPanel(g){
  const label={pending:'Waiting for you',confirmed:'Looks right',problem:'Problem reported'};
  const trust=fixTrust(),flagged=list.length,paused=fixSuspended();
  return panelHead(pending?`Double-check ${pending} automatic fix${pending===1?'':'es'}`:'Double-checks',`<span class="td-chips">${chip(`${trust.checks.confirmed} of ${flagged} clean`,trust.checks.confirmed===flagged?'ok':'')}${chip('Trust: '+trust.level,trust.tone)}</span>`)+`<div class="td-panel-body">
- ${paused?`<div class="notice warn">${icon('alert')}<p><strong>The fix is switched off, so these checks are paused.</strong> A manager is reviewing the reported problem.</p></div>`:''}
- <p class="td-lead">ROOTSHIFT fixed these on its own. One in ${escape(list[0]?.raw.spot_check.every??10)} comes to you with both records. If one looks wrong, say so: the fix is switched off until a manager reviews it.</p>
+ ${!paused&&!pending&&trust.level==='Trusted'?`<div class="notice ok">${icon('check')}<p><strong>${trust.checks.confirmed} of ${flagged} clean. This fix is now Trusted.</strong> It earned that from your checks. One in ten of its fixes is still sent to you.</p></div>`:''}
+ ${paused?`<div class="notice warn">${icon('alert')}<p><strong>The fix is suspended, so these checks are paused.</strong> A manager is reviewing the reported problem.</p></div>`:''}
+ <p class="td-lead">ROOTSHIFT fixed these on its own. One in ${escape(list[0]?.raw.spot_check.every??10)} comes to you with both records. If one looks wrong, say so: the fix is suspended until a manager reviews it.</p>
  <div class="td-table-box td-check"><table class="td-table"><thead><tr><th>Payment</th><th>Their record and our record</th><th>Your check</th></tr></thead><tbody>${list.map(c=>{const s=c.raw.spot_check,r=c.settlements[0];
   const same=f=>r&&String(r[f])===String(c.l[f]),differs=[['amount_minor','amount'],['currency','currency'],['account_token','account'],['business_date','date']].filter(([f])=>!same(f)).map(([,n])=>n);
   const proof=r?`<span class="td-check-refs mono">${prefixRef(r.reference)} ${icon('arrow')} ${escape(c.l.reference)}</span><span class="td-check-rest ${differs.length?'bad':''}">${differs.length?`${icon('alert')}Different ${escape(differs.join(', '))}`:`${icon('check')}${money(c.l)} · amount, account and date agree`}</span>`:'<span class="td-check-rest bad">No record on their side</span>';
@@ -914,6 +929,9 @@ function checkPanel(g){
 function todaySteps(){
  const steps=deskSteps(),n=prefixCases().length;
  const labels=["Check today's payments",fixSuspended()&&recall?'Fix suspended':'Manager approves',`Fix all ${n}`,'Late records by 09:15','Decide the rest (any time)'];
+ // A suspended fix is settled for the day once a manager has decided and its other matches are confirmed:
+ // the undone match is with a reviewer, so nothing is left to approve or apply.
+ if(fixSuspended()&&recall&&recall.status!=='open'&&!recall.under_review.length){steps[1].done=true;steps[2].done=prefixCases().every(c=>c.status==='Resolved'||c.status==='Escalated');}
  const at=steps.findIndex(s=>!s.done);
  const item=(s,i)=>s.done?`<li class="done"><span class="n" aria-hidden="true">${icon('check')}</span><span class="td-step-label">${escape(labels[i])}<span class="sr-only"> (done)</span></span></li>`
   :i===at?`<li class="current" aria-current="step"><span class="n" aria-hidden="true">${i+1}</span><button class="td-link td-step-label" data-step="${i}">${escape(labels[i])}</button></li>`
@@ -934,7 +952,7 @@ function todayView(){
   const {groups,pick,group}=todayData(),need=needsYou(groups),same=groups.find(g=>g.id==='cause').items.length,s=run.summary;
   stripNums={need,waiting:s.waiting};
   const headline=need?`${need} payment${need===1?' needs':'s need'} you today.${same>1?` ${same} have the same cause.`:''}`:`Nothing needs you right now.${sentForReview(cases)?` ${sentForReview(cases)} ${sentForReview(cases)===1?'is':'are'} with a reviewer.`:''}`;
-  const panel=pick==='cause'?causePanel():pick==='waiting'?waitingPanel(group):pick==='check'?checkPanel(group):pick==='review'||pick==='undone'?heldPanel(group):listPanel(group);
+  const panel=pick==='cause'?causePanel():pick==='waiting'?waitingPanel(group):pick==='check'?checkPanel(group):pick==='review'?heldPanel(group):listPanel(group);
   const stat=(label,value,tone='')=>`<div><span>${label}</span><b class="${tone}">${value}</b></div>`;
   app.innerHTML=`<section class="td-card td-stats" aria-label="Today in numbers">${stat('Payments today',s.total)}${stat('Handled without you',s.matched+s.known_fix-(groups.find(g=>g.id==='review')?.items.length||0))}${stat('Need you',need,need?'hot':'')}${stat('Sent for review',sentForReview(cases))}${stat('Waiting for a record',s.waiting)}</section>`
   +todaySteps()
@@ -947,6 +965,9 @@ function todayView(){
  }
  const on=(sel,fn)=>document.querySelector(sel)?.addEventListener('click',fn);
  on('#run-start',prepareDesk);on('#guide-results',()=>{view='metrics';render();});
+ const who=document.querySelector('.td-who'),tools=document.querySelector('.demo-tools');
+ who?.addEventListener('toggle',()=>{if(who.open&&tools)tools.open=false;});
+ tools?.addEventListener('toggle',()=>{if(tools.open&&who)who.open=false;});
  on('#reset-demo',e=>resetDemo(e.currentTarget));on('#start-early',startEarly);on('#see-forecast',startEarly);wireRecall();
  on('#fix-apply',resolveGroup);on('#fix-agent',prepareFix);on('#ask-qwen',askQwen);on('#fix-approve',approveFix);
  on('#fix-details',()=>{view='rules';render();});on('#to-queue',()=>{view='queue';render();});
@@ -969,7 +990,7 @@ function todayView(){
   const id=b.dataset.case,result=b.dataset.spot,note=document.querySelector('#spot-note')?.value.trim()||'';
   if(result==='problem'&&!note){toast('Say what looked wrong first.');document.querySelector('#spot-note')?.focus();return;}
   const t=fixTrust().checks,last=result==='confirmed'&&t.pending===1&&!t.problem,left=t.pending-1;
-  act(()=>api('/cases/'+encodeURIComponent(id)+'/spot-check',{result,note,actor:'DEMO-ANALYST'}),result!=='confirmed'?`${id}: problem reported. The fix is switched off.`:last?`All ${t.confirmed+1} double-checks came back clean. The fix is now Trusted.`:`${id} looks right. ${left} double-check${left===1?'':'s'} left.`);
+  act(()=>api('/cases/'+encodeURIComponent(id)+'/spot-check',{result,note,actor:'DEMO-ANALYST'}),result!=='confirmed'?`${id}: problem reported. The fix is suspended.`:last?`All ${t.confirmed+1} double-checks came back clean. The fix is now Trusted.`:`${id} looks right. ${left} double-check${left===1?'':'s'} left.`);
  });
  document.querySelectorAll('[data-today-review]').forEach(b=>b.onclick=()=>{
   const g=todayData().groups.find(x=>x.id===b.dataset.todayReview);if(!g?.items.length)return;
@@ -1013,12 +1034,12 @@ const prefixRef=r=>r.startsWith(PREFIX)?`<mark>${PREFIX}</mark>${escape(r.slice(
 
 // Plain descriptions for reporting only. Case routing and matching still use the backend types.
 const RESULT_PROBLEMS={
- prefix:{label:'Payment reference differs',short:'Reference differs',detail:'Only the reference format changed, such as an added prefix.'},
- amount:{label:'Payment amounts differ',short:'Amounts differ',detail:'The amounts in our record and their record do not agree.'},
- delayed:{label:'Waiting for a settlement record',short:'Waiting for a record',detail:'The expected record did not arrive in time for the initial match.'},
- ambiguous:{label:'More than one possible match',short:'Multiple possible matches',detail:'Several records could fit, so ROOTSHIFT needs a person to check.'},
- two:{label:'Reference and amount both differ',short:'Two problems',detail:'A reference fix cannot clear the difference in money.'},
- unmatched:{label:'No matching record found',short:'No matching record',detail:'ROOTSHIFT did not find a record it could link to this payment.'},
+ prefix:{label:'Same cause',short:'Same cause',detail:'Only the reference format changed, such as an added prefix.'},
+ amount:{label:'Amounts differ',short:'Amounts differ',detail:'The amounts in our record and their record do not agree.'},
+ delayed:{label:'Waiting for a record',short:'Waiting for a record',detail:'The expected record did not arrive in time for the initial match.'},
+ ambiguous:{label:'No clear match',short:'No clear match',detail:'Several records could fit, so ROOTSHIFT needs a person to check.'},
+ two:{label:'Two problems at once',short:'Two problems',detail:'A reference fix cannot clear the difference in money.'},
+ unmatched:{label:'No clear match',short:'No clear match',detail:'ROOTSHIFT did not find a record it could link to this payment.'},
  other:{label:'Other matching problem',short:'Other problem',detail:'Open the payment to review why it could not be matched.'}
 };
 const resultProblem=c=>c.type==='Unmatched transaction'&&c.raw?.proposed_action==='ESCALATE_MIXED'
@@ -1280,7 +1301,7 @@ function resetDemo(btn){
 async function advance(){
  if(clock==='10:00'||busy)return;
  const next=clock==='09:00'?'09:15':'10:00';
- await act(()=>api('/simulation/advance',{to:next}), next==='09:15'?'New settlement records checked. Unique, eligible matches closed automatically.':'Settlement cutoff checked. Overdue cases need analyst follow-up.');
+ await act(async()=>{await api('/simulation/advance',{to:next});if(next==='10:00')todayPick='overdue';}, next==='09:15'?'09:15. Late records arrived. The ones that match were closed on their own.':'10:00. The deadline has passed. Payments still missing now need you.');
  // Clock events are handled by the backend rules. No second Qwen batch.
 }
 
