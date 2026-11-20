@@ -644,7 +644,7 @@ function sendNewPayments(){
 }
 // The unfamiliar pattern for the Generalist and the Mom agent: payments whose reference has a new ending.
 function sendNovelPayments(n){
- act(async()=>{for(let i=0;i<n;i++)await api('/simulation/inject',{type:'NOVEL_REFERENCE_SUFFIX'});todayPick='unclear';},
+ act(async()=>{for(let i=0;i<n;i++)await api('/simulation/inject',{type:'NOVEL_REFERENCE_SUFFIX'});todayPick='novel';},
   n===1?'1 more payment with the new ending arrived.':`${n} payments with an unfamiliar ending arrived.`);
 }
 function wireMom(){
@@ -674,7 +674,7 @@ function prepareEarlyFix(){
  },'Tested and ready for review. No payment records changed.');
 }
 function startMorningRun(){
- return act(()=>api('/forecast/run',{}),'The 9:00 run has finished. Here is what needs you.',{prepare:true});
+ return act(async()=>{await api('/forecast/run',{});todayPick=null;},'The 9:00 run has finished. Here is what needs you.',{prepare:true});
 }
 function dayBanner(){
  const r=dayStart?.phase==='after_run'&&dayStart.result;if(!r)return '';
@@ -705,7 +705,7 @@ function recallPanel(){
  ${left?`<p>${left} other matches are still under review.</p>`:r.confirmed?`<p>The other ${all-1} matches were confirmed and stand.</p>`:''}
  ${t&&!t.passed?`<div class="notice warn">${icon('alert')}<p><strong>Failed ${t.tests_total-t.tests_passed} of ${t.tests_total} tests.</strong> This fix cannot be approved again as it is: it would repeat the match on ${id}.</p></div><p>Next: its payments stay with people today. A narrower fix can be proposed and tested on the Fixes page.</p>`:''}
  <div class="actions">${left?`<button class="primary" id="recall-confirm">Confirm the remaining ${left} matches</button>`:''}${t?(t.passed?'':'<button id="recall-to-fixes">Open the Fixes page</button>'):retestButton}</div></section>`;
- if(r.reapproved)return `<section class="panel recall done" id="recall" aria-label="Fix approved again"><div class="notice ok">${icon('check')}<p><strong>The fix earned its autonomy back.</strong> ${t?`It was re-approved after passing ${t.tests_total} tests, 1 of them learned from ${id}.`:`It was re-approved with a test learned from ${id}.`}</p></div></section>`;
+ if(r.reapproved)return `<section class="panel recall done" id="recall" aria-label="Fix approved again"><div class="notice ok">${icon('check')}<p><strong>The fix is approved again.</strong> ${t?`It was re-approved after passing ${t.tests_total} tests, 1 of them learned from ${id}.`:`It was re-approved with a test learned from ${id}.`}</p></div></section>`;
  return `<section class="panel recall" id="recall" aria-label="Report overruled"><div class="panel-head"><h2>Fix suspended</h2></div>
  <p>Report overruled: ${escape(r.decision.reason.replace(/[.\s]+$/,''))}. All ${all} matches are released.</p>${learnedLine}
  ${t?.passed?`<p class="fix-result ok">${icon('check')}Passed ${t.tests_passed} of ${t.tests_total} tests, including 1 learned from ${id}.</p><label for="recall-approve-reason">Manager's reason</label><textarea id="recall-approve-reason" placeholder="e.g. The report was overruled and the fix passed its tests again."></textarea><div class="actions"><button class="primary" id="recall-approve">Approve fix again</button></div>`
@@ -852,7 +852,7 @@ function causePanel(){
   entry?.rule?['Only applies to',`${escape(SYS_NAME[entry.rule.source_system]||entry.rule.source_system||'every system')}, file version ${escape(entry.rule.format_version||'any')}`]:null,
  ].filter(Boolean);
  let action,headAction='';
- if(recalled)action=`<div class="notice warn">${icon('alert')}<p><strong>This fix is suspended.</strong> A double-check reported a problem, so ${recall.under_review.length?`${recall.under_review.length} of its matches are under review`:'its matches were reviewed'}. Nothing more is fixed automatically until a manager decides, in the panel at the top of the page.</p></div>`;
+ if(recalled)action=`<div class="notice warn">${icon('alert')}<p><strong>This fix is suspended.</strong> A double-check reported a problem, so ${recall.under_review.length?`${recall.under_review.length} of its matches are under review`:'its matches were reviewed'}. ${recall.status==='open'?'Nothing more is fixed automatically until a manager decides, in the panel at the top of the page.':'A manager has decided on the report. Nothing more is fixed automatically until a new version is approved.'}</p></div>`;
  else if(allDone)action=`<div class="notice ok">${icon('check')}<p><strong>${early?`${total} problems stopped before they started.`:`All ${total} matched and checked.`}</strong> ${dayStart?.result?.no_approval_needed?'Nobody had to approve anything today: ROOTSHIFT was already told about this problem. ':early?'The fix was approved at 07:30, so they never reached your list. ':''}The original records are unchanged.</p></div>`;
  else if(approved){headAction=`<button class="primary" id="fix-apply" ${eligible?'':'disabled'}>Fix all ${eligible}</button>`;action=`<p class="td-note">${done} of ${total} done. Press Fix all ${eligible} at the top. Amount, account and date are checked again on each one.</p>`;}
  else if(tested){headAction='<button class="primary" id="fix-approve">Approve as manager</button>';action=`<div class="td-foot td-signoff"><div class="td-signoff-head"><b>Manager sign-off</b>${chip('Demo role: Manager','note')}<span class="td-note">Mei Ling plays the manager in this demo. Whoever proposed a fix cannot approve it.</span></div>
@@ -922,7 +922,7 @@ function checkPanel(g){
  const trust=fixTrust(),flagged=list.length,paused=fixSuspended();
  return panelHead(pending?`Double-check ${pending} automatic fix${pending===1?'':'es'}`:'Double-checks',`<span class="td-chips">${chip(`${trust.checks.confirmed} of ${flagged} clean`,trust.checks.confirmed===flagged?'ok':'')}${chip('Trust: '+trust.level,trust.tone)}</span>`)+`<div class="td-panel-body">
  ${!paused&&!pending&&trust.level==='Trusted'?`<div class="notice ok">${icon('check')}<p><strong>${trust.checks.confirmed} of ${flagged} clean. This fix is now Trusted.</strong> It earned that from your checks. One in ten of its fixes is still sent to you.</p></div>`:''}
- ${paused?`<div class="notice warn">${icon('alert')}<p><strong>The fix is suspended, so these checks are paused.</strong> A manager is reviewing the reported problem.</p></div>`:''}
+ ${paused?`<div class="notice warn">${icon('alert')}<p><strong>The fix is suspended, so these checks are paused.</strong> ${recall?.status==='open'?'A manager is reviewing the reported problem.':'A manager has decided on the report. The fix stays off until a new version is approved.'}</p></div>`:''}
  <p class="td-lead">ROOTSHIFT fixed these on its own. One in ${escape(list[0]?.raw.spot_check.every??10)} comes to you with both records. If one looks wrong, say so: the fix is suspended until a manager reviews it.</p>
  <div class="td-table-box td-check"><table class="td-table"><thead><tr><th>Payment</th><th>Their record and our record</th><th>Your check</th></tr></thead><tbody>${list.map(c=>{const s=c.raw.spot_check,r=c.settlements[0];
   const same=f=>r&&String(r[f])===String(c.l[f]),differs=[['amount_minor','amount'],['currency','currency'],['account_token','account'],['business_date','date']].filter(([f])=>!same(f)).map(([,n])=>n);
@@ -932,19 +932,19 @@ function checkPanel(g){
 }
 function todaySteps(){
  const steps=deskSteps(),stopped=!!dayStart?.result?.prevented;
- const labels=["Check today's payments",fixSuspended()&&recall?'Fix suspended':stopped?'Manager approved early':'Manager approves',stopped?'Stopped before 9:00':'Fix the shared cause','Late records by 09:15','Decide the rest (any time)'];
+ const labels=["Check today's payments",fixSuspended()&&recall?'Fix suspended':dayStart?.result?.no_approval_needed?'Already approved':stopped?'Manager approved early':'Manager approves',stopped?'Stopped before 9:00':'Fix the shared cause','Late records by 09:15','Decide the rest (any time)'];
  // A suspended fix is settled for the day once a manager has decided and its other matches are confirmed:
  // the undone match is with a reviewer, so nothing is left to approve or apply.
  if(fixSuspended()&&recall&&recall.status!=='open'&&!recall.under_review.length){steps[1].done=true;steps[2].done=prefixCases().every(c=>c.status==='Resolved'||c.status==='Escalated');}
  const list=steps.map((s,i)=>({done:s.done,label:labels[i],go:i}));
  // Once the fix has run, checking one in ten of its work is part of the morning too.
  const t=fixTrust().checks;
- if(t.pending+t.confirmed+t.problem)list.splice(3,0,{done:!t.pending||fixSuspended(),label:'Double-check 1 in 10',go:'check'});
+ if(t.pending+t.confirmed+t.problem)list.splice(3,0,{done:!t.pending||fixSuspended(),label:'Double-check',go:'check'});
  const at=list.findIndex(s=>!s.done);
  const item=(s,i)=>s.done?`<li class="done"><span class="n" aria-hidden="true">${icon('check')}</span><span class="td-step-label">${escape(s.label)}<span class="sr-only"> (done)</span></span></li>`
   :i===at?`<li class="current" aria-current="step"><span class="n" aria-hidden="true">${i+1}</span><button class="td-link td-step-label" data-step="${s.go}">${escape(s.label)}</button></li>`
   :`<li><span class="n" aria-hidden="true">${i+1}</span><span class="td-step-label">${escape(s.label)}</span></li>`;
- return `<nav class="td-steps" aria-label="Steps for this morning">${at<0?'<b>Morning done</b>':''}<ol>${list.map(item).join('')}</ol>${at<0?'<div class="td-step-actions"><button id="guide-results">See the results</button><button class="primary" data-next-day>Go to the next morning</button></div>':''}</nav>`;
+ return `<nav class="td-steps" aria-label="Steps for this morning">${at<0?'<b>Morning done</b>':''}<ol style="--steps:${list.length}">${list.map(item).join('')}</ol>${at<0?'<div class="td-step-actions"><button id="guide-results">See the results</button><button class="primary" data-next-day>Go to the next morning</button></div>':''}</nav>`;
 }
 function todayView(){
  // Today scrolls like a normal page; the numbers bar stays pinned under the top bar.

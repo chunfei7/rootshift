@@ -1180,3 +1180,10 @@ body.fit .td-panel-body:has(.td-qwen) .td-lead{display:none}
 .td-who-panel{max-height:max(240px,calc(100vh - 420px))}
 .td-row:focus-visible{outline-offset:-3px}
 .td-fixline .bad b,.td-fixline .bad{color:#8a2a0b}
+
+/* Review round 4: the agents strip and the step bar hold together when they grow */
+.td-agents-row{flex-wrap:wrap}
+.td-agents ul{flex:1 1 0;min-width:0;flex-wrap:wrap}
+.td-agents li.new b{display:block;max-width:230px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.td-who{margin-left:auto}
+@media(min-width:1000px){.td-steps ol{grid-template-columns:repeat(var(--steps,5),minmax(0,1fr))}}
