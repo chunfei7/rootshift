@@ -32,8 +32,8 @@ function fieldProblems(records, fields, idField) {
 export function validateDataset({ ledger, settlements, logs, rules, arrivals, challenges, answerKey, summary }) {
   const results = [];
 
-  check(results, 'Ledger has 200 records', ledger.length === 200, `${ledger.length} records`);
-  check(results, 'Initial settlements has 185 records', settlements.length === 185, `${settlements.length} records`);
+  check(results, 'Ledger has 204 records', ledger.length === 204, `${ledger.length} records`);
+  check(results, 'Initial settlements has 189 records', settlements.length === 189, `${settlements.length} records`);
   check(results, '16 delayed arrivals', arrivals.length === 16, `${arrivals.length} events`);
   check(results, '9 challenge fixtures', challenges.length === 9, `${challenges.length} fixtures`);
 

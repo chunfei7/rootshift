@@ -29,27 +29,31 @@ import { validateOrchestratorRun } from '../../validation/orchestratorContract.m
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const fixture = rel => JSON.parse(readFileSync(join(root, rel), 'utf8'));
 const MIXED_LEDGER_ID = 'L0120';
+// The original mixed case plus the four added at the end of the batch.
+const ALL_MIXED_LEDGER_IDS = [MIXED_LEDGER_ID, 'L0201', 'L0202', 'L0203', 'L0204'];
 const E2E_ENABLED = process.env.ROOTSHIFT_ORCHESTRATOR_E2E === '1';
 
 // A reliable, static preflight that does NOT call any API or modify a database.
-test('preflight: synthetic ground truth contains one mixed exception out of 200', () => {
+test('preflight: synthetic ground truth contains five mixed exceptions out of 204', () => {
   const ledger = fixture('rootshift-data/input/internal_ledger.json');
   const settlements = fixture('rootshift-data/input/settlement_records.json');
   const answerKey = fixture('rootshift-data/evaluation/answer_key.json');
   const summary = fixture('rootshift-data/evaluation/validation_summary.json');
 
-  assert.equal(ledger.length, 200);
-  assert.equal(answerKey.length, 200);
-  assert.equal(summary.scenarios.mixed_reference_amount, 1);
+  assert.equal(ledger.length, 204);
+  assert.equal(answerKey.length, 204);
+  assert.equal(summary.scenarios.mixed_reference_amount, 5);
   assert.equal(summary.initial_exact_matches, 119);
-  assert.equal(summary.final_unresolved, 25);
+  assert.equal(summary.final_unresolved, 29);
 
   const tagged = answerKey.filter(x => x.scenario === 'mixed_reference_amount');
-  assert.equal(tagged.length, 1);
-  assert.equal(tagged[0].ledger_id, MIXED_LEDGER_ID);
-  assert.deepEqual([...tagged[0].expected_specialists].sort(), ['amount', 'reference']);
-  assert.equal(tagged[0].expected_risk_level, 'high');
-  assert.equal(tagged[0].expected_match_id, null);
+  // The original mixed case, plus four added at the end of the batch.
+  assert.deepEqual(tagged.map(x => x.ledger_id), [MIXED_LEDGER_ID, 'L0201', 'L0202', 'L0203', 'L0204']);
+  for (const one of tagged) {
+    assert.deepEqual([...one.expected_specialists].sort(), ['amount', 'reference']);
+    assert.equal(one.expected_risk_level, 'high');
+    assert.equal(one.expected_match_id, null);
+  }
 
   // A real mixed case changes both the reference AND the amount.
   const l = ledger.find(x => x.ledger_id === MIXED_LEDGER_ID);
@@ -72,14 +76,14 @@ test('live: Orchestrator Desk API, two-way handoffs and high-risk safety',
     try {
       const before = await api('/api/metrics');
       assert.equal(before.status, 200);
-      assert.equal(before.body.total_ledger_transactions, 200);
+      assert.equal(before.body.total_ledger_transactions, 204);
       assert.equal(before.body.exact_matches_reconciled, 119);
-      assert.equal(before.body.exceptions_detected, 81);
+      assert.equal(before.body.exceptions_detected, 85);
 
       const casesBefore = await api('/api/cases');
       assert.equal(casesBefore.status, 200);
       assert.ok(Array.isArray(casesBefore.body.cases));
-      assert.equal(casesBefore.body.cases.length, 81);
+      assert.equal(casesBefore.body.cases.length, 85);
       const mixedBefore = casesBefore.body.cases.filter(c => c.ledger_reference === 'TRX38304646');
       assert.equal(mixedBefore.length, 1, 'mixed transaction must create exactly ONE case');
       const mixedCaseId = mixedBefore[0].case_id;
@@ -91,11 +95,11 @@ test('live: Orchestrator Desk API, two-way handoffs and high-risk safety',
       assert.equal(post.status, 200,
         `POST ${runPath} unavailable or failed; endpoint may not have landed. Response: ${JSON.stringify(post.body)}`);
 
-      await t.test('POST response matches the complete 200-payment contract', () => {
+      await t.test('POST response matches the complete 204-payment contract', () => {
         const result = validateOrchestratorRun(post.body, {
-          expectedTotal: 200,
-          expectedCaseCount: 81,
-          mixedLedgerId: MIXED_LEDGER_ID,
+          expectedTotal: 204,
+          expectedCaseCount: 85,
+          mixedLedgerId: ALL_MIXED_LEDGER_IDS,
         });
         assert.equal(result.ok, true, result.errors.join('\n'));
       });
@@ -116,9 +120,9 @@ test('live: Orchestrator Desk API, two-way handoffs and high-risk safety',
         const get = await api(runPath);
         assert.equal(get.status, 200, JSON.stringify(get.body));
         const valid = validateOrchestratorRun(get.body, {
-          expectedTotal: 200,
-          expectedCaseCount: 81,
-          mixedLedgerId: MIXED_LEDGER_ID,
+          expectedTotal: 204,
+          expectedCaseCount: 85,
+          mixedLedgerId: ALL_MIXED_LEDGER_IDS,
         });
         assert.equal(valid.ok, true, valid.errors.join('\n'));
         assert.deepEqual(get.body.summary, post.body.summary);

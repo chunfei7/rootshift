@@ -21,6 +21,13 @@ import {
   clearMorning
 } from "./services/forecastService.js";
 
+import recallRoutes
+  from "./routes/recallRoutes.js";
+
+import {
+  clearRecall
+} from "./services/recallService.js";
+
 import {
   clearOrchestratorRun,
   forgetOrchestratorJob
@@ -154,6 +161,11 @@ app.use(
 app.use(
   "/api/forecast",
   forecastRoutes
+);
+
+app.use(
+  "/api/recall",
+  recallRoutes
 );
 
 /*
@@ -302,6 +314,7 @@ function demoResetHandler(
   try {
     seedDemoData();
     clearMorning();
+    clearRecall();
     forgetCaseInvestigationJobs();
     resetRuntime();
     clearOrchestratorRun();

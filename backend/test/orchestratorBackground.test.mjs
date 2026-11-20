@@ -95,7 +95,7 @@ test('background morning run saves results and allows a rules-only retry after t
     const first = await api('start', post);
     assert.equal(first.status, 200, JSON.stringify(first.body));
     assert.equal(first.body.status, 'running');
-    assert.equal(first.body.total, 81);
+    assert.equal(first.body.total, 85);
     assert.equal((await api('start', post)).status, 409, 'do not start twice while active');
     assert.equal((await api('progress')).body.done, 1);
 
@@ -107,7 +107,7 @@ test('background morning run saves results and allows a rules-only retry after t
     const saved = await api('run');
     assert.equal(saved.status, 200);
     assert.equal(saved.body.mode, 'qwen-agent'); // simulated provider output
-    assert.equal(saved.body.summary.total, 200);
+    assert.equal(saved.body.summary.total, 204);
 
     assert.equal((await api('start', post)).status, 200);
     ai.loseJobs();
@@ -122,9 +122,9 @@ test('background morning run saves results and allows a rules-only retry after t
     assert.equal(retry.status, 200, JSON.stringify(retry.body));
     assert.equal(retry.body.status, 'running');
     assert.deepEqual(ai.starts, [
-      { useQwen: true, total: 81 },
-      { useQwen: true, total: 81 },
-      { useQwen: false, total: 81 },
+      { useQwen: true, total: 85 },
+      { useQwen: true, total: 85 },
+      { useQwen: false, total: 85 },
     ]);
 
     ai.finish();

@@ -60,6 +60,7 @@ async function refreshData(prepare=false){
  morning=state.morning_ai;watchMorning();
  latestTestReport=state.testReport;
  try{dayStart=await api('/forecast');}catch(_){dayStart=null;}
+ try{recall=(await api('/recall')).recall;}catch(_){recall=null;}
  approved=ruleEntries.some(r=>r.rule_id===RULE&&r.status==='APPROVED');
  if(selected)selected=cases.find(c=>c.id===selected.id)||null;
 }
@@ -508,12 +509,12 @@ function deskView(){
  // Presenter-only controls stay available but out of Mei Ling's way.
  const actions=`<details class="demo-tools"><summary>Demo tools</summary><div class="demo-tools-panel"><p class="footer">For presenting the demo. Not part of Mei Ling's work.</p><button id="advance" ${clock==='10:00'?'disabled':''}>${icon('clock')}${advanceLabel()}</button><button id="start-early" class="ghost" title="Reset to 07:30, before the 9:00 run, to show the forecast">${icon('clock')}Start the day at 07:30</button><button id="reset-demo" class="ghost" title="Restore every case, the clock and fix approvals to 09:00">${icon('reset')}Reset demo</button></div></details>`;
  app.innerHTML=heading('Orchestrator desk','Good morning, Mei Ling. See the cases that need you. Safe matches and settlement checks are handled by the backend.',actions)
-  +dayBanner()+(run?deskGuide()+deskSummary()+fixCard()+spotCheckPanel()+deskList():deskIntro())+whoDoesWhat();
+  +dayBanner()+recallPanel()+(run?deskGuide()+deskSummary()+fixCard()+spotCheckPanel()+deskList():deskIntro())+whoDoesWhat();
  const on=(sel,fn)=>document.querySelector(sel)?.addEventListener('click',fn);
  const current=deskSteps().find(s=>!s.done);
  on('#guide-go',()=>current?.go());on('#guide-results',()=>{view='metrics';render();});
  on('#run-start',prepareDesk);on('#advance',advance);
- on('#reset-demo',e=>resetDemo(e.currentTarget));on('#start-early',startEarly);
+ on('#reset-demo',e=>resetDemo(e.currentTarget));on('#start-early',startEarly);wireRecall();
  on('#fix-apply',resolveGroup);on('#fix-agent',prepareFix);on('#fix-approve',approveFix);
  on('#fix-details',()=>{view='rules';render();});on('#to-queue',()=>{view='queue';render();});
  document.querySelectorAll('[data-spot]').forEach(b=>b.onclick=()=>{
@@ -556,7 +557,7 @@ function deskView(){
 // The backend rehearses the 9:00 run on the file that has already arrived and throws the rehearsal away.
 // A fix approved here is the same tested, manager-approved fix as on the desk, only earlier.
 let dayStart=null;
-const FORECAST_TYPE={'Prefix mismatch':['share one cause','A tested fix can stop these from opening.'],'Delayed settlement':['settlement record not in yet','Most arrive later in the morning and close on their own.'],'Amount mismatch':['amounts differ','A person decides each one.'],'Ambiguous match':['more than one possible match','A person decides each one.'],'Unmatched transaction':['fit no known pattern','A person decides each one.']};
+const FORECAST_TYPE={'Prefix mismatch':['share one cause','A tested fix can stop these from opening.'],'Delayed settlement':['settlement record not in yet','Most arrive later in the morning and close on their own.'],'Amount mismatch':['amounts differ','A person decides each one.'],'Ambiguous match':['more than one possible match','A person decides each one.'],'Unmatched transaction':['fit no known pattern','A person decides each one.'],'Two problems':['have two problems at once','A changed reference and a different amount. The fix will not touch them: a person decides.']};
 function forecastView(){
  const m=dayStart,e=m.expected_at_run,p=m.incoming_file.main_pattern,n=m.notices[0],ok=m.fix.approved;
  const entry=ruleEntries.filter(r=>r.rule_id===RULE).at(-1),tested=entry?.status==='TESTED_PASS',failed=entry?.status==='TESTED_FAIL';
@@ -604,6 +605,56 @@ function dayBanner(){
   ?`<div class="notice ok morning-banner">${icon('check')}<p><strong>${r.prevented} exceptions never opened.</strong> You approved the fix at ${escape(r.approved_at)}, so the 9:00 run matched those payments as it found them. Forecast: ${r.forecast_with_fix} would open. Actual: ${r.opened_for_people}.</p></div>`
   :`<div class="notice morning-banner">${icon('clock')}<p><strong>Forecast at 07:30: ${r.forecast_without_fix} exceptions. Actual: ${r.exceptions_found}.</strong> The fix was not approved before the run, so the payments that share one cause are waiting for one approval below.</p></div>`;
 }
+// ---------- Recall: a reported spot-check problem puts the fix's matches under review ----------
+// The backend owns the state. A manager upholds or overrules the report; either way the reported
+// payment becomes a test the fix must pass before it can be approved again.
+let recall=null;
+const underReview=id=>!!recall?.under_review?.includes(id);
+function recallPanel(){
+ const r=recall;if(!r)return '';
+ const id=escape(r.reported_case_id),all=r.case_ids.length,left=r.under_review.length,t=r.retest;
+ const learned=r.learned_tests.find(x=>x.case_id===r.reported_case_id);
+ const learnedLine=learned?`<p class="recall-learned">${icon('check')}Learned test added: ${id} ${learned.expected==='BLOCK'?'must not match':'must still match'}.</p>`:'';
+ const retestButton=`<button id="recall-retest">Test the fix again</button>`;
+ if(r.status==='open')return `<section class="panel recall" id="recall" aria-label="Fix suspended"><div class="panel-head"><h2>Fix suspended: ${left} matches under review</h2></div>
+ <p>Mei Ling reported a problem on ${id}: "${escape(r.note)}". Every match this fix made is under review. Nothing has been undone.</p>
+ ${r.also_reported.length?`<p class="footer">Also reported: ${r.also_reported.map(x=>escape(x.case_id)+' ("'+escape(x.note)+'")').join(', ')}.</p>`:''}
+ <label for="recall-reason">Manager's reason</label><textarea id="recall-reason" placeholder="e.g. Checked the two records with the settlement team."></textarea>
+ <div class="actions"><button id="recall-uphold">The report is right</button><button id="recall-overrule">The match was correct</button></div>
+ <p class="footer">A manager decides, not the person who reported it. Either way ${id} becomes a test this fix must pass before it can be approved again.</p></section>`;
+ if(r.status==='upheld')return `<section class="panel recall" id="recall" aria-label="Report upheld"><div class="panel-head"><h2>Fix suspended</h2></div>
+ <p>Report upheld. ${id}'s match was undone and it is with a reviewer.</p>${learnedLine}
+ ${left?`<p>${left} other matches are still under review.</p>`:r.confirmed?`<p>The other ${all-1} matches were confirmed and stand.</p>`:''}
+ ${t&&!t.passed?`<div class="notice warn">${icon('alert')}<p><strong>Failed ${t.tests_total-t.tests_passed} of ${t.tests_total} tests.</strong> This fix cannot be approved again as it is: it would repeat the match on ${id}.</p></div>`:''}
+ <div class="actions">${left?`<button class="primary" id="recall-confirm">Confirm the remaining ${left} matches</button>`:''}${t?'':retestButton}</div></section>`;
+ if(r.reapproved)return `<section class="panel recall done" id="recall" aria-label="Fix approved again"><div class="notice ok">${icon('check')}<p><strong>The fix earned its autonomy back.</strong> ${t?`It was re-approved after passing ${t.tests_total} tests, 1 of them learned from ${id}.`:`It was re-approved with a test learned from ${id}.`}</p></div></section>`;
+ return `<section class="panel recall" id="recall" aria-label="Report overruled"><div class="panel-head"><h2>Fix suspended</h2></div>
+ <p>Report overruled: ${escape(r.decision.reason.replace(/[.\s]+$/,''))}. All ${all} matches are released.</p>${learnedLine}
+ ${t?.passed?`<p class="fix-result ok">${icon('check')}Passed ${t.tests_passed} of ${t.tests_total} tests, including 1 learned from ${id}.</p><label for="recall-approve-reason">Manager's reason</label><textarea id="recall-approve-reason" placeholder="e.g. The report was overruled and the fix passed its tests again."></textarea><div class="actions"><button class="primary" id="recall-approve">Approve fix again</button></div>`
+  :t?`<div class="notice warn">${icon('alert')}<p><strong>Failed ${t.tests_total-t.tests_passed} of ${t.tests_total} tests.</strong> Review the test report on the Fixes page.</p></div>`
+  :`<div class="actions">${retestButton}</div>`}</section>`;
+}
+// Read a required reason; mark the field itself when it is empty.
+function recallReason(selector,message){
+ const field=document.querySelector(selector),reason=field?.value.trim();
+ if(reason)return reason;
+ if(field){field.setAttribute('aria-invalid','true');field.setAttribute('aria-describedby','recall-reason-error');
+  if(!document.querySelector('#recall-reason-error'))field.insertAdjacentHTML('afterend',`<p class="field-error" id="recall-reason-error">${escape(message)}</p>`);
+  field.addEventListener('input',()=>{field.removeAttribute('aria-invalid');document.querySelector('#recall-reason-error')?.remove();},{once:true});field.focus();}
+ toast(message);return null;
+}
+function decideRecall(decision){
+ const reason=recallReason('#recall-reason','Give a reason for the decision.');if(!reason)return;
+ act(()=>api('/recall/decision',{decision,reason,actor:'DEMO-APPROVER'}),decision==='uphold'?'Report upheld. That match was undone.':'Report overruled. The matches are released.');
+}
+function wireRecall(){
+ const on=(sel,fn)=>document.querySelector(sel)?.addEventListener('click',fn);
+ on('#recall-uphold',()=>decideRecall('uphold'));on('#recall-overrule',()=>decideRecall('overrule'));
+ on('#recall-confirm',()=>act(()=>api('/recall/confirm',{actor:'DEMO-ANALYST'}),'The remaining matches are confirmed.'));
+ on('#recall-retest',()=>act(()=>api('/recall/retest',{}),'The fix was tested again. Nothing has changed yet.'));
+ on('#recall-approve',()=>{const reason=recallReason('#recall-approve-reason','Give a reason for approving the fix.');if(!reason)return;
+  act(()=>api('/validation/rules/'+RULE+'/approve',{approver:'DEMO-APPROVER',reason}),'Fix approved again. New payments with this pattern are fixed automatically.');});
+}
 function prepareDesk(){
  return act(async()=>{},'Desk ready. See what needs you.',{prepare:true});
 }
@@ -625,7 +676,7 @@ function approveFix(){
  act(()=>api('/validation/rules/'+RULE+'/approve',{approver:'DEMO-APPROVER',reason}),dayStart?.phase==='before_run'?'Fix approved at 07:30. Those exceptions will not open at 9:00.':'Fix approved. Next: apply it to the payments.');
 }
 
-const badge=c=>`<span class="badge ${c.status.toLowerCase()}">${escape(STATUS_TEXT[c.status]||c.status)}</span>`;
+const badge=c=>`<span class="badge ${c.status.toLowerCase()}">${escape(STATUS_TEXT[c.status]||c.status)}</span>${underReview(c.id)?'<span class="under-review">Under review</span>':''}`;
 // Risk decides who acts: low = the system (1 in 10 fixes is spot-checked), medium = a manager signs off, high = a person every time.
 const riskBadge=c=>{const r=c.raw?.risk;return r?`<span class="risk risk-${escape(r.level.toLowerCase())}" title="${escape(r.reason)}">${escape(r.level)} risk</span>`:''};
 const AGENT_NAMES={reference:'Reference agent',late_payment:'Late-payment agent',amount:'Amount agent',missing_or_duplicate:'Missing or duplicate agent'};
@@ -1066,7 +1117,7 @@ function rules(){
 const actorKind=a=>/^DEMO-/i.test(a||'')?'person':/^ROOTSHIFT-(AI|AGENT)/i.test(a||'')?'ai':'system';
 const KIND_LABEL={person:'Person',ai:'AI (advisory)',system:'Automatic'};
 const toMin=t=>{const m=/(\d{1,2}):(\d{2})/.exec(String(t||''));return m?+m[1]*60+ +m[2]:null};
-const EVENT_LABEL={PREVENTED_BY_EARLY_APPROVAL:'Matched under a fix approved before the run',CASE_CREATED:'Case created',AUTOMATIC_RESOLUTION:'Records linked',VERIFICATION_PASSED:'Verification passed',VERIFICATION_FAILED:'Verification failed',MATCH_READY:'Match ready for manual confirmation',RECHECK_STARTED:'Recheck run',DEADLINE_EXCEEDED:'Settlement deadline passed',HUMAN_REVIEW:'Reviewer decision',AI_INVESTIGATION:'AI investigation',KNOWN_FIX_APPLIED:'Known fix applied automatically',KNOWN_FIX_BLOCKED:'Known fix blocked',ESCALATED:'Escalated',PROPOSED:'Fix proposed',TESTED_PASS:'Fix tests passed',TESTED_FAIL:'Fix tests failed',APPROVED:'Fix approved',REVOKED:'Approval revoked',WITHDRAWN:'Proposal withdrawn',SUPERSEDED:'Fix replaced',REJECTED:'Fix rejected',BASELINE_REGISTERED:'Baseline rule'};
+const EVENT_LABEL={MATCH_RECALLED:'Match put under review',RECALL_UPHELD:'Report upheld',MATCH_UNDONE:'Match undone',RECALL_OVERRULED:'Report overruled',RECALL_RELEASED:'Released from review',RECALL_CONFIRMED:'Match confirmed after review',PREVENTED_BY_EARLY_APPROVAL:'Matched under a fix approved before the run',CASE_CREATED:'Case created',AUTOMATIC_RESOLUTION:'Records linked',VERIFICATION_PASSED:'Verification passed',VERIFICATION_FAILED:'Verification failed',MATCH_READY:'Match ready for manual confirmation',RECHECK_STARTED:'Recheck run',DEADLINE_EXCEEDED:'Settlement deadline passed',HUMAN_REVIEW:'Reviewer decision',AI_INVESTIGATION:'AI investigation',KNOWN_FIX_APPLIED:'Known fix applied automatically',KNOWN_FIX_BLOCKED:'Known fix blocked',ESCALATED:'Escalated',PROPOSED:'Fix proposed',TESTED_PASS:'Fix tests passed',TESTED_FAIL:'Fix tests failed',APPROVED:'Fix approved',REVOKED:'Approval revoked',WITHDRAWN:'Proposal withdrawn',SUPERSEDED:'Fix replaced',REJECTED:'Fix rejected',BASELINE_REGISTERED:'Baseline rule'};
 const evLabel=t=>EVENT_LABEL[t]||String(t||'Event').replaceAll('_',' ').toLowerCase().replace(/^./,c=>c.toUpperCase());
 function allEvents(){
  const caseEvents=cases.flatMap(c=>c.events.map((e,i)=>({time:e.time,actor:e.actor,type:e.type,text:e.text,case:c.id,caseType:c.type,order:i})));
@@ -1156,7 +1207,7 @@ function auditRows(){
 
 // ---------- Empty database ----------
 function emptyState(){
- app.innerHTML=`<section class="panel empty-db"><h1>The database is empty</h1><p>There are no transactions to reconcile yet. Load the synthetic demo data to start: 200 ledger transactions, their settlement records and processing logs.</p><div class="actions"><button class="primary" id="load-demo">${icon('layers')}Load the demo data</button></div><p class="footer">This is the same as Reset demo: the clock starts at 09:00 and every case is new.</p></section>`;
+ app.innerHTML=`<section class="panel empty-db"><h1>The database is empty</h1><p>There are no transactions to reconcile yet. Load the synthetic demo data to start: 204 ledger transactions, their settlement records and processing logs.</p><div class="actions"><button class="primary" id="load-demo">${icon('layers')}Load the demo data</button></div><p class="footer">This is the same as Reset demo: the clock starts at 09:00 and every case is new.</p></section>`;
  document.querySelector('#load-demo').onclick=()=>act(async()=>{await api('/demo/reset',{});view='desk';},'Demo data loaded.',{prepare:true});
 }
 

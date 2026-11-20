@@ -2398,5 +2398,53 @@
     "account_token": "DEMO-ACCT-016",
     "business_date": "2026-10-19",
     "direction": "OUTBOUND"
+  },
+  {
+    "ledger_id": "L0201",
+    "source_system": "LEDGER_A",
+    "expected_settlement_system": "SETTLEMENT_B",
+    "booked_at": "2026-10-19T08:00:00+08:00",
+    "reference": "TRX69516578",
+    "amount_minor": 307666,
+    "currency": "AUD",
+    "account_token": "DEMO-ACCT-013",
+    "business_date": "2026-10-19",
+    "direction": "OUTBOUND"
+  },
+  {
+    "ledger_id": "L0202",
+    "source_system": "LEDGER_A",
+    "expected_settlement_system": "SETTLEMENT_B",
+    "booked_at": "2026-10-19T08:00:00+08:00",
+    "reference": "TRX49414312",
+    "amount_minor": 377867,
+    "currency": "SGD",
+    "account_token": "DEMO-ACCT-023",
+    "business_date": "2026-10-19",
+    "direction": "OUTBOUND"
+  },
+  {
+    "ledger_id": "L0203",
+    "source_system": "LEDGER_A",
+    "expected_settlement_system": "SETTLEMENT_B",
+    "booked_at": "2026-10-19T08:00:00+08:00",
+    "reference": "TRX28665108",
+    "amount_minor": 219889,
+    "currency": "SGD",
+    "account_token": "DEMO-ACCT-014",
+    "business_date": "2026-10-19",
+    "direction": "OUTBOUND"
+  },
+  {
+    "ledger_id": "L0204",
+    "source_system": "LEDGER_A",
+    "expected_settlement_system": "SETTLEMENT_B",
+    "booked_at": "2026-10-19T08:00:00+08:00",
+    "reference": "TRX27974891",
+    "amount_minor": 451999,
+    "currency": "SGD",
+    "account_token": "DEMO-ACCT-010",
+    "business_date": "2026-10-19",
+    "direction": "OUTBOUND"
   }
 ]

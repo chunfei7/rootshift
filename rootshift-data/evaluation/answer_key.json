@@ -2400,5 +2400,73 @@
     "after_replay_expected_action": "ESCALATE_AMBIGUITY",
     "expected_match_id": null,
     "root_cause_group": null
+  },
+  {
+    "ledger_id": "L0201",
+    "scenario": "mixed_reference_amount",
+    "candidate_settlement_ids": [
+      "S0201"
+    ],
+    "initial_expected_action": "ESCALATE_MIXED",
+    "after_rule_expected_action": "ESCALATE_MIXED",
+    "after_replay_expected_action": "ESCALATE_MIXED",
+    "expected_match_id": null,
+    "root_cause_group": null,
+    "expected_specialists": [
+      "reference",
+      "amount"
+    ],
+    "expected_risk_level": "high"
+  },
+  {
+    "ledger_id": "L0202",
+    "scenario": "mixed_reference_amount",
+    "candidate_settlement_ids": [
+      "S0202"
+    ],
+    "initial_expected_action": "ESCALATE_MIXED",
+    "after_rule_expected_action": "ESCALATE_MIXED",
+    "after_replay_expected_action": "ESCALATE_MIXED",
+    "expected_match_id": null,
+    "root_cause_group": null,
+    "expected_specialists": [
+      "reference",
+      "amount"
+    ],
+    "expected_risk_level": "high"
+  },
+  {
+    "ledger_id": "L0203",
+    "scenario": "mixed_reference_amount",
+    "candidate_settlement_ids": [
+      "S0203"
+    ],
+    "initial_expected_action": "ESCALATE_MIXED",
+    "after_rule_expected_action": "ESCALATE_MIXED",
+    "after_replay_expected_action": "ESCALATE_MIXED",
+    "expected_match_id": null,
+    "root_cause_group": null,
+    "expected_specialists": [
+      "reference",
+      "amount"
+    ],
+    "expected_risk_level": "high"
+  },
+  {
+    "ledger_id": "L0204",
+    "scenario": "mixed_reference_amount",
+    "candidate_settlement_ids": [
+      "S0204"
+    ],
+    "initial_expected_action": "ESCALATE_MIXED",
+    "after_rule_expected_action": "ESCALATE_MIXED",
+    "after_replay_expected_action": "ESCALATE_MIXED",
+    "expected_match_id": null,
+    "root_cause_group": null,
+    "expected_specialists": [
+      "reference",
+      "amount"
+    ],
+    "expected_risk_level": "high"
   }
 ]

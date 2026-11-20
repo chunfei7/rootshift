@@ -601,16 +601,16 @@ export const seedDemoData = db.transaction(function seedDemoData({ reconcile = t
     =========================================================
   */
 
-  if (ledgerRecords.length !== 200) {
+  if (ledgerRecords.length !== 204) {
     console.warn(
-      `Warning: expected 200 shared ledger records but found ${ledgerRecords.length}.`
+      `Warning: expected 204 shared ledger records but found ${ledgerRecords.length}.`
     );
   }
 
 
-  if (settlementRecords.length !== 185) {
+  if (settlementRecords.length !== 189) {
     console.warn(
-      `Warning: expected 185 initial settlement records but found ${settlementRecords.length}.`
+      `Warning: expected 189 initial settlement records but found ${settlementRecords.length}.`
     );
   }
 

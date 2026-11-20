@@ -831,3 +831,11 @@ textarea[aria-invalid=true],input[aria-invalid=true]{border-color:var(--brand);b
 .forecast-types strong{display:block}.forecast-types span{font-size:13px;color:var(--ink-2)}
 .morning-banner{margin:0 0 12px}
 @media(max-width:650px){.forecast-nums b{font-size:40px}.forecast-nums{gap:14px}}
+
+/* Recall: a suspended fix and its matches under review */
+.recall{border-left:3px solid var(--warn)}
+.recall.done{border-left-color:var(--ok)}
+.recall.done .notice{margin:0}
+.recall label{display:block;font-weight:600;font-size:13px;margin-top:12px}
+.recall-learned{display:flex;gap:6px;align-items:flex-start;color:var(--ok);font-size:13px}
+.under-review{display:inline-block;margin-left:8px;font-size:12px;font-weight:600;color:#5e3a00;background:var(--warn-tint);border:1px solid var(--warn-line);border-radius:999px;padding:1px 8px;white-space:nowrap}

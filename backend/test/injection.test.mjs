@@ -49,7 +49,7 @@ test('live injection creates real cases that follow the normal controls', async 
 
     // The validation API sees the injected records (it reads the same database).
     const status = (await api('/validation/status')).body;
-    assert.equal(status.ledger_records, 206);
+    assert.equal(status.ledger_records, 210);
   } finally {
     await stop();
   }
@@ -72,7 +72,7 @@ test('validation API simulation endpoints change the real database', async () =>
     assert.equal(updated.status, 'Resolved');
 
     // The change survives a fresh read: it is in the database, not an in-memory copy.
-    assert.equal((await api('/validation/status')).body.ledger_records, 201);
+    assert.equal((await api('/validation/status')).body.ledger_records, 205);
   } finally {
     await stop();
   }

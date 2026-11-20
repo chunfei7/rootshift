@@ -2,6 +2,7 @@ import express from "express";
 import db from "../database.js";
 import { randomUUID } from "node:crypto";
 import { executionContext } from "../services/operationalValidation.js";
+import { openRecall } from "../services/recallService.js";
 
 import {
   getCases,
@@ -309,7 +310,13 @@ router.post("/:id/review", (req, res) => {
 
 router.post("/:id/spot-check", (req, res) => {
   try {
-    const result = recordSpotCheck(req.params.id, req.body);
+    let result = recordSpotCheck(req.params.id, req.body);
+
+    // A reported problem suspends the fix; its matches then go under review.
+    if (req.body?.result === "problem") {
+      openRecall(req.params.id, req.body);
+      result = getCaseById(req.params.id);
+    }
 
     res.json({
       message: "Spot-check recorded.",

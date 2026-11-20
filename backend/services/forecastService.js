@@ -50,6 +50,10 @@ import {
   seedDemoData
 } from "../seed.js";
 
+import {
+  clearRecall
+} from "./recallService.js";
+
 export const EARLY_TIME = "07:30";
 const RULE_ID = "PREFIX-B-V2";
 const OPEN = ["PROPOSED", "TESTED_PASS", "TESTED_FAIL"];
@@ -188,15 +192,17 @@ function rehearse() {
       runReconciliation();
 
       const rows = db.prepare(`
-        SELECT type, status, COUNT(*) AS n
+        SELECT type, status, proposed_action, COUNT(*) AS n
         FROM reconciliation_cases
-        GROUP BY type, status
+        GROUP BY type, status, proposed_action
       `).all();
 
       const byType = {};
       let closedByFix = 0;
       for (const row of rows) {
-        byType[row.type] = (byType[row.type] || 0) + row.n;
+        // A payment with two problems at once is shown on its own line.
+        const kind = row.proposed_action === "ESCALATE_MIXED" ? "Two problems" : row.type;
+        byType[kind] = (byType[kind] || 0) + row.n;
         if (row.type === "Prefix mismatch" && row.status === "Resolved") closedByFix += row.n;
       }
 
@@ -279,6 +285,7 @@ export function getMorning() {
 */
 export function startEarlyMorning() {
   seedDemoData({ reconcile: false });
+  clearRecall();
   forgetCaseInvestigationJobs();
   resetRuntime();
   clearOrchestratorRun();

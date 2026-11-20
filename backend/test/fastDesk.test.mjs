@@ -40,7 +40,7 @@ test('desk, fix, approvals, bulk links and checkpoints work without any model re
  const config={approver:'DEMO-APPROVER',reason:'I reviewed the evidence and passed tests'};
  assert.equal((await snapshot()).run,null);
  const morning=await prepare();
- assert.deepEqual(morning.run.summary,{total:200,matched:119,known_fix:0,waiting:20,needs_person:61});
+ assert.deepEqual(morning.run.summary,{total:204,matched:119,known_fix:0,waiting:20,needs_person:65});
  assert.equal(morning.run.mode,'rule-based');
  assert.equal(morning.run.ai.qwen_investigated,0);
  assert.equal(morning.ruleEntries.find(e=>e.rule_id==='PREFIX-B-V2').status,'TESTED_PASS');
@@ -54,7 +54,7 @@ test('desk, fix, approvals, bulk links and checkpoints work without any model re
  }
  const mixed=morning.run.cases.find(c=>c.case_id==='CASE-0001');
  assert.deepEqual(mixed.specialists,['reference','amount']);
- assertOrchestratorRun(morning.run,{expectedCaseCount:81,mixedLedgerId:mixed.ledger_id});
+ assertOrchestratorRun(morning.run,{expectedTotal:204,expectedCaseCount:85,mixedLedgerId:[mixed.ledger_id,'L0201','L0202','L0203','L0204']});
  assert.match(mixed.decision_draft.reason,/USD 50\.00/);
  assert.match(mixed.decision_draft.draft_query,/confirm the amount and reference/);
  assert.equal(mixed.risk.level,'high');
@@ -104,7 +104,7 @@ test('desk, fix, approvals, bulk links and checkpoints work without any model re
  }
  const arrival=await api('/simulation/inject',{type:'PREFIX_MISMATCH'});
  assert.equal(arrival.case.status,'Resolved');
- assert.equal((await snapshot()).run.summary.total,201);
+ assert.equal((await snapshot()).run.summary.total,205);
  const confirmed=flagged[0].case_id, problem=flagged[1].case_id;
  await api('/cases/'+confirmed+'/spot-check',{actor:'DEMO-ANALYST',result:'confirmed'});
  await api('/cases/'+problem+'/spot-check',{actor:'DEMO-ANALYST',result:'problem',note:'Demo spot-check'});
@@ -118,7 +118,7 @@ test('desk, fix, approvals, bulk links and checkpoints work without any model re
  assert.equal(calls,0);
  await api('/demo/reset',{});
  const reset=await prepare();
- assert.equal(reset.run.summary.total,200);
+ assert.equal(reset.run.summary.total,204);
  assert.equal(reset.ruleEntries.find(e=>e.rule_id==='PREFIX-B-V2').status,'TESTED_PASS');
  t.diagnostic(timings.map(([p,ms])=>`${p} ${ms} ms`).join(' | '));
 });

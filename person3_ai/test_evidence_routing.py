@@ -88,16 +88,16 @@ class EvidenceRoutingTests(unittest.TestCase):
         self.assertEqual((SCOPED_SOURCE, SCOPED_VERSION, PREFIX),
                          (candidate['source_system'], candidate['format_version'], candidate['prefix']))
 
-    def test_81_case_offline_evaluation_reports_all_scenario_counts(self):
+    def test_85_case_offline_evaluation_reports_all_scenario_counts(self):
         report = evaluate()
-        self.assertEqual(report['exceptions_evaluated'], 81)
-        self.assertEqual(report['correct_routes'], 81)
+        self.assertEqual(report['exceptions_evaluated'], 85)
+        self.assertEqual(report['correct_routes'], 85)
         self.assertEqual(report['unsafe_human_review_flags'], 0)
-        self.assertEqual(report['scenarios']['mixed_reference_amount'], 1)
+        self.assertEqual(report['scenarios']['mixed_reference_amount'], 5)
         self.assertEqual(report['errors'], [])
 
     def test_synthetic_fixture_has_the_expected_real_mixed_transaction(self):
-        """Never let our test silently drift away from the 200-row ground truth."""
+        """Never let our test silently drift away from the 204-row ground truth."""
         ledger_rows = json.loads((ROOT / 'rootshift-data/input/internal_ledger.json').read_text())
         settlements = json.loads((ROOT / 'rootshift-data/input/settlement_records.json').read_text())
         source_ledger = next(row for row in ledger_rows if row['ledger_id'] == 'L0120')
