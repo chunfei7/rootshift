@@ -1,6 +1,6 @@
 # Integrated ROOTSHIFT demo
 
-From the repository root run `python run.py`. It starts the backend (3000), website (8000) and Python AI service (8001). Open http://localhost:8000/frontend/. Use `python run.py --no-ai` for backend/website only. Qwen credentials stay in Person 3's server configuration.
+From the repository root run `python run.py`. It starts the backend (3000), website (8000) and Python AI service (8001). Open http://localhost:8000/frontend/. Use `python run.py --no-ai` for backend/website only. Qwen credentials stay in the AI service's .env file.
 
 ## Operational rules and validation
 

@@ -3,7 +3,7 @@
 
 ## 1. Overview
 
-This module is Person 3's AI Investigation component for the
+This module is the AI Investigation component for the
 ROOTSHIFT OCBC IGNITE prototype.
 
 ROOTSHIFT is an AI-powered transaction reconciliation system
@@ -95,7 +95,7 @@ Python 3.12 or another compatible Python 3 version is recommended.
 
 Install dependencies from the repository root:
 
-    python -m pip install -r person3_ai/requirements.txt
+    python -m pip install -r ai_service/requirements.txt
 
 Required libraries:
 
@@ -111,9 +111,9 @@ DashScope-compatible Qwen endpoint.
 
 ## 5. Qwen API Configuration
 
-Create a .env file inside the person3_ai directory:
+Create a .env file inside the ai_service directory:
 
-    person3_ai/.env
+    ai_service/.env
 
 Configure the following environment variables:
 
@@ -142,7 +142,7 @@ Open a terminal in the repository root.
 
 Run:
 
-    python -m uvicorn person3_ai.api_service:app --host 127.0.0.1 --port 8001
+    python -m uvicorn ai_service.api_service:app --host 127.0.0.1 --port 8001
 
 The FastAPI service will be available at:
 
@@ -164,7 +164,7 @@ Example response:
 
     {
       "status": "ok",
-      "service": "rootshift-person3"
+      "service": "rootshift-ai"
     }
 
 ### POST /investigate
@@ -266,7 +266,7 @@ transaction execution authorisation.
 
 From the repository root:
 
-    cd person3_ai
+    cd ai_service
 
 Then run:
 
@@ -279,7 +279,7 @@ that the latest version remains functional.
 
 ## 11. Testing Qwen
 
-From the person3_ai directory:
+From the ai_service directory:
 
     python check_qwen.py
 
@@ -369,7 +369,7 @@ specialist analysis remain advisory, while the concise answer uses verified
 evidence and matching guardrails. No Qwen key is needed to test the rules
 fallback and real MCP transport.
 
-Run the focused tests with `python -m unittest person3_ai.test_desk_conversation -v`
+Run the focused tests with `python -m unittest ai_service.test_desk_conversation -v`
 and `node --test frontend/case-investigation.test.mjs` from the repo root.
 For the full background-job test on Windows PowerShell, use
 `$env:ROOTSHIFT_DESK_MCP_E2E = '1'` and run

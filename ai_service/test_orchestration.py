@@ -1,10 +1,10 @@
 """Orchestration without Qwen: the rule route, the agent limits and the prepared decision.
-Run from the repository root: python -m unittest person3_ai.test_orchestration
+Run from the repository root: python -m unittest ai_service.test_orchestration
 """
 import unittest
 
-from person3_ai.backend_adapter import investigate_batch
-from person3_ai.orchestration import (LOOKUP_BUDGET, ROUTE_BY_TYPE, SPECIALISTS, load_instructions,
+from ai_service.backend_adapter import investigate_batch
+from ai_service.orchestration import (LOOKUP_BUDGET, ROUTE_BY_TYPE, SPECIALISTS, load_instructions,
                                       load_knowledge, run_orchestration)
 
 

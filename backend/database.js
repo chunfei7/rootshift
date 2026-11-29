@@ -191,7 +191,7 @@ export function initialiseDatabase() {
 
     /*
       ==========================================
-      AI INVESTIGATIONS (advisory, Person 3 / Qwen)
+      AI INVESTIGATIONS (advisory, AI service / Qwen)
       ==========================================
     */
     CREATE TABLE IF NOT EXISTS ai_summaries (

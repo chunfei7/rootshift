@@ -4,7 +4,7 @@
 
 ROOTSHIFT is a hackathon prototype for daily payment reconciliation, built by a team of four for the OCBC Ignite hackathon.
 
-> Prototype only. Every payment, account and company in this repo is made up. Not affiliated with or endorsed by OCBC.
+> Prototype only. Every payment, account and company in this repo is made up. A student hackathon project, not an official OCBC product.
 
 ---
 
@@ -66,7 +66,7 @@ cd backend
 npm install
 npm run seed
 cd ..
-python -m pip install -r person3_ai/requirements.txt
+python -m pip install -r ai_service/requirements.txt
 ```
 
 `npm run seed` fills the database with the demo's 204 made-up payments.
@@ -79,7 +79,7 @@ python -m pip install -r person3_ai/requirements.txt
 python run.py --no-ai
 ```
 
-**With Qwen**: first create the file `person3_ai/.env` with these four lines, using your own DashScope details:
+**With Qwen**: first create the file `ai_service/.env` with these four lines, using your own DashScope details:
 
 ```
 DASHSCOPE_API_KEY=your_key_here
@@ -110,7 +110,7 @@ You play Mei Ling, an operations analyst. The presenter buttons are under **Demo
 2. **Prepare and test fix.** ROOTSHIFT builds the `OCBC-` fix and tests it.
 3. Type a reason, then **Approve as manager.** Now only 45 will open at 9:00, not 85.
 4. **Start the 9:00 run.** The 40 covered payments match on their own. 25 need you, and 20 wait for late records.
-5. Open any payment to see the two records side by side, the agents' reasoning and the evidence.
+5. Open any payment to see the two records side by side, the agents' reasoning and the evidence. The agents' reasoning needs Qwen. Without a key, use the saved reviews (see below).
 6. **Demo tools → Advance clock to 09:15.** Late records arrive and close on their own.
 7. Check **Results** for the numbers and **Audit trail** for who did what.
 
@@ -132,7 +132,7 @@ cd backend && npm test && cd ..
 node --test --test-concurrency=1 validation/test/*.test.mjs
 
 # AI service: Qwen is mocked, so no key is needed
-python -m unittest discover -s person3_ai -p "test_*.py"
+python -m unittest discover -s ai_service -p "test_*.py"
 ```
 
 GitHub Actions runs the same checks on every push, with no API keys (see `.github/workflows/rootshift-ci.yml`).
@@ -145,7 +145,7 @@ GitHub Actions runs the same checks on every push, with no API keys (see `.githu
 | --- | --- |
 | `frontend/` | The website: Today, All payments, Fixes, Results, Audit trail |
 | `backend/` | Node.js API, SQLite database, matching rules, approvals and audit trail |
-| `person3_ai/` | Python AI service: the lead agent, specialists and Qwen calls |
+| `ai_service/` | Python AI service: the lead agent, specialists and Qwen calls |
 | `validation/` | Tests a fix on trick cases and replays it on today's file before approval |
 | `rootshift-data/` | The made-up dataset (204 payments) and its answer key |
 | `demo-state/` | A saved database snapshot for a quick demo start |

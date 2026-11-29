@@ -1,4 +1,4 @@
-"""ROOTSHIFT Person 3: evidence-grounded investigation; never executes financial actions.
+"""ROOTSHIFT AI service: evidence-grounded investigation; never executes financial actions.
 
 Public API: investigate_case(case: dict, all_cases: list[dict] | None = None) -> dict
             group_exceptions(cases: list[dict]) -> list[dict]
@@ -134,7 +134,7 @@ def group_exceptions(cases: list[dict]) -> list[dict]:
 
 
 def propose_rule(group: dict) -> dict | None:
-    """Only proposes a scoped *candidate*, to be tested/versioned/approved by Person 4."""
+    """Only proposes a scoped *candidate*, to be tested, versioned and approved through validation."""
     if group.get('root_cause') != 'REFERENCE_FORMAT_MISMATCH':
         return None
     return {

@@ -1,4 +1,4 @@
-// HTTP routes for Person 4. Framework-free table, mounted on Express by mountValidationRoutes()
+// HTTP routes for validation. Framework-free table, mounted on Express by mountValidationRoutes()
 // or served standalone by server.mjs.
 
 import { RuleError } from './service.mjs';
@@ -46,7 +46,7 @@ export function handle(service, { method, path, body = {}, query = {} }) {
   }
 }
 
-// For Person 2's Express app: mountValidationRoutes(app, service) -> /api/validation/...
+// For the backend's Express app: mountValidationRoutes(app, service) -> /api/validation/...
 export function mountValidationRoutes(app, service, prefix = '/api/validation') {
   app.use(prefix, (req, res, next) => {
     const out = handle(service, { method: req.method, path: req.path, body: req.body, query: req.query });

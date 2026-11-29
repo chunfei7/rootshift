@@ -1,7 +1,7 @@
 """Check the live ROOTSHIFT case investigation through the desk's local backend.
 
 Run from the repository root with the usual demo services running:
-    python -m person3_ai.check_desk_investigation
+    python -m ai_service.check_desk_investigation
 
 Only CASE-0001 in the synthetic demo is supported. No case decision,
 transaction, clock or rule is changed. The backend saves the investigation.

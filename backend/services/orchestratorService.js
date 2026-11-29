@@ -22,7 +22,7 @@ import { getMomWorkspace, momDraftRequest, saveQwenDraft } from "./momAgentServi
   POST /api/orchestrator/prepare prepares the desk without waiting for Qwen.
   The one automatic 09:00 AI review enriches it independently.
   For technical evaluation, POST /api/orchestrator/run asks the orchestrator agent
-  (person3_ai, /orchestrate-batch) to route every mismatch
+  (ai_service, /orchestrate-batch) to route every mismatch
   to the specialists it needs, then saves that run.
   GET  /api/orchestrator/run re-reads the saved run.
 

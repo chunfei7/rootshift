@@ -1,4 +1,4 @@
-// Terminal walkthrough of the full Person 4 story. Run: node validation/report.mjs
+// Terminal walkthrough of the full validation story. Run: node validation/report.mjs
 
 import { ValidationService } from './service.mjs';
 

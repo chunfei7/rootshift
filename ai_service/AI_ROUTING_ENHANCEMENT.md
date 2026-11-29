@@ -23,8 +23,8 @@ The current backend can classify that case as `Unmatched transaction`. A type-on
 ## Local verification (repo root)
 
 ```powershell
-python -m unittest discover -s person3_ai -p "test_*.py"
-python -m person3_ai.evaluate_routing
+python -m unittest discover -s ai_service -p "test_*.py"
+python -m ai_service.evaluate_routing
 node --test validation/test/validation.test.mjs validation/test/backendConformance.test.mjs validation/test/mixedException.test.mjs validation/test/orchestratorContract.test.mjs backend/test/orchestrator.test.mjs
 ```
 
@@ -33,7 +33,7 @@ At development snapshot: **52/52 Python tests passed**; **61/61 active Node test
 To save a local report:
 
 ```powershell
-python -m person3_ai.evaluate_routing --output ai-routing-results.json
+python -m ai_service.evaluate_routing --output ai-routing-results.json
 ```
 
 Do not commit the generated report unless the team wants it in the repo.

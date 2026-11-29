@@ -17,7 +17,7 @@ from dotenv import load_dotenv
 
 try:
     from .evidence_routing import inspect_case, specialist_finding, mixed_decision
-except ImportError:  # also supports running tests from the person3_ai directory
+except ImportError:  # also supports running tests from the ai_service directory
     from evidence_routing import inspect_case, specialist_finding, mixed_decision
 
 load_dotenv(Path(__file__).with_name('.env'))

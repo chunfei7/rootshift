@@ -4,12 +4,12 @@ import importlib.util
 import unittest
 from unittest.mock import AsyncMock, patch
 
-from person3_ai.desk_conversation import answer_desk_question
-from person3_ai.test_evidence_routing import fixture_case
+from ai_service.desk_conversation import answer_desk_question
+from ai_service.test_evidence_routing import fixture_case
 
 
 class DeskConversationTests(unittest.TestCase):
-    @unittest.skipUnless(importlib.util.find_spec('mcp'), 'Install MCP from person3_ai/requirements.txt')
+    @unittest.skipUnless(importlib.util.find_spec('mcp'), 'Install MCP from ai_service/requirements.txt')
     def test_real_mcp_mixed_case_keeps_human_review(self):
         case = fixture_case()
         original = copy.deepcopy(case)
@@ -28,7 +28,7 @@ class DeskConversationTests(unittest.TestCase):
             ['reference', 'amount'],
         )
 
-    @unittest.skipUnless(importlib.util.find_spec('mcp'), 'Install MCP from person3_ai/requirements.txt')
+    @unittest.skipUnless(importlib.util.find_spec('mcp'), 'Install MCP from ai_service/requirements.txt')
     def test_real_mcp_prefix_only_needs_reference_agent_and_cannot_match(self):
         case = fixture_case(case_type='Prefix mismatch')
         case['related_settlements'][0]['amount_minor'] = case['ledger']['amount_minor']
@@ -38,10 +38,10 @@ class DeskConversationTests(unittest.TestCase):
         self.assertIn('after approval', report['desk_conversation']['answer'])
         self.assertFalse(report['execution_authorized'])
 
-    @unittest.skipUnless(importlib.util.find_spec('mcp'), 'Install MCP from person3_ai/requirements.txt')
+    @unittest.skipUnless(importlib.util.find_spec('mcp'), 'Install MCP from ai_service/requirements.txt')
     def test_mcp_server_lists_one_read_only_tool_and_denies_other_cases(self):
         import anyio
-        from person3_ai.settlement_mcp import build_server
+        from ai_service.settlement_mcp import build_server
 
         async def check():
             server = build_server({'case_id': 'CASE-TEST', 'ledger': None, 'related_settlements': []})
@@ -55,9 +55,9 @@ class DeskConversationTests(unittest.TestCase):
 
     @unittest.skipUnless(importlib.util.find_spec('anyio'), 'Install API dependencies for the desk test')
     def test_mcp_failure_does_not_fake_tool_use_or_weaken_advice(self):
-        with patch('person3_ai.desk_conversation._fetch_evidence',
+        with patch('ai_service.desk_conversation._fetch_evidence',
                    new=AsyncMock(side_effect=TimeoutError)), self.assertLogs(
-                       'person3_ai.desk_conversation', level='WARNING'):
+                       'ai_service.desk_conversation', level='WARNING'):
             report = answer_desk_question(fixture_case(), use_qwen=False)
         self.assertEqual(report['desk_conversation']['evidence_tool']['status'], 'backend_fallback')
         self.assertIn('USD 50.00 higher', report['desk_conversation']['answer'])

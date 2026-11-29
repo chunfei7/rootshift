@@ -61,7 +61,7 @@ def main():
         ("web", 8000, [sys.executable, "-m", "http.server", "8000", "--bind", "127.0.0.1"], ROOT, True),
     ]
     if not args.no_ai:
-        services.insert(0, ("ai", 8001, [sys.executable, "-m", "uvicorn", "person3_ai.api_service:app",
+        services.insert(0, ("ai", 8001, [sys.executable, "-m", "uvicorn", "ai_service.api_service:app",
                                           "--host", "127.0.0.1", "--port", "8001"], ROOT, False))
 
     busy = [f"{name} (port {port})" for name, port, *_ in services if port_in_use(port)]

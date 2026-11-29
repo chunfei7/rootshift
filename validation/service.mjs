@@ -1,4 +1,4 @@
-// One demo session for Person 4: holds the snapshot, simulated clock, injected records and rule registry.
+// One validation demo session: holds the snapshot, simulated clock, injected records and rule registry.
 
 import { loadAll } from './data.mjs';
 import { BASELINE_RULE } from './matching.mjs';

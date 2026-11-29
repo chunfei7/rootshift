@@ -252,7 +252,7 @@ app.get(
 
 /*
   ========================================
-  VALIDATION & SIMULATION (Person 4)
+  VALIDATION & SIMULATION
 
   Counterexamples, before/after replay,
   rule approval, injection and metrics:
