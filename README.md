@@ -110,7 +110,7 @@ You play Mei Ling, an operations analyst. The presenter buttons are under **Demo
 2. **Prepare and test fix.** ROOTSHIFT builds the `OCBC-` fix and tests it.
 3. Type a reason, then **Approve as manager.** Now only 45 will open at 9:00, not 85.
 4. **Start the 9:00 run.** The 40 covered payments match on their own. 25 need you, and 20 wait for late records.
-5. Open any payment to see the two records side by side, the agents' reasoning and the evidence.
+5. Open any payment to see the two records side by side, the agents' reasoning and the evidence. The agents' reasoning needs Qwen. Without a key, use the saved reviews (see below).
 6. **Demo tools → Advance clock to 09:15.** Late records arrive and close on their own.
 7. Check **Results** for the numbers and **Audit trail** for who did what.
 
