@@ -1,10 +1,10 @@
 """The Mom agent drafts the working instructions for a new read-only specialist.
 
-Run from the repository root: python -m unittest person3_ai.test_mom_agent
+Run from the repository root: python -m unittest ai_service.test_mom_agent
 """
 import unittest
 
-from person3_ai.mom_agent import _clean_card, draft_specialist
+from ai_service.mom_agent import _clean_card, draft_specialist
 
 PATTERN = {'suffix': '~BATCH', 'source_system': 'SETTLEMENT_B', 'format_version': '3'}
 EXAMPLES = [{'case_id': f'CASE-{n}', 'ledger_reference': f'TRX{n}', 'settlement_reference': f'TRX{n}~BATCH'}

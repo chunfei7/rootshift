@@ -1,8 +1,8 @@
 """Reproducible offline evaluation of ROOTSHIFT's AI specialist routing.
 
 Usage from repository root:
-    python -m person3_ai.evaluate_routing
-    python -m person3_ai.evaluate_routing --output ai-routing-results.json
+    python -m ai_service.evaluate_routing
+    python -m ai_service.evaluate_routing --output ai-routing-results.json
 
 Important: evaluates LOCAL deterministic routing on a synthetic data snapshot,
 NOT live Qwen accuracy, not the batch HTTP endpoint, and not bank performance.

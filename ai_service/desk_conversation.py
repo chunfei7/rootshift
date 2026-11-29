@@ -34,7 +34,7 @@ async def _fetch_evidence(snapshot):
         raise ValueError('Case snapshot is too large for this evidence session')
     params = StdioServerParameters(
         command=sys.executable,
-        args=['-m', 'person3_ai.settlement_mcp'],
+        args=['-m', 'ai_service.settlement_mcp'],
         env={SNAPSHOT_ENV: data},
         cwd=str(Path(__file__).resolve().parent.parent),
     )

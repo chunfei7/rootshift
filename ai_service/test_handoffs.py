@@ -1,13 +1,13 @@
 """Two-way hand-offs, the orchestrator's review of each report, and the fix agent. Qwen is replaced by stand-ins.
-Run from the repository root: python -m unittest person3_ai.test_handoffs
+Run from the repository root: python -m unittest ai_service.test_handoffs
 """
 import sys
 import types
 import unittest
 from unittest import mock
 
-from person3_ai import orchestration as o
-from person3_ai.fix_agent import _clean, suggest_fix
+from ai_service import orchestration as o
+from ai_service.fix_agent import _clean, suggest_fix
 
 DETERMINISTIC = {'explanation': 'rule-based', 'proposed_action': 'ESCALATE_ANALYST'}
 

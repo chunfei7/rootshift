@@ -35,10 +35,10 @@ jobs:
         run: python -m pip install python-dotenv
 
       - name: Run all Python unit tests
-        run: python -m unittest discover -s person3_ai -p 'test_*.py' -v
+        run: python -m unittest discover -s ai_service -p 'test_*.py' -v
 
       - name: Generate offline synthetic routing report
-        run: python -m person3_ai.evaluate_routing --output ai-routing-results.json
+        run: python -m ai_service.evaluate_routing --output ai-routing-results.json
 
       - name: Fail CI if offline routing regresses
         run: |

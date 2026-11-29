@@ -22,7 +22,7 @@ test('Mei Ling gets a saved advisory reply through Express, FastAPI and real MCP
   });
   const aiUrl='http://127.0.0.1:'+port;
   const child=spawn(process.env.ROOTSHIFT_PYTHON || 'python',
-    ['-m','uvicorn','person3_ai.api_service:app','--host','127.0.0.1','--port',String(port)],
+    ['-m','uvicorn','ai_service.api_service:app','--host','127.0.0.1','--port',String(port)],
     {cwd:fileURLToPath(new URL('../../',import.meta.url)),stdio:['ignore','pipe','pipe']});
   let logs='';
   child.stdout.on('data',part=>{logs=(logs+part).slice(-8000);});

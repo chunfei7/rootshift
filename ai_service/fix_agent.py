@@ -11,7 +11,7 @@ import re
 
 try:
     from .orchestration import SPECIALISTS, _json_from, _llm_cfg
-except ImportError:  # also supports running from the person3_ai directory
+except ImportError:  # also supports running from the ai_service directory
     from orchestration import SPECIALISTS, _json_from, _llm_cfg
 
 SOURCES = ('SETTLEMENT_A', 'SETTLEMENT_B')

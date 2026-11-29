@@ -1,4 +1,4 @@
-"""Run: uvicorn person3_ai.api_service:app --host 127.0.0.1 --port 8001
+"""Run: uvicorn ai_service.api_service:app --host 127.0.0.1 --port 8001
 Start from the repository root. Synthetic records only.
 """
 from fastapi import FastAPI, HTTPException
@@ -8,7 +8,7 @@ from .backend_adapter import BatchProgress, investigate_single_case, investigate
 from .group_investigation import investigate_groups
 from .desk_conversation import DeskIntent, answer_desk_question
 
-app = FastAPI(title='ROOTSHIFT Person 3 Investigation API')
+app = FastAPI(title='ROOTSHIFT AI Investigation API')
 
 class InvestigationRequest(BaseModel):
     case_id: str
@@ -19,7 +19,7 @@ class InvestigationRequest(BaseModel):
 
 @app.get('/health')
 def health():
-    return {'status': 'ok', 'service': 'rootshift-person3'}
+    return {'status': 'ok', 'service': 'rootshift-ai'}
 
 @app.post('/investigate')
 def investigate(payload: InvestigationRequest, use_qwen: bool = True):

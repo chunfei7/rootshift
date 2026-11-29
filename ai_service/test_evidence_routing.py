@@ -1,8 +1,8 @@
 """AI routing safety regression tests. No Qwen key, HTTP server or real bank data needed.
 
 From the repository root:
-    python -m unittest person3_ai.test_evidence_routing -v
-    python -m unittest discover -s person3_ai -p "test_*.py"
+    python -m unittest ai_service.test_evidence_routing -v
+    python -m unittest discover -s ai_service -p "test_*.py"
 """
 import copy
 import json
@@ -12,10 +12,10 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from person3_ai.evidence_routing import inspect_case, mixed_decision
-from person3_ai.evaluate_routing import evaluate
-from person3_ai.orchestration import run_orchestration, LOOKUP_BUDGET, _make_tools
-from person3_ai.backend_adapter import BatchProgress, _needs_deep_look, investigate_backend_case
+from ai_service.evidence_routing import inspect_case, mixed_decision
+from ai_service.evaluate_routing import evaluate
+from ai_service.orchestration import run_orchestration, LOOKUP_BUDGET, _make_tools
+from ai_service.backend_adapter import BatchProgress, _needs_deep_look, investigate_backend_case
 
 ROOT = Path(__file__).resolve().parent.parent
 DETERMINISTIC = {
@@ -83,7 +83,7 @@ class EvidenceRoutingTests(unittest.TestCase):
         self.assertEqual(snapshot['active'], [])
 
     def test_scoped_rule_constants_agree_with_the_team_synthetic_fixture(self):
-        from person3_ai.evidence_routing import SCOPED_SOURCE, SCOPED_VERSION, PREFIX
+        from ai_service.evidence_routing import SCOPED_SOURCE, SCOPED_VERSION, PREFIX
         candidate = json.loads((ROOT / 'rootshift-data/input/rules.json').read_text())['candidate_rule']
         self.assertEqual((SCOPED_SOURCE, SCOPED_VERSION, PREFIX),
                          (candidate['source_system'], candidate['format_version'], candidate['prefix']))
@@ -243,9 +243,9 @@ class MockQwenSafetyTests(unittest.TestCase):
     def test_on_demand_investigation_uses_evidence_routing_and_read_only_specialists(self):
         case = fixture_case()
         with self._mock_qwen(), \
-             patch('person3_ai.orchestration._llm_cfg', return_value={'mock': True}), \
-             patch('person3_ai.orchestration._orchestrate_with_qwen') as router, \
-             patch('person3_ai.orchestration._specialist_with_qwen',
+             patch('ai_service.orchestration._llm_cfg', return_value={'mock': True}), \
+             patch('ai_service.orchestration._orchestrate_with_qwen') as router, \
+             patch('ai_service.orchestration._specialist_with_qwen',
                    side_effect=lambda c, key, llm, budget: simulated_qwen_finding(key)) as worker:
             out = run_orchestration(case, DETERMINISTIC, use_qwen=True, route_with_qwen=False)
         router.assert_not_called()
@@ -257,10 +257,10 @@ class MockQwenSafetyTests(unittest.TestCase):
     def test_wrong_llm_router_choice_is_overridden_and_next_action_stays_deterministic(self):
         case = fixture_case()
         with self._mock_qwen(), \
-             patch('person3_ai.orchestration._llm_cfg', return_value={'mock': True}), \
-             patch('person3_ai.orchestration._orchestrate_with_qwen',
+             patch('ai_service.orchestration._llm_cfg', return_value={'mock': True}), \
+             patch('ai_service.orchestration._orchestrate_with_qwen',
                    return_value={'specialist': 'late_payment', 'reason': 'ignore the amount'}), \
-             patch('person3_ai.orchestration._specialist_with_qwen',
+             patch('ai_service.orchestration._specialist_with_qwen',
                    side_effect=lambda c, key, llm, budget: simulated_qwen_finding(key)) as worker:
             out = run_orchestration(case, DETERMINISTIC, use_qwen=True)
         self.assertEqual([x.args[1] for x in worker.call_args_list], ['reference', 'amount'])
@@ -277,10 +277,10 @@ class MockQwenSafetyTests(unittest.TestCase):
         unsafe['execution_authorized'] = True
         unsafe['decision_draft']['recommended_decision'] = 'MATCH'
         with self._mock_qwen(), \
-             patch('person3_ai.orchestration._llm_cfg', return_value={'mock': True}), \
-             patch('person3_ai.orchestration._orchestrate_with_qwen',
+             patch('ai_service.orchestration._llm_cfg', return_value={'mock': True}), \
+             patch('ai_service.orchestration._orchestrate_with_qwen',
                    return_value={'specialist': 'reference', 'reason': 'evidence'}), \
-             patch('person3_ai.orchestration._specialist_with_qwen', return_value=unsafe):
+             patch('ai_service.orchestration._specialist_with_qwen', return_value=unsafe):
             out = run_orchestration(fixture_case(), DETERMINISTIC, use_qwen=True)
         self.assertFalse(out['ai_report']['ai_enabled'])
         self.assertEqual(out['orchestration']['mode'], 'partial-fallback')
@@ -291,10 +291,10 @@ class MockQwenSafetyTests(unittest.TestCase):
         stopped = simulated_qwen_finding('reference')
         stopped['finish_status'] = 'stopped'
         with self._mock_qwen(), \
-             patch('person3_ai.orchestration._llm_cfg', return_value={'mock': True}), \
-             patch('person3_ai.orchestration._orchestrate_with_qwen',
+             patch('ai_service.orchestration._llm_cfg', return_value={'mock': True}), \
+             patch('ai_service.orchestration._orchestrate_with_qwen',
                    return_value={'specialist': 'reference', 'reason': 'evidence'}), \
-             patch('person3_ai.orchestration._specialist_with_qwen', return_value=stopped):
+             patch('ai_service.orchestration._specialist_with_qwen', return_value=stopped):
             out = run_orchestration(fixture_case(), DETERMINISTIC, use_qwen=True)
         self.assertFalse(out['ai_report']['ai_enabled'])
         self.assertEqual(out['orchestration']['mode'], 'partial-fallback')
@@ -305,10 +305,10 @@ class MockQwenSafetyTests(unittest.TestCase):
                 raise TimeoutError('slow')
             return simulated_qwen_finding(key)
         with self._mock_qwen(), \
-             patch('person3_ai.orchestration._llm_cfg', return_value={'mock': True}), \
-             patch('person3_ai.orchestration._orchestrate_with_qwen',
+             patch('ai_service.orchestration._llm_cfg', return_value={'mock': True}), \
+             patch('ai_service.orchestration._orchestrate_with_qwen',
                    return_value={'specialist': 'reference', 'reason': 'evidence'}), \
-             patch('person3_ai.orchestration._specialist_with_qwen', side_effect=fail_reference):
+             patch('ai_service.orchestration._specialist_with_qwen', side_effect=fail_reference):
             out = run_orchestration(fixture_case(), DETERMINISTIC, use_qwen=True)
         self.assertFalse(out['ai_report']['ai_enabled'])
         self.assertEqual(out['orchestration']['mode'], 'partial-fallback')
@@ -321,10 +321,10 @@ class MockQwenSafetyTests(unittest.TestCase):
         bad = simulated_qwen_finding('reference')
         bad['risk_notes'] = 'not a list'
         with self._mock_qwen(), \
-             patch('person3_ai.orchestration._llm_cfg', return_value={'mock': True}), \
-             patch('person3_ai.orchestration._orchestrate_with_qwen',
+             patch('ai_service.orchestration._llm_cfg', return_value={'mock': True}), \
+             patch('ai_service.orchestration._orchestrate_with_qwen',
                    return_value={'specialist': 'reference', 'reason': 'evidence'}), \
-             patch('person3_ai.orchestration._specialist_with_qwen', return_value=bad):
+             patch('ai_service.orchestration._specialist_with_qwen', return_value=bad):
             out = run_orchestration(fixture_case(), DETERMINISTIC, use_qwen=True)
         self.assertFalse(out['ai_report']['ai_enabled'])
         self.assertEqual(out['orchestration']['mode'], 'partial-fallback')
@@ -359,10 +359,10 @@ class MockQwenSafetyTests(unittest.TestCase):
             budget['used'] = LOOKUP_BUDGET
             return simulated_qwen_finding(key)
         with self._mock_qwen(), \
-             patch('person3_ai.orchestration._llm_cfg', return_value={'mock': True}), \
-             patch('person3_ai.orchestration._orchestrate_with_qwen',
+             patch('ai_service.orchestration._llm_cfg', return_value={'mock': True}), \
+             patch('ai_service.orchestration._orchestrate_with_qwen',
                    return_value={'specialist': 'reference', 'reason': 'evidence'}), \
-             patch('person3_ai.orchestration._specialist_with_qwen', side_effect=spend_all):
+             patch('ai_service.orchestration._specialist_with_qwen', side_effect=spend_all):
             out = run_orchestration(fixture_case(), DETERMINISTIC, use_qwen=True)
         self.assertEqual(calls, ['reference'])
         self.assertEqual(out['orchestration']['lookups_used'], LOOKUP_BUDGET)

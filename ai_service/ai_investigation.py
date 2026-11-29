@@ -1,4 +1,4 @@
-"""ROOTSHIFT Person 3: evidence-grounded investigation; never executes financial actions.
+"""ROOTSHIFT AI service: evidence-grounded investigation; never executes financial actions.
 
 Public API: investigate_case(case: dict, all_cases: list[dict] | None = None) -> dict
             group_exceptions(cases: list[dict]) -> list[dict]

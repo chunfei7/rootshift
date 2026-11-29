@@ -14,7 +14,7 @@ import re
 try:
     from .fix_agent import PLAIN_NAMES, _plain as _plain_names
     from .orchestration import _json_from, _llm_cfg
-except ImportError:  # also supports running from the person3_ai directory
+except ImportError:  # also supports running from the ai_service directory
     from fix_agent import PLAIN_NAMES, _plain as _plain_names
     from orchestration import _json_from, _llm_cfg
 

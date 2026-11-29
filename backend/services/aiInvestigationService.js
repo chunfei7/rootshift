@@ -8,10 +8,10 @@ import {
 
 /*
   =========================================================
-  AI INVESTIGATION (Person 3 service, Qwen)
+  AI INVESTIGATION (AI service, Qwen)
 
   The backend calls the Python investigation service
-  (person3_ai/api_service.py, default port 8001) and saves
+  (ai_service/api_service.py, default port 8001) and saves
   the result with the case so it appears in the audit trail
   and is not re-generated on every page load.
 

@@ -1,4 +1,4 @@
-"""Map Node/Express case JSON to ROOTSHIFT Person 3's investigation schema.
+"""Map Node/Express case JSON to the AI service's investigation schema.
 Read-only. No case transitions or transaction changes.
 """
 from decimal import Decimal, InvalidOperation
