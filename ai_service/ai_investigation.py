@@ -134,7 +134,7 @@ def group_exceptions(cases: list[dict]) -> list[dict]:
 
 
 def propose_rule(group: dict) -> dict | None:
-    """Only proposes a scoped *candidate*, to be tested/versioned/approved by Person 4."""
+    """Only proposes a scoped *candidate*, to be tested, versioned and approved through validation."""
     if group.get('root_cause') != 'REFERENCE_FORMAT_MISMATCH':
         return None
     return {

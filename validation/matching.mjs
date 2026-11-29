@@ -1,4 +1,4 @@
-// Matching core shared by every Person 4 module.
+// Matching core shared by every validation module.
 // A rule only changes how references are compared; the controls in rules.json always apply.
 
 export const BASELINE_RULE = { id: 'EXACT-V1', reference_transform: 'NONE' };

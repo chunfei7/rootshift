@@ -1,4 +1,4 @@
-# ROOTSHIFT validation & simulation (Person 4)
+# ROOTSHIFT validation & simulation
 
 This module checks a proposed fix before anyone approves it, and proves what it changes. It has no dependencies; Node 18+ is enough. Run every command from the **repository root**.
 
@@ -60,8 +60,8 @@ node validation/server.mjs            # standalone API on http://127.0.0.1:3004/
 
 ## Integration
 
-- **Person 2 (backend):** `backend/app.js` mounts the shared service from `backend/services/operationalValidation.js`. Do **not** create a second `ValidationService`, or approvals won't reach matching. Matching rules live in `backend/services/matchingRules.js`; the guard tests in `validation/test/backendConformance.test.mjs` fail if the backend stops using them.
-- **Person 3 (AI):** propose rules through `POST /rules/propose` with evidence. Extra AI-suggested fixtures go in the same shape as `simulation/challenges.json` with an `expected` field. Only the executable checks decide pass or fail.
-- **Person 1 (frontend):** the Proposed fixes page can call `challenge-story` to show the broad rule being rejected. Inject buttons call `POST /api/simulation/inject` and open the returned `case`; the new case type **Unmatched transaction** needs a label, colour and explanation in the UI.
+- **Backend:** `backend/app.js` mounts the shared service from `backend/services/operationalValidation.js`. Do **not** create a second `ValidationService`, or approvals won't reach matching. Matching rules live in `backend/services/matchingRules.js`; the guard tests in `validation/test/backendConformance.test.mjs` fail if the backend stops using them.
+- **AI service:** propose rules through `POST /rules/propose` with evidence. Extra AI-suggested fixtures go in the same shape as `simulation/challenges.json` with an `expected` field. Only the executable checks decide pass or fail.
+- **Website:** the Proposed fixes page can call `challenge-story` to show the broad rule being rejected. Inject buttons call `POST /api/simulation/inject` and open the returned `case`; the new case type **Unmatched transaction** needs a label, colour and explanation in the UI.
 
 `evaluation/` answer keys are used only for scoring here. Never pass them to the AI agent.

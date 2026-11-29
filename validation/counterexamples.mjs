@@ -1,5 +1,5 @@
 // Counterexample engine: tries to break a proposed rule before anyone approves it.
-// Fixtures can come from the dataset, from generateMutations(), or from the AI agent (Person 3).
+// Fixtures can come from the dataset, from generateMutations(), or from the AI agent.
 // The AI may suggest fixtures, but only these executable checks decide pass/fail.
 
 import { decideLink, BROAD_PREFIX_RULE } from './matching.mjs';

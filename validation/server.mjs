@@ -1,4 +1,4 @@
-// Standalone server so Person 4's API can be used before the backend is merged.
+// Standalone server, so the validation API can run without the backend.
 // Run from the repository root: node validation/server.mjs   (port 3004 by default)
 
 import http from 'node:http';

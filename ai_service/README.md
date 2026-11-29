@@ -3,7 +3,7 @@
 
 ## 1. Overview
 
-This module is Person 3's AI Investigation component for the
+This module is the AI Investigation component for the
 ROOTSHIFT OCBC IGNITE prototype.
 
 ROOTSHIFT is an AI-powered transaction reconciliation system
